@@ -75,7 +75,6 @@ spec = do
       matchesKey defaultKeyBindings V.KEnter `shouldBe` Just SaveInput
 
     it "cancel_input 키를 매칭해야 함" <| do
-      -- Esc는 quit과 cancel_input 둘 다에 매핑되어 있으므로 첫 번째 매칭인 QuitApp이 반환됨
       matchesKey defaultKeyBindings V.KEsc `shouldBe` Just QuitApp
 
     it "매칭되지 않는 키는 Nothing을 반환해야 함" <| do

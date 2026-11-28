@@ -1,17 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Error handling and recovery for LSP server
 module LSP.Error
-    ( -- * Error Classification
+    (
       ErrorRecovery (..)
     , ErrorSeverity (..)
     , classifyError
     , defaultErrorRecovery
-      -- * Error Handling
     , handleLspError
     , recoverFromError
     , withErrorRecovery
-      -- * Logging
     , LogContext (..)
     , defaultLogContext
     , logDebug
@@ -38,14 +35,12 @@ import           LSP.Types              (ErrorRecovery (..), ErrorSeverity (..),
 
 import           System.IO              (Handle, hFlush, hPutStrLn, stderr)
 
--- | Context for structured logging
 data LogContext = LogContext { logHandle :: Handle
                              , logLevel  :: LogLevel
                              , logPrefix :: Text
                              }
      deriving (Show)
 
--- | Default logging context using stderr
 defaultLogContext :: LogContext
 defaultLogContext =
   LogContext
@@ -54,7 +49,6 @@ defaultLogContext =
     , logPrefix = "[LSP]"
     }
 
--- | Classify an exception for error recovery
 classifyError :: SomeException -> ErrorSeverity
 classifyError e
   | "parse" `T.isInfixOf` T.pack (show e) = Recoverable
@@ -65,7 +59,6 @@ classifyError e
   | "stack overflow" `T.isInfixOf` T.pack (show e) = Fatal
   | otherwise = Recoverable
 
--- | Handle LSP-specific errors and convert to ResponseError
 handleLspError :: SomeException -> IO ResponseError
 handleLspError e = do
   logError defaultLogContext <| "LSP Error: " <> T.pack (show e)
@@ -75,7 +68,6 @@ handleLspError e = do
       pure <| mkInternalError "Fatal server error occurred"
     _ -> pure <| mkInternalError <| "Server error: " <> T.pack (show e)
 
--- | Recover from an error using the specified strategy
 recoverFromError :: ErrorRecovery -> SomeException -> IO ()
 recoverFromError recovery e = do
   logWarning defaultLogContext <| "Attempting error recovery: " <> T.pack (show e)
@@ -83,7 +75,7 @@ recoverFromError recovery e = do
     Transient -> do
       logInfo defaultLogContext <|
         "Retrying after " <> T.pack (show (retryDelay recovery)) <> "ms"
-      threadDelay (retryDelay recovery * 1000) -- Convert to microseconds
+      threadDelay (retryDelay recovery * 1000)
     Recoverable -> do
       logInfo defaultLogContext "Executing fallback action"
       fallbackAction recovery
@@ -91,7 +83,6 @@ recoverFromError recovery e = do
       logError defaultLogContext "Fatal error - no recovery possible"
       fallbackAction recovery
 
--- | Execute an action with error recovery
 withErrorRecovery :: ErrorRecovery -> IO a -> IO (Either SomeException a)
 withErrorRecovery recovery action = do
   result <- try action
@@ -101,23 +92,18 @@ withErrorRecovery recovery action = do
       pure (Left e)
     Right val -> pure (Right val)
 
--- | Log an error message
 logError :: (MonadIO m) => LogContext -> Text -> m ()
 logError ctx msg = logWithLevel ctx Error msg
 
--- | Log a warning message
 logWarning :: (MonadIO m) => LogContext -> Text -> m ()
 logWarning ctx msg = logWithLevel ctx Warning msg
 
--- | Log an info message
 logInfo :: (MonadIO m) => LogContext -> Text -> m ()
 logInfo ctx msg = logWithLevel ctx Info msg
 
--- | Log a debug message
 logDebug :: (MonadIO m) => LogContext -> Text -> m ()
 logDebug ctx msg = logWithLevel ctx Debug msg
 
--- | Log a message with the specified level
 logWithLevel :: (MonadIO m) => LogContext -> LogLevel -> Text -> m ()
 logWithLevel ctx level msg =
   liftIO <| do
@@ -143,22 +129,20 @@ logWithLevel ctx level msg =
     when True action = action
     when False _     = pure ()
 
--- | Execute an action with logging context
 withLogging :: LogContext -> IO a -> IO a
 withLogging ctx action = do
   logInfo ctx "Starting operation"
   result <-
     action `catch` \e -> do
       logError ctx <| "Operation failed: " <> T.pack (show e)
-      handleLspError e >>= \_ -> error (show e) -- Re-throw for now
+      handleLspError e >>= \_ -> error (show e)
   logInfo ctx "Operation completed"
   pure result
 
--- | Default error recovery configuration
 defaultErrorRecovery :: ErrorRecovery
 defaultErrorRecovery =
   ErrorRecovery
     { maxRetries = 3
-    , retryDelay = 1000 -- 1 second
+    , retryDelay = 1000
     , fallbackAction = logError defaultLogContext "Fallback action executed"
     }

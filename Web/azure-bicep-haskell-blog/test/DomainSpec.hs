@@ -1,11 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 도메인 값 타입과 설정 로더의 단위 테스트.
---
--- 라우트·렌더러 테스트가 위치 생성자·패턴 매칭만 쓰느라 닿지 않던
--- (1) 레코드 필드 접근자, (2) 파생 'Show'/'Eq' 인스턴스,
--- (3) 'Theme' 직렬화/역직렬화, (4) 'Blog.Config.loadConfig' 의 환경 변수
--- 해석(포트 기본값·DATABASE_URL 누락·PREVIEW_SECRET fail-closed 와 opt-in)을 직접 잠근다.
 module DomainSpec
   ( domainTests
   ) where
@@ -32,7 +26,6 @@ mkTime = UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0)
 domainTests :: Test
 domainTests = TestList [themeTests, userTypeTests, postTypeTests, configTests, emailTests]
 
--- Theme 직렬화 ----------------------------------------------------------
 
 themeTests :: Test
 themeTests =
@@ -50,7 +43,6 @@ themeTests =
         assertEqual "show" "Light" (show Light)
     ]
 
--- 사용자 타입 ----------------------------------------------------------
 
 userTypeTests :: Test
 userTypeTests =
@@ -73,7 +65,6 @@ userTypeTests =
         assertBool "show other" (not (null (show (OtherUserError "boom"))))
     ]
 
--- 글 타입 --------------------------------------------------------------
 
 postTypeTests :: Test
 postTypeTests =
@@ -94,7 +85,6 @@ postTypeTests =
         assertBool "newpost show" (not (null (show np)))
     ]
 
--- 설정 로더 ------------------------------------------------------------
 
 configTests :: Test
 configTests =
@@ -109,7 +99,6 @@ configTests =
           Left e  -> assertBool "error message present" (not (null e))
           Right _ -> assertFailure "DATABASE_URL 없이 Right 가 나왔다"
     , TestLabel "PREVIEW_SECRET·ALLOW_INSECURE_SECRET 모두 없으면 fail-closed(Left)" . TestCase $ do
-        -- 공개된 개발용 기본키로 조용히 기동하지 않도록 기동을 거부한다.
         setEnv "DATABASE_URL" "postgresql://localhost/db"
         unsetEnv "PORT"
         unsetEnv "PREVIEW_SECRET"
@@ -148,7 +137,6 @@ configTests =
         unsetEnv "PREVIEW_SECRET"
     ]
 
--- 이메일 ---------------------------------------------------------------
 
 emailTests :: Test
 emailTests =
@@ -159,6 +147,5 @@ emailTests =
         assertEqual "unCode" "123456" (unCode (Code "123456"))
         assertBool "show" (not (null (show (Code "123456"))))
     , TestLabel "logEmailSender 는 코드 발송을 IO 로 수행한다(stderr 출력)" . TestCase $
-        -- 개발용 어댑터는 실제 발송 대신 stderr 로 찍고 () 를 돌려준다.
         sendCode logEmailSender "user@example.com" (Code "654321")
     ]

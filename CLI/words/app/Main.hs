@@ -11,8 +11,6 @@ import           Lib           (Game, completed, fillInBlanks, formatGame,
 import           System.IO     (BufferMode (NoBuffering), hSetBuffering, stdout)
 import           System.Random (newStdGen)
 
--- |
---
 main :: IO ()
 main = do
   hSetBuffering stdout NoBuffering
@@ -23,8 +21,6 @@ main = do
   playTurn game
 
 
--- |
---
 playTurn :: Game -> IO ()
 playTurn game = do
   putStrLn . formatGame <| game

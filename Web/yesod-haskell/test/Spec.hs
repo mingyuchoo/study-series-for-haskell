@@ -1,4 +1,3 @@
--- | [REQ-T001] 테스트 진입점
 module Main
 where
 

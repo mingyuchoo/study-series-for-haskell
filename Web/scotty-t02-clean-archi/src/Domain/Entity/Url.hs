@@ -30,14 +30,13 @@ data Url = Url
 instance ToJSON Url
 instance FromJSON Url
 
--- Temporary URL for validation, will be populated with proper metadata in repository
 newtype TempUrl = TempUrl { getTempUrl :: Text }
   deriving (Eq, Show)
 
 mkUrl :: Text -> Maybe TempUrl
 mkUrl text
   | text == "" = Nothing
-  | T.length text > 2048 = Nothing -- URL too long
+  | T.length text > 2048 = Nothing
   | not (isValidUrl text) = Nothing
   | otherwise = Just $ TempUrl text
 

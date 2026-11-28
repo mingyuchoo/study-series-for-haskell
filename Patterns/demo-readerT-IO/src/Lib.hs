@@ -12,13 +12,11 @@ import           Data.Text            (Text)
 
 import           GHC.Generics         (Generic)
 
--- | 공통기능 사양
 data Todo = Todo { todoId :: Int
                  , title  :: Text
                  }
      deriving (Generic, Show)
 
--- | ReaderT + IO Pattern
 data Env = Env { db :: IORef [Todo]
                }
 

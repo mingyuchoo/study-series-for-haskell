@@ -1,11 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-T001, REQ-F002, REQ-F003, REQ-F004] API Handler 통합 테스트 — HTTP 수준 엔드포인트 검증
---
--- 이 테스트는 다음 요구사항을 검증합니다:
---   - REQ-F002: 사용자 인증 - 회원가입/로그인 페이지 렌더링
---   - REQ-F003: 포스트 CRUD - API 엔드포인트 응답 검증
---   - REQ-F004: 댓글 CRUD - API 엔드포인트 응답 검증
 module Integration.ApiHandlerSpec
   ( spec
   ) where
@@ -24,7 +18,6 @@ import Data.Time (getCurrentTime)
 import Database.Persist hiding (get)
 import Database.Persist.Sql (SqlPersistT, runSqlPool, toSqlKey)
 
--- | 테스트 내에서 DB 작업을 수행하는 헬퍼
 runDB :: SqlPersistT IO a -> YesodExample App a
 runDB action = do
   app <- getTestYesod

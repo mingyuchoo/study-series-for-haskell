@@ -28,6 +28,5 @@ newtype KeyBindingConfig = KeyBindingConfig { bindingStyle :: KeyBindingStyle }
 defaultKeyBindingConfig :: KeyBindingConfig
 defaultKeyBindingConfig = KeyBindingConfig Emacs
 
--- Legacy Vim and unknown values are intentionally normalized to Emacs.
 parseBindingStyle :: Text -> KeyBindingStyle
 parseBindingStyle _ = Emacs

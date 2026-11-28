@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-T001, REQ-F004] ApiComment 헬퍼 함수 단위 테스트
---
--- 이 테스트는 다음 요구사항을 검증합니다:
---   - REQ-F004: 댓글 CRUD - JSON 파싱 및 직렬화 로직
 module Unit.ApiCommentHelperSpec
   ( spec
   ) where
@@ -19,7 +15,6 @@ import Data.Time.Calendar (fromGregorian)
 import Database.Persist (Entity (..))
 import Database.Persist.Sql (toSqlKey)
 
--- | 테스트용 고정 시각
 testTime :: UTCTime
 testTime = UTCTime (fromGregorian 2026 1 1) 0
 

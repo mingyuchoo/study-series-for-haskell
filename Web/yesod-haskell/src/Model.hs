@@ -10,7 +10,6 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
 
--- | [REQ-F001] Persistent 엔티티 정의
 module Model
 where
 

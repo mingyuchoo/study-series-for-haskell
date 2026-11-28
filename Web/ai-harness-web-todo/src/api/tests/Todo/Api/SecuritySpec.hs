@@ -1,11 +1,6 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 입력 검증과 오류 노출 범위 검증입니다.
---
--- 이 API는 로컬 사용을 전제로 인증이 없습니다. 그 대신 신뢰할 수 없는 입력이
--- 저장 계층까지 도달하지 않는다는 점을 여기서 고정합니다. 인증 경계를 도입한다면
--- 그 자체가 Level 3 변경이며 ADR이 필요합니다(@docs/ai/RISK_LEVELS.md@).
 module Todo.Api.SecuritySpec (spec) where
 
 import Data.Aeson (Value (..), object, (.=))

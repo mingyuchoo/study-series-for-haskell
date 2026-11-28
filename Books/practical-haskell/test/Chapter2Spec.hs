@@ -8,7 +8,6 @@ import Chapter2
 
 import Test.Hspec
 
--- | spec
 spec :: Spec
 spec = do
   describe "firstOrEmpty" $ do

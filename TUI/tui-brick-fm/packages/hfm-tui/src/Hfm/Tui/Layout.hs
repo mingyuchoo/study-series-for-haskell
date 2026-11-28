@@ -18,7 +18,6 @@ viewerHelpLines st = case T.words (viewerHelpText st) of
       | textWidth (line <> " " <> word) <= width = wrap (line <> " " <> word) rest
       | otherwise = line : wrap word rest
 
--- Presentation owns display-cell measurement; the application receives only rows.
 prepareLayout :: AppState -> AppState
 prepareLayout st =
   let measured = st { stViewerFooterRows = length (viewerHelpLines st) }

@@ -96,7 +96,7 @@ spec = do
     describe "forward pass" $ do
       it "produces output with correct shape" $ do
         ff <- newFeedForward 128 256
-        let input = konst 1.0 (10, 128) -- 10 tokens, 128 dimensions
+        let input = konst 1.0 (10, 128)
         let (ff', output) = forward ff input
         rows output `shouldBe` 10
         cols output `shouldBe` 128
@@ -139,10 +139,8 @@ spec = do
 
       it "applies ReLU activation in hidden layer" $ do
         ff <- newFeedForward 32 64
-        -- Create input that will produce negative values in hidden layer
         let input = (3 >< 32) $ replicate 96 (-1.0)
         let (ff', output) = forward ff input
-        -- Output should still be computed (ReLU zeros out negatives)
         rows output `shouldBe` 3
         cols output `shouldBe` 32
 
@@ -162,16 +160,13 @@ spec = do
         let input = konst 1.0 (5, 64)
         let (ff', output) = forward ff input
 
-        -- Get initial weights
         let initialW1 = ffW1 ff'
         let initialW2 = ffW2 ff'
 
-        -- Backward pass with larger gradients and learning rate
         let grads = konst 1.0 (5, 64)
         let lr = 0.1
         let (ff'', inputGrads) = backward ff' grads lr
 
-        -- Weights should be updated
         let diffW1 = abs $ sumElements (ffW1 ff'' - initialW1)
         let diffW2 = abs $ sumElements (ffW2 ff'' - initialW2)
         diffW1 `shouldSatisfy` (> 0.001)
@@ -182,16 +177,13 @@ spec = do
         let input = konst 1.0 (5, 64)
         let (ff', output) = forward ff input
 
-        -- Get initial biases
         let initialB1 = ffB1 ff'
         let initialB2 = ffB2 ff'
 
-        -- Backward pass
         let grads = konst 1.0 (5, 64)
         let lr = 0.1
         let (ff'', inputGrads) = backward ff' grads lr
 
-        -- Biases should be updated
         let diffB1 = abs $ sumElements (ffB1 ff'' - initialB1)
         let diffB2 = abs $ sumElements (ffB2 ff'' - initialB2)
         diffB1 `shouldSatisfy` (> 0.001)
@@ -232,14 +224,12 @@ spec = do
         let input = konst 1.0 (3, 32)
         let (ff', output) = forward ff input
 
-        -- Backward pass
         let grads = konst 0.5 (3, 32)
         let lr = 0.01
         let (ff'', inputGrads) = backward ff' grads lr
 
-        -- Input gradients should be computed
         let sumGrads = abs $ sumElements inputGrads
-        sumGrads `shouldSatisfy` (>= 0) -- Can be zero if ReLU blocks all gradients
+        sumGrads `shouldSatisfy` (>= 0)
     describe "Layer instance" $ do
       it "reports correct layer type" $ do
         ff <- newFeedForward 128 256
@@ -247,20 +237,10 @@ spec = do
 
       it "counts parameters correctly" $ do
         ff <- newFeedForward 128 256
-        -- W1: 128 x 256 = 32768
-        -- b1: 256
-        -- W2: 256 x 128 = 32768
-        -- b2: 128
-        -- Total: 32768 + 256 + 32768 + 128 = 65920
         let expectedParams = (128 * 256) + 256 + (256 * 128) + 128
         parameters ff `shouldBe` expectedParams
 
       it "counts parameters correctly for different dimensions" $ do
         ff <- newFeedForward 64 128
-        -- W1: 64 x 128 = 8192
-        -- b1: 128
-        -- W2: 128 x 64 = 8192
-        -- b2: 64
-        -- Total: 8192 + 128 + 8192 + 64 = 16576
         let expectedParams = (64 * 128) + 128 + (128 * 64) + 64
         parameters ff `shouldBe` expectedParams

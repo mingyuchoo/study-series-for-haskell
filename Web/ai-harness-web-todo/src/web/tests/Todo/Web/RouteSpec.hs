@@ -116,8 +116,6 @@ spec = do
       parseRoute "POST" ["todos", "abc", "delete"] [] `shouldBe` Right UnknownRoute
 
   describe "쓰기 판정" $ do
-    -- 이 목록이 출처 확인의 적용 범위를 정합니다. 새 변경 경로를 추가하면서
-    -- isWriteRoute에 넣지 않으면 확인 없이 통과합니다.
     it "저장소를 바꾸는 경로만 쓰기로 본다" $
       filter isWriteRoute allRoutes
         `shouldBe` [CreateRoute, EditRoute 1, StatusRoute 1, DeleteRoute 1]
@@ -125,8 +123,6 @@ spec = do
     it "삭제 확인 화면은 쓰기가 아니다" $
       isWriteRoute (DeleteFormRoute 1) `shouldBe` False
 
--- | 모든 생성자를 한 번씩 담습니다. 새 경로를 추가하면 여기에도 넣어야 하며,
--- 넣지 않으면 위 검증이 그 경로를 보지 못합니다.
 allRoutes :: [Route]
 allRoutes =
   [ ListRoute emptyListQuery

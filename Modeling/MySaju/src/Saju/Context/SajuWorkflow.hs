@@ -2,17 +2,15 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.SajuWorkflow
-  ( -- * DCI Context (Composite Role Bindings)
+  (
     WorkflowContext (..)
   , mkWorkflowContext
 
-    -- * Stage Payloads & Final Report
   , DiagnosedPayload (..)
   , PipelineCompletedPayload (..)
   , DecisionCompletedPayload (..)
   , SajuAnalysisReport (..)
 
-    -- * State Machine ADTs
   , WorkflowStage (..)
   , SubMachineKind (..)
   , WorkflowState (..)
@@ -20,7 +18,6 @@ module Saju.Context.SajuWorkflow
   , WorkflowEvent (..)
   , WorkflowError (..)
 
-    -- * State Machine & Pure Transitions
   , workflowStageOf
   , transitionWorkflow
   , sajuWorkflowMachine
@@ -77,14 +74,12 @@ import Saju.StateMachine.Core
   , runCommands
   )
 
--- | 최상위 DCI Context: Person을 진단 Context와 가치 파이프라인 Context에 바인딩
 data WorkflowContext = WorkflowContext
   { wfDiagnosisContext :: DiagnosisContext
   , wfPipelineContext :: WealthPipelineContext
   }
   deriving (Show, Eq)
 
--- | Role Binding 생성자
 mkWorkflowContext :: Person -> WorkflowContext
 mkWorkflowContext person =
   WorkflowContext
@@ -92,7 +87,6 @@ mkWorkflowContext person =
     , wfPipelineContext = mkWealthPipelineContext person
     }
 
--- | 단계별 누적 페이로드
 data DiagnosedPayload = DiagnosedPayload
   { dpPerson :: Person
   , dpDiagnosis :: DiagnosisReport
@@ -114,7 +108,6 @@ data DecisionCompletedPayload = DecisionCompletedPayload
   }
   deriving (Show, Eq)
 
--- | 전체 사주 작업 절차 완료 보고서
 data SajuAnalysisReport = SajuAnalysisReport
   { reportPerson :: Person
   , reportDiagnosis :: DiagnosisReport
@@ -124,7 +117,6 @@ data SajuAnalysisReport = SajuAnalysisReport
   }
   deriving (Show, Eq)
 
--- | 워크플로우 단계 식별자 ADT
 data WorkflowStage
   = StageWorkflowInitialized
   | StageProfileDiagnosed
@@ -133,7 +125,6 @@ data WorkflowStage
   | StageWorkflowCompleted
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | 하위 상태 머신 식별자 ADT
 data SubMachineKind
   = SubDiagnosis
   | SubPipeline
@@ -141,7 +132,6 @@ data SubMachineKind
   | SubGrowth
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | 전체 사주 분석 절차 상태 ADT
 data WorkflowState
   = WorkflowInitialized Person
   | ProfileDiagnosedState DiagnosedPayload
@@ -150,7 +140,6 @@ data WorkflowState
   | WorkflowCompleted SajuAnalysisReport
   deriving (Show, Eq)
 
--- | 전체 사주 분석 절차 전이 명령 ADT
 data WorkflowCommand
   = RunProfileDiagnosis
   | RunValuePipeline Information
@@ -158,7 +147,6 @@ data WorkflowCommand
   | RunWealthProjection WealthSystem GrowthPolicy Int
   deriving (Show, Eq)
 
--- | 전체 사주 분석 절차 도메인 이벤트 ADT (하위 머신 이벤트 통합)
 data WorkflowEvent
   = DiagnosisEvt DiagnosisEvent
   | PipelineEvt PipelineEvent
@@ -167,7 +155,6 @@ data WorkflowEvent
   | WorkflowCompletedEvt SajuAnalysisReport
   deriving (Show, Eq)
 
--- | 전체 사주 분석 절차 오류 ADT
 data WorkflowError
   = InvalidWorkflowTransition WorkflowStage WorkflowCommand
   | DiagnosisSubMachineFailed DiagnosisError
@@ -177,7 +164,6 @@ data WorkflowError
   | UnexpectedSubMachineTerminal SubMachineKind
   deriving (Show, Eq)
 
--- | 전체 워크플로우 실행 요청 DTO
 data WorkflowRequest = WorkflowRequest
   { reqPerson :: Person
   , reqInformation :: Information
@@ -189,7 +175,6 @@ data WorkflowRequest = WorkflowRequest
   }
   deriving (Show, Eq)
 
--- | 현재 워크플로우 상태의 단계 태그 조회
 workflowStageOf :: WorkflowState -> WorkflowStage
 workflowStageOf (WorkflowInitialized _) = StageWorkflowInitialized
 workflowStageOf (ProfileDiagnosedState _) = StageProfileDiagnosed
@@ -197,7 +182,6 @@ workflowStageOf (ValueFlowCompletedState _) = StageValueFlowCompleted
 workflowStageOf (DecisionEvaluatedState _) = StageDecisionEvaluated
 workflowStageOf (WorkflowCompleted _) = StageWorkflowCompleted
 
--- | 순수 상태 전이 함수: 각 하위 DCI Context 상태 머신을 조합하여 실행
 transitionWorkflow
   :: WorkflowContext
   -> WorkflowState
@@ -290,7 +274,6 @@ transitionWorkflow WorkflowContext {..} state cmd =
     _ ->
       TransitionRejected state (InvalidWorkflowTransition (workflowStageOf state) cmd)
 
--- | 통합 사주 분석 상태 머신 정의
 sajuWorkflowMachine
   :: StateMachine
        WorkflowContext
@@ -306,7 +289,6 @@ sajuWorkflowMachine =
         _ -> False
     }
 
--- | 전체 작업 절차(진단 -> 가치 파이프라인 -> 투자 의사결정 -> 복리 성장)를 순수 실행
 runFullSajuWorkflow
   :: WorkflowRequest
   -> Either

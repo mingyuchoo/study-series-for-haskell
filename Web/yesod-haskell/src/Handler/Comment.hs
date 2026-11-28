@@ -1,13 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-F004] 댓글 핸들러 (HTML)
 module Handler.Comment
 where
 
 import Import
 import Service.CommentService
 
--- | POST /posts/:postId/comments — 댓글 작성
 postCommentCreateR :: PostId -> HandlerFor App Html
 postCommentCreateR postId = do
   uid <- requireAuthId
@@ -16,7 +14,6 @@ postCommentCreateR postId = do
   setMessage "댓글이 작성되었습니다."
   redirect (PostDetailR postId)
 
--- | POST /comments/:commentId/delete — 댓글 삭제
 postCommentDeleteR :: CommentId -> HandlerFor App Html
 postCommentDeleteR commentId = do
   uid <- requireAuthId

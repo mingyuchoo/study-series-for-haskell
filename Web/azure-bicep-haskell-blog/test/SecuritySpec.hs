@@ -1,11 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 보안 핵심 순수 로직 단위 테스트.
---
--- 라우트 통합 테스트로는 간접적으로만 닿던 서명·검증 로직을 직접 잠근다:
--- (1) 'Blog.Publish' 미리보기 토큰 서명/검증(위조·변조·대상 불일치),
--- (2) 'Blog.Auth' 세션 쿠키 왕복·만료·변조와 비밀번호 해시,
--- (3) 'Blog.Keys' 도메인 분리 키 파생.
 module SecuritySpec
   ( securityTests
   ) where
@@ -37,7 +31,6 @@ import Blog.Verification (CodeCheck (..), PendingSignup (..), checkCode)
 mkTime :: Integer -> Int -> Int -> UTCTime
 mkTime y m d = UTCTime (fromGregorian y m d) (secondsToDiffTime 0)
 
--- | 세션 복원이 id로 조회하는 가짜 사용자.
 sampleUser :: Int -> User
 sampleUser uid = User uid "a@b.com" "Alice" "" "hash" (mkTime 2026 1 1) Light
 
@@ -47,7 +40,6 @@ lookupUser = pure . Just . sampleUser
 securityTests :: Test
 securityTests = TestList [articleTests, sessionTests, passwordTests, secretTests, checkCodeTests]
 
--- 미리보기 토큰 ----------------------------------------------------------
 
 articleTests :: Test
 articleTests =
@@ -88,7 +80,6 @@ articleTests =
           (articleTitle <$> verifyPreviewed "other" NewTarget "t" "b" sig)
     ]
 
--- 세션 쿠키 --------------------------------------------------------------
 
 resolvedId :: Maybe AuthUser -> Maybe Int
 resolvedId = fmap (userId . authedUser)
@@ -115,7 +106,6 @@ sessionTests =
         assertEqual "wrong key" Nothing (resolvedId mAuth)
     ]
 
--- 비밀번호 ---------------------------------------------------------------
 
 passwordTests :: Test
 passwordTests =
@@ -126,7 +116,6 @@ passwordTests =
         assertBool "mismatch" (not (verifyPassword "wrong-pw" h))
     ]
 
--- 키 파생 ----------------------------------------------------------------
 
 secretTests :: Test
 secretTests =
@@ -141,7 +130,6 @@ secretTests =
         assertBool "master matters" (tokenKey (deriveKeys "a") /= tokenKey (deriveKeys "b"))
     ]
 
--- 코드 검증 판정 ---------------------------------------------------------
 
 pendingWith :: UTCTime -> Int -> PendingSignup
 pendingWith expires attempts = PendingSignup "a@b.com" "Alice" "pwhash" "CODEHASH" expires attempts

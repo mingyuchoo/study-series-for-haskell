@@ -6,7 +6,6 @@ module ExampleSpec
 
 import Test.Hspec
 
--- | spec
 spec :: Spec
 spec = do
   describe "Example" $ do

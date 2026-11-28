@@ -52,7 +52,6 @@ spec = do
         op <- newOutputProjection 64 100
         let input = konst 0.5 (5, 64)
         let (op', output) = forward op input
-        -- Output should be logits (can be any real numbers)
         rows output `shouldBe` 5
         cols output `shouldBe` 100
 
@@ -82,12 +81,9 @@ spec = do
 
       it "applies bias correctly" $ do
         op <- newOutputProjection 32 50
-        -- Set bias to a known value for testing
         let opWithBias = op {opBOut = konst 1.0 (1, 50)}
-        let input = konst 0.0 (2, 32) -- Zero input
+        let input = konst 0.0 (2, 32)
         let (op', output) = forward opWithBias input
-        -- With zero input and weights, output should be approximately bias
-        -- (may not be exact due to random weight initialization)
         rows output `shouldBe` 2
         cols output `shouldBe` 50
 
@@ -107,15 +103,12 @@ spec = do
         let input = (5 >< 64) [1 .. 320]
         let (op', output) = forward op input
 
-        -- Get initial weights
         let initialWeights = opWOut op'
 
-        -- Backward pass
         let grads = konst 1.0 (5, 100)
         let lr = 0.1
         let (op'', inputGrads) = backward op' grads lr
 
-        -- Weights should be updated
         let diffWeights = abs $ sumElements (opWOut op'' - initialWeights)
         diffWeights `shouldSatisfy` (> 0.001)
 
@@ -124,15 +117,12 @@ spec = do
         let input = (5 >< 64) [1 .. 320]
         let (op', output) = forward op input
 
-        -- Get initial bias
         let initialBias = opBOut op'
 
-        -- Backward pass
         let grads = konst 1.0 (5, 100)
         let lr = 0.1
         let (op'', inputGrads) = backward op' grads lr
 
-        -- Bias should be updated
         let diffBias = abs $ sumElements (opBOut op'' - initialBias)
         diffBias `shouldSatisfy` (> 0.001)
 
@@ -169,12 +159,10 @@ spec = do
         let input = (3 >< 32) [1 .. 96]
         let (op', output) = forward op input
 
-        -- Backward pass with non-zero gradients
         let grads = konst 0.5 (3, 50)
         let lr = 0.01
         let (op'', inputGrads) = backward op' grads lr
 
-        -- Input gradients should be computed
         let sumGrads = abs $ sumElements inputGrads
         sumGrads `shouldSatisfy` (> 0)
 
@@ -183,21 +171,17 @@ spec = do
         op <- newOutputProjection 32 50
         let input = (3 >< 32) $ map (* 0.1) [1 .. 96]
 
-        -- Perform multiple training steps
         let trainStep op' = do
               let (opFwd, output) = forward op' input
-              -- Simulate loss gradients
               let grads = konst 0.5 (3, 50)
               let lr = 0.01
               let (opBwd, _) = backward opFwd grads lr
               return opBwd
 
-        -- Train for a few steps
         op1 <- trainStep op
         op2 <- trainStep op1
         op3 <- trainStep op2
 
-        -- Weights should change over training
         let initialWeights = opWOut op
         let finalWeights = opWOut op3
         let weightChange = abs $ sumElements (finalWeights - initialWeights)
@@ -207,18 +191,15 @@ spec = do
         op <- newOutputProjection 64 100
         let input = konst 0.5 (5, 64)
 
-        -- First training step
         let (op1, output1) = forward op input
         let grads1 = konst 0.2 (5, 100)
         let lr = 0.01
         let (op2, _) = backward op1 grads1 lr
 
-        -- Second training step
         let (op3, output2) = forward op2 input
         let grads2 = konst 0.2 (5, 100)
         let (op4, _) = backward op3 grads2 lr
 
-        -- Parameters should be different after each step
         let weights1 = opWOut op2
         let weights2 = opWOut op4
         let diff = abs $ sumElements (weights2 - weights1)
@@ -231,14 +212,8 @@ spec = do
 
       it "counts parameters correctly" $ do
         op <- newOutputProjection 128 5000
-        -- W_out: 128 x 5000 = 640,000
-        -- b_out: 1 x 5000 = 5,000
-        -- Total: 645,000
         parameters op `shouldBe` 645000
 
       it "counts parameters correctly for different dimensions" $ do
         op <- newOutputProjection 64 100
-        -- W_out: 64 x 100 = 6,400
-        -- b_out: 1 x 100 = 100
-        -- Total: 6,500
         parameters op `shouldBe` 6500

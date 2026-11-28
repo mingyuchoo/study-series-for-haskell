@@ -1,20 +1,17 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric  #-}
 
--- | Core data types for the LSP server
 module LSP.Types
-    ( -- * Core Types
+    (
       LspMessage (..)
     , Method
     , RequestId
     , ResponseError (..)
-      -- * Error Handling
     , ErrorRecovery (..)
     , ErrorSeverity (..)
     , LspErrorCode (..)
     , intToLspErrorCode
     , lspErrorCodeToInt
-      -- * Error Builders
     , mkInternalError
     , mkInvalidParams
     , mkInvalidRequest
@@ -22,11 +19,9 @@ module LSP.Types
     , mkParseError
     , mkRequestCancelled
     , mkServerNotInitialized
-      -- * Configuration
     , LogLevel (..)
     , ServerConfig (..)
     , defaultServerConfig
-      -- * Protocol Helpers
     , decodeLspMessage
     , encodeLspMessage
     , extractJsonContent
@@ -46,41 +41,28 @@ import           Flow                       ((<|))
 
 import           GHC.Generics               (Generic)
 
--- | Request ID for JSON-RPC messages
 type RequestId = Value
 
--- | Method name for JSON-RPC messages
 type Method = Text
 
--- | JSON-RPC error response
 data ResponseError = ResponseError { errorCode    :: Int
                                    , errorMessage :: Text
                                    , errorData    :: Maybe Value
                                    }
      deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
--- | Standard JSON-RPC error codes
-data LspErrorCode -- | -32700: Invalid JSON was received by the server
+data LspErrorCode
                   = ParseError
-                  -- | -32600: The JSON sent is not a valid Request object
                   | InvalidRequest
-                  -- | -32601: The method does not exist / is not available
                   | MethodNotFound
-                  -- | -32602: Invalid method parameter(s)
                   | InvalidParams
-                  -- | -32603: Internal JSON-RPC error
                   | InternalError
-                  -- | -32002: Server has not been initialized
                   | ServerNotInitialized
-                  -- | -32001: Unknown error code
                   | UnknownErrorCode
-                  -- | -32800: Request was cancelled
                   | RequestCancelled
-                  -- | -32801: Content was modified
                   | ContentModified
      deriving (Eq, Generic, Show)
 
--- | Convert LspErrorCode to integer
 lspErrorCodeToInt :: LspErrorCode -> Int
 lspErrorCodeToInt ParseError           = -32700
 lspErrorCodeToInt InvalidRequest       = -32600
@@ -92,7 +74,6 @@ lspErrorCodeToInt UnknownErrorCode     = -32001
 lspErrorCodeToInt RequestCancelled     = -32800
 lspErrorCodeToInt ContentModified      = -32801
 
--- | Convert integer to LspErrorCode
 intToLspErrorCode :: Int -> LspErrorCode
 intToLspErrorCode (-32700) = ParseError
 intToLspErrorCode (-32600) = InvalidRequest
@@ -105,7 +86,6 @@ intToLspErrorCode (-32800) = RequestCancelled
 intToLspErrorCode (-32801) = ContentModified
 intToLspErrorCode _        = UnknownErrorCode
 
--- | Error response builders
 mkParseError :: Text -> ResponseError
 mkParseError msg =
   ResponseError
@@ -162,24 +142,20 @@ mkRequestCancelled _ =
     , errorData = Nothing
     }
 
--- | LSP message wrapper for JSON-RPC communication
 data LspMessage = RequestMessage RequestId Method Value
                 | ResponseMessage RequestId (Either ResponseError Value)
                 | NotificationMessage Method Value
      deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
--- | Log levels for server configuration
 data LogLevel = Debug | Info | Warning | Error
      deriving (Eq, FromJSON, Generic, Ord, Show, ToJSON)
 
--- | Server configuration settings
 data ServerConfig = ServerConfig { configLogLevel   :: LogLevel
                                  , configLogFile    :: Maybe FilePath
                                  , configMaxWorkers :: Int
                                  }
      deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
--- | Default server configuration
 defaultServerConfig :: ServerConfig
 defaultServerConfig =
   ServerConfig
@@ -188,25 +164,18 @@ defaultServerConfig =
     , configMaxWorkers = 4
     }
 
--- | Error classification for recovery strategies
-data ErrorSeverity -- | Error that can be handled and processing can continue
+data ErrorSeverity
                    = Recoverable
-                   -- | Error that requires server shutdown
                    | Fatal
-                   -- | Temporary error that may succeed on retry
                    | Transient
      deriving (Eq, Generic, Show)
 
--- | Error recovery configuration
 data ErrorRecovery = ErrorRecovery { maxRetries     :: Int
                                    , retryDelay     :: Int
-                                     -- ^ milliseconds
                                    , fallbackAction :: IO ()
                                    }
 
--- | JSON-RPC Protocol Helpers
 
--- | Encode an LSP message to JSON-RPC format with Content-Length header
 encodeLspMessage :: LspMessage -> ByteString
 encodeLspMessage msg =
   let jsonBytes = encode msg
@@ -214,11 +183,9 @@ encodeLspMessage msg =
       header = L8.pack <| "Content-Length: " <> show contentLength <> "\r\n\r\n"
    in header <> jsonBytes
 
--- | Decode a JSON-RPC message from ByteString
 decodeLspMessage :: ByteString -> Maybe LspMessage
 decodeLspMessage = decode
 
--- | Parse Content-Length header from incoming data
 parseContentLength :: ByteString -> Maybe Int
 parseContentLength input =
   case L8.lines input of
@@ -232,7 +199,6 @@ parseContentLength input =
               _                                                     -> Nothing
             else Nothing
 
--- | Extract JSON content after Content-Length header
 extractJsonContent :: ByteString -> Maybe ByteString
 extractJsonContent input =
   let inputStr = L8.unpack input
@@ -260,7 +226,6 @@ extractJsonContent input =
           let (before, after) = breakOn delim cs
            in (c : before, after)
 
--- | Parse a complete JSON-RPC message with Content-Length header
 parseJsonRpcMessage :: ByteString -> Maybe LspMessage
 parseJsonRpcMessage input = do
   contentLength <- parseContentLength input

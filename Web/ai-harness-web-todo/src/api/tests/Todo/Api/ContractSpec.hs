@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | @docs/contracts/api/TODO-API-v1.md@에 게시한 계약을 검증합니다.
---
--- 여기서 실패하는 변경은 소비자를 깨뜨리는 변경입니다. 통과시키려면 코드가 아니라
--- 계약 문서와 버전 정책을 먼저 바꿔야 합니다.
 module Todo.Api.ContractSpec (spec) where
 
 import Data.Aeson (Value (..), object, (.=))
@@ -151,7 +147,6 @@ spec = describe "TODO-API-v1 계약" $ do
     response <- withApi (get "/todos/999")
     fmap (sort . keysOf) (jsonBody response) `shouldBe` Just ["code", "message"]
 
--- 보조 함수 ------------------------------------------------------------------
 
 fieldOf :: Aeson.Key -> Value -> Maybe Value
 fieldOf key (Object o) = KeyMap.lookup key o

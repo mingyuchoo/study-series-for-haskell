@@ -36,13 +36,11 @@ addTodoF t = liftF (AddTodo t id)
 listTodoF :: TodoM [Todo]
 listTodoF = liftF (ListTodos id)
 
--- 프로그램 (순수한 DSL)
 program :: TodoM [Todo]
 program = do
   _ <- addTodoF "Learn Free Monad"
   listTodoF
 
--- Interpreter
 runIO :: IORef [Todo] -> TodoM a -> IO a
 runIO ref = iterM step
   where

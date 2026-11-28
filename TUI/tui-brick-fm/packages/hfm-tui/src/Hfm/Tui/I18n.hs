@@ -8,7 +8,6 @@ import           Hfm.Application.Error  (FileError (..))
 import           Hfm.Application.Status (Status (..))
 import           Hfm.Domain.Language    (Language (..))
 
--- Translate application text only; paths, filenames and file contents stay intact.
 translate :: Language -> T.Text -> T.Text
 translate Korean value = value
 translate English value = case lookup value translations of

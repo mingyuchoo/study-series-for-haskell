@@ -1,11 +1,6 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 명령줄 문법 정의입니다.
---
--- 이 모듈은 문자열을 도메인 어휘로 바꾸는 일만 하고 비즈니스 규칙을 갖지 않습니다.
--- 상태와 우선순위 이름은 "Todo.Core.Types"의 안정적인 이름을 그대로 사용하므로
--- CLI와 HTTP API가 같은 어휘를 노출합니다.
 module Todo.Cli.Options (
   Options (..),
   Command (..),
@@ -32,15 +27,12 @@ import Todo.Core.Types (
   statusName,
  )
 
--- | 전역 옵션과 실행할 명령입니다.
 data Options = Options
   { optDatabase :: Maybe FilePath
-  -- ^ @--db@로 지정한 경로입니다. 'Nothing'이면 환경 변수와 기본값을 사용합니다.
   , optCommand :: Command
   }
   deriving stock (Eq, Show)
 
--- | 실행할 명령입니다.
 data Command
   = CmdAdd AddOptions
   | CmdList ListOptions
@@ -52,7 +44,6 @@ data Command
   | CmdEdit Int EditOptions
   deriving stock (Eq, Show)
 
--- | @add@ 명령의 입력입니다.
 data AddOptions = AddOptions
   { addTitle :: Text
   , addList :: Maybe Text
@@ -62,10 +53,8 @@ data AddOptions = AddOptions
   }
   deriving stock (Eq, Show)
 
--- | @list@ 명령의 입력입니다.
 data ListOptions = ListOptions
   { listStatus :: Maybe Status
-  -- ^ 지정하지 않으면 끝나지 않은 할 일만 봅니다.
   , listAll :: Bool
   , listTags :: [Text]
   , listList :: Maybe Text
@@ -74,7 +63,6 @@ data ListOptions = ListOptions
   }
   deriving stock (Eq, Show)
 
--- | @edit@ 명령의 입력입니다. 지정하지 않은 필드는 바뀌지 않습니다.
 data EditOptions = EditOptions
   { editTitle :: Maybe Text
   , editList :: Maybe Text
@@ -86,7 +74,6 @@ data EditOptions = EditOptions
   }
   deriving stock (Eq, Show)
 
--- | 실행 파일이 사용하는 최상위 파서입니다.
 optionsParserInfo :: ParserInfo Options
 optionsParserInfo =
   info
@@ -180,11 +167,9 @@ editParser =
     <*> optional (option dayReader (long "due" <> metavar "YYYY-MM-DD" <> help "새 마감일"))
     <*> switch (long "clear-due" <> help "마감일을 제거합니다")
 
--- | @--priority@를 생략했을 때 사용하는 우선순위입니다.
 defaultPriority :: Priority
 defaultPriority = Normal
 
--- 읽기 함수 ------------------------------------------------------------------
 
 dayReader :: ReadM Day
 dayReader = eitherReader $ \raw ->

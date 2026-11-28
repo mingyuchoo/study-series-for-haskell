@@ -79,15 +79,12 @@ spec = do
       render (todoListSection mempty []) `shouldSatisfy` Text.isInfixOf "조건에 맞는 할 일이 없습니다."
 
     it "받은 순서를 바꾸지 않는다" $ do
-      -- 정렬은 Todo.Core.Filter가 끝냈습니다. 뷰가 다시 정렬하면 표면마다 목록이
-      -- 달라집니다(PROD-INV-003).
       let a = (sampleTodo 7){todoTitle = Title "첫째"}
           b = (sampleTodo 3){todoTitle = Title "둘째"}
           output = render (todoListSection mempty [a, b])
       indexOf "첫째" output `shouldSatisfy` (< indexOf "둘째" output)
 
     it "도메인이 정한 순서를 그대로 반영한다" $ do
-      -- 마감일이 없는 할 일을 뒤로 보내는 것은 Todo.Core.Filter의 규칙입니다.
       let withDue = (sampleTodo 10){todoTitle = Title "마감있음", todoDueOn = Just (addDays 3 fixedToday)}
           withoutDue = (sampleTodo 11){todoTitle = Title "마감없음"}
           ordered = applyFilter emptyFilter ByDueDate [withoutDue, withDue]
@@ -96,7 +93,6 @@ spec = do
       indexOf "마감있음" output `shouldSatisfy` (< indexOf "마감없음" output)
 
     it "웹의 기본 조건은 끝나지 않은 할 일만 보여준다" $ do
-      -- cli의 기본값과 같습니다. 두 표면 모두 resolveStatusFilter를 씁니다.
       let stillOpen = (sampleTodo 1){todoTitle = Title "남은일"}
           finished = (sampleTodo 2){todoTitle = Title "끝난일", todoStatus = Done}
           shown = applyFilter (listFilter emptyListQuery) ByDueDate [stillOpen, finished]
@@ -120,7 +116,6 @@ spec = do
       output `shouldSatisfy` Text.isInfixOf "&lt;b&gt;"
 
     it "허용된 전이만 단추로 보여준다" $ do
-      -- 어떤 전이가 가능한지는 Todo.Core.Status가 답합니다. 뷰는 받은 목록만 그립니다.
       let todo = sampleTodo 1
           output = render (todoDetailSection (allowedTransitions (todoStatus todo)) todo)
       output `shouldSatisfy` Text.isInfixOf "value=\"done\""
@@ -133,7 +128,6 @@ spec = do
       output `shouldNotSatisfy` Text.isInfixOf "상태 바꾸기"
 
     it "삭제는 확인 화면을 거치는 링크이다" $ do
-      -- 삭제를 폼 단추로 바로 두면 실수 한 번으로 되돌릴 수 없습니다(PROD-INV-001).
       let output = render (todoDetailSection [] (sampleTodo 1))
       output `shouldSatisfy` Text.isInfixOf "href=\"/todos/1/delete\""
       output `shouldNotSatisfy` Text.isInfixOf "action=\"/todos/1/delete\""
@@ -162,7 +156,6 @@ spec = do
     $ it "전달받은 문구를 이스케이프한다"
     $ render (messageSection "<i>없음</i>") `shouldSatisfy` Text.isInfixOf "&lt;i&gt;"
 
--- | 출력에서 문구가 나타나는 위치입니다. 없으면 실패하도록 큰 값을 돌려줍니다.
 indexOf :: Text -> Text -> Int
 indexOf needle haystack =
   let (front, rest) = Text.breakOn needle haystack

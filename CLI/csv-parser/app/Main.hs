@@ -10,9 +10,7 @@ main :: IO ()
 main = do
   hSetBuffering stdout NoBuffering
 
-  -- 실행
   someFunc filePath
   where
-    -- CSV 파일 경로
     filePath :: FilePath
     filePath = "data.csv"

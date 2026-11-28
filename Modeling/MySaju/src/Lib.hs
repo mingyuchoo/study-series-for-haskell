@@ -34,7 +34,6 @@ import Saju.Domain.WealthSystem
   )
 import Saju.StateMachine.Core (ExecutionTrace (..))
 
--- | 기본 시뮬레이션 투자 기회
 defaultOpportunity :: Opportunity
 defaultOpportunity =
   Opportunity
@@ -43,7 +42,6 @@ defaultOpportunity =
     , positionSize = 0.08
     }
 
--- | 기본 통합 워크플로우 실행 요청
 defaultWorkflowRequest :: WorkflowRequest
 defaultWorkflowRequest =
   WorkflowRequest
@@ -56,7 +54,6 @@ defaultWorkflowRequest =
     , reqProjectionCycles = 3
     }
 
--- | 순수 보고서 렌더링 함수
 renderWorkflowTrace :: ExecutionTrace WorkflowState WorkflowEvent -> String
 renderWorkflowTrace ExecutionTrace {..} =
   unlines $
@@ -98,7 +95,6 @@ renderWorkflowTrace ExecutionTrace {..} =
         <> " | reasons="
         <> show rejectionReasons
 
--- | 애플리케이션 진입점 (IO 경계)
 runMySajuApp :: IO ()
 runMySajuApp =
   case runFullSajuWorkflow defaultWorkflowRequest of

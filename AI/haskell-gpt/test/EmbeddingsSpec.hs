@@ -35,7 +35,6 @@ spec = do
 
       it "generates sinusoidal pattern" $ do
         let posEmb = initPositionalEmbeddings 10 4
-        -- Check that values are within reasonable range for sin/cos
         let allValues = LA.toList $ LA.flatten posEmb
         all (\v -> abs v <= 1.5) allValues `shouldBe` True
 
@@ -43,7 +42,6 @@ spec = do
         let posEmb = initPositionalEmbeddings 10 8
         let row0 = posEmb LA.? [0]
         let row1 = posEmb LA.? [1]
-        -- Rows should be different
         let diff = LA.sumElements $ LA.cmap abs (row0 - row1)
         diff `shouldSatisfy` (> 0.1)
 
@@ -63,7 +61,6 @@ spec = do
       it "initializes optimizers" $ do
         let vocab = defaultVocab
         emb <- newEmbeddings vocab
-        -- Check that optimizers exist (they should not cause errors)
         layerType emb `shouldBe` "Embeddings"
 
     describe "embedTokens" $ do
@@ -82,7 +79,6 @@ spec = do
         let embedded = embedTokens emb tokenIds
         let emb0 = embedded LA.? [0]
         let emb1 = embedded LA.? [1]
-        -- Embeddings should be different
         let diff = LA.sumElements $ LA.cmap abs (emb0 - emb1)
         diff `shouldSatisfy` (> 0.01)
 
@@ -98,7 +94,6 @@ spec = do
       it "produces output with correct shape" $ do
         let vocab = defaultVocab
         emb <- newEmbeddings vocab
-        -- Input: token IDs as a matrix (1 x seq_len)
         let input = (1 >< 5) [0, 1, 2, 3, 4]
         let (emb', output) = forward emb input
         rows output `shouldBe` 5
@@ -110,11 +105,8 @@ spec = do
         let input = (1 >< 3) [0, 1, 2]
         let (emb', output) = forward emb input
 
-        -- Get token embeddings alone
         let tokenEmb = embedTokens emb [0, 1, 2]
 
-        -- Output should be different from token embeddings alone
-        -- (because positional embeddings are added)
         let diff = LA.sumElements $ LA.cmap abs (output - tokenEmb)
         diff `shouldSatisfy` (> 0.1)
 
@@ -128,7 +120,6 @@ spec = do
       it "handles maximum sequence length" $ do
         let vocab = defaultVocab
         emb <- newEmbeddings vocab
-        -- Create input with max sequence length
         let tokenIds = take maxSeqLen $ cycle [0, 1, 2, 3, 4]
         let input = (1 >< maxSeqLen) (map fromIntegral tokenIds)
         let (emb', output) = forward emb input
@@ -142,12 +133,10 @@ spec = do
         let input = (1 >< 3) [0, 1, 2]
         let (emb', output) = forward emb input
 
-        -- Create gradient matrix (same shape as output)
         let grads = konst 0.1 (3, embeddingDim)
         let lr = 0.001
         let (emb'', inputGrads) = backward emb' grads lr
 
-        -- Input gradients should have shape (1, seq_len)
         rows inputGrads `shouldBe` 1
         cols inputGrads `shouldBe` 3
 
@@ -157,15 +146,12 @@ spec = do
         let input = (1 >< 3) [0, 1, 2]
         let (emb', output) = forward emb input
 
-        -- Get initial token embeddings
         let initialTokenEmb = embTokenEmbeddings emb'
 
-        -- Backward pass with gradients
         let grads = konst 0.5 (3, embeddingDim)
         let lr = 0.01
         let (emb'', inputGrads) = backward emb' grads lr
 
-        -- Token embeddings should be updated
         let updatedTokenEmb = embTokenEmbeddings emb''
         let diff = LA.sumElements $ LA.cmap abs (updatedTokenEmb - initialTokenEmb)
         diff `shouldSatisfy` (> 0.0001)

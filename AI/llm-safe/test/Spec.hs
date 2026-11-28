@@ -45,9 +45,6 @@ main = do
 
 spec :: Spec
 spec = do
-  -- =========================================================================
-  -- LlmSafe.Types
-  -- =========================================================================
   describe "LlmSafe.Types" $ do
     describe "Verified" $ do
       it "unVerified로 값을 꺼낼 수 있다" $
@@ -131,9 +128,6 @@ spec = do
         result <- try defaultConfig :: IO (Either SomeException LlmConfig)
         result `shouldSatisfy` isLeft
 
-  -- =========================================================================
-  -- LlmSafe.Verify
-  -- =========================================================================
   describe "LlmSafe.Verify" $ do
     describe "verify" $ do
       let resp = mockCallLlm High "test-model" "hello world"
@@ -220,9 +214,6 @@ spec = do
       it "빈 문자열은 Left를 반환한다" $
         parseIntFromText "" `shouldSatisfy` isLeft
 
-  -- =========================================================================
-  -- LlmSafe.Pipeline
-  -- =========================================================================
   describe "LlmSafe.Pipeline" $ do
     describe "classifyPopulation" $ do
       it "1000 초과이면 대도시로 분류한다" $
@@ -304,7 +295,6 @@ spec = do
               , mockCallLlm High "m" "9500000"
               ]
             callFn _ _ = pure responses
-            -- 형식이 달라도 LLM이 950으로 정규화한다고 가정
             analysisFn _ = pure (mockCallLlm High "m" "950")
         result <- distributionAnalysisPipelineWith callFn analysisFn noLog 3 "서울"
         result `shouldBe` Right "중도시 (인구 950만)"
@@ -321,9 +311,6 @@ spec = do
         result <- distributionAnalysisPipelineWith callFn analysisFn noLog 3 "서울"
         result `shouldSatisfy` isLeft
 
-  -- =========================================================================
-  -- QuickCheck 속성 기반 테스트
-  -- =========================================================================
   describe "QuickCheck 속성" $ do
     it "verify는 항상 참인 술어에 대해 항상 Right를 반환한다" $
       property $ \s ->
@@ -356,9 +343,6 @@ spec = do
       property $ \(n :: Int) ->
         unVerified (mkVerified n) == n
 
--- =============================================================================
--- 헬퍼 함수
--- =============================================================================
 
 isParseError :: Either LlmError a -> Bool
 isParseError (Left (ParseError _)) = True

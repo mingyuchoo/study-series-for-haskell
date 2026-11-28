@@ -29,7 +29,6 @@ import Network.HTTP.Client.TLS
 import Network.HTTP.Types.Header
 import Network.HTTP.Types.Status
 
--- | Azure OpenAI configuration
 data Config = Config
   { apiKey     :: Text
   , endpoint   :: Text
@@ -38,7 +37,6 @@ data Config = Config
   }
   deriving (Show)
 
--- | Message role
 data Role = System | User | Assistant
   deriving (Eq, Generic, Show)
 
@@ -54,7 +52,6 @@ instance FromJSON Role where
     "assistant" -> pure Assistant
     _           -> fail "Invalid role"
 
--- | Chat message
 data Message = Message
   { role    :: Role
   , content :: Text
@@ -66,7 +63,6 @@ instance ToJSON Message where
 
 instance FromJSON Message
 
--- | Chat completion request
 data ChatRequest = ChatRequest
   { messages    :: [Message]
   , model       :: Text
@@ -88,7 +84,6 @@ instance ToJSON ChatRequest where
       , "top_p" .= tp
       ]
 
--- | Delta for streaming responses
 data Delta = Delta
   { deltaContent :: Maybe Text
   }
@@ -98,7 +93,6 @@ instance FromJSON Delta where
   parseJSON = withObject "Delta" $ \v ->
     Delta <$> v .:? "content"
 
--- | Choice in response
 data Choice = Choice
   { delta   :: Maybe Delta
   , message :: Maybe Message
@@ -109,7 +103,6 @@ instance FromJSON Choice where
   parseJSON = withObject "Choice" $ \v ->
     Choice <$> v .:? "delta" <*> v .:? "message"
 
--- | Chat completion response
 data ChatResponse = ChatResponse
   { choices :: [Choice]
   }
@@ -117,7 +110,6 @@ data ChatResponse = ChatResponse
 
 instance FromJSON ChatResponse
 
--- | Create chat completion (non-streaming)
 createChatCompletion :: Config -> ChatRequest -> IO Text
 createChatCompletion config req = do
   manager <- newManager tlsManagerSettings
@@ -150,7 +142,6 @@ createChatCompletion config req = do
         (Choice _ (Just msg) : _) -> pure $ content msg
         _                         -> throwIO $ userError "No message in response"
 
--- | Stream chat completion
 streamChatCompletion :: Config -> ChatRequest -> (Text -> IO ()) -> IO ()
 streamChatCompletion config req callback = do
   manager <- newManager tlsManagerSettings
@@ -187,7 +178,7 @@ streamChatCompletion config req callback = do
           processStream body
 
     processChunk chunk = do
-      let linesList = BS.split 10 chunk -- Split by newline
+      let linesList = BS.split 10 chunk
       mapM_ processLine linesList
 
     processLine line

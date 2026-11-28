@@ -32,7 +32,6 @@ import Network.HTTP.Client.TLS
 import Network.HTTP.Types.Header
 import Network.HTTP.Types.Status
 
--- | Azure OpenAI configuration
 data Config = Config
   { apiKey :: Text
   , endpoint :: Text
@@ -41,7 +40,6 @@ data Config = Config
   }
   deriving (Show)
 
--- | Message role
 data Role = System | User | Assistant
   deriving (Eq, Generic, Show)
 
@@ -61,7 +59,6 @@ instance FromJSON Role where
           _ -> fail "Invalid role"
       )
 
--- | Chat message
 data Message = Message
   { role :: Role
   , content :: Text
@@ -73,7 +70,6 @@ instance ToJSON Message where
 
 instance FromJSON Message
 
--- | Chat completion request
 data ChatRequest = ChatRequest
   { messages :: [Message]
   , model :: Text
@@ -98,7 +94,6 @@ instance ToJSON ChatRequest where
         , Just ("top_p" .= topP req)
         ]
 
--- | Delta for streaming responses
 data Delta = Delta
   { deltaContent :: Maybe Text
   }
@@ -112,7 +107,6 @@ instance FromJSON Delta where
           Delta <$> v .:? "content"
       )
 
--- | Choice in response
 data Choice = Choice
   { delta :: Maybe Delta
   , message :: Maybe Message
@@ -127,7 +121,6 @@ instance FromJSON Choice where
           Choice <$> v .:? "delta" <*> v .:? "message"
       )
 
--- | Chat completion response
 data ChatResponse = ChatResponse
   { choices :: [Choice]
   }
@@ -135,7 +128,6 @@ data ChatResponse = ChatResponse
 
 instance FromJSON ChatResponse
 
--- | Create chat completion (non-streaming)
 createChatCompletion :: Config -> ChatRequest -> IO Text
 createChatCompletion config req = do
   manager <- newManager tlsManagerSettings
@@ -177,7 +169,6 @@ createChatCompletion config req = do
         (Choice _ (Just msg) : _) -> content msg |> pure
         _ -> "No message in response" |> userError |> throwIO
 
--- | Stream chat completion
 streamChatCompletion :: Config -> ChatRequest -> (Text -> IO ()) -> IO ()
 streamChatCompletion config req callback = do
   manager <- newManager tlsManagerSettings
@@ -222,7 +213,7 @@ streamChatCompletion config req callback = do
     processChunk response chunk body
       | BS.null chunk = pure ()
       | otherwise = do
-          let linesList = BS.split 10 chunk -- Split by newline
+          let linesList = BS.split 10 chunk
           mapM_ processLine linesList
           processStream response body
 

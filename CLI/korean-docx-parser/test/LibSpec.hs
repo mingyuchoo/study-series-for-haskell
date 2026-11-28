@@ -21,18 +21,14 @@ spec = do
             let inputFile = "input/애국가.docx"
                 outputFile = "test-output.md"
 
-            -- 입력 파일 존재 확인
             inputExists <- doesFileExist inputFile
             inputExists `shouldBe` True
 
-            -- 변환 실행
             parseDocxToMarkdown inputFile outputFile
 
-            -- 출력 파일 생성 확인
             outputExists <- doesFileExist outputFile
             outputExists `shouldBe` True
 
-            -- 정리
             removeFile outputFile
 
     describe "XML parsing functions" $ do
@@ -62,7 +58,6 @@ spec = do
         it "returns Nothing for empty style" $ do
             getHeadingLevel "" `shouldBe` Nothing
 
--- 테스트용 간단한 XML 문서 생성
 createSimpleDoc :: T.Text -> Document
 createSimpleDoc text =
     let wNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"

@@ -2,7 +2,6 @@ module Hfm.Domain.Theme (Theme (..), themes, themeName) where
 
 import           Data.Text (Text)
 
--- Theme identity is independent of terminal colors and rendering libraries.
 data Theme = Light | Dark | Monokai | SolarizedLight | SolarizedDark | TomorrowNightBlue | GruvboxDark | GruvboxLight
      deriving (Bounded, Enum, Eq, Show)
 

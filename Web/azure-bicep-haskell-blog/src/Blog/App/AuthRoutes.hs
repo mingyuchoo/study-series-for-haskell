@@ -1,4 +1,3 @@
--- | 인증·회원가입 라우트 — 가입(2단계 이메일 인증)·로그인·로그아웃.
 module Blog.App.AuthRoutes
   ( authRoutes
   ) where
@@ -30,11 +29,9 @@ import Blog.Verification
   )
 import Blog.View (renderLogin, renderSignup, renderVerify)
 
--- | 가입 인증 코드 유효 기간(초). 10분.
 verifyTtlSeconds :: Int
 verifyTtlSeconds = 10 * 60
 
--- | 코드 입력 허용 오답 횟수. 초과 시 대기 항목을 폐기한다.
 maxVerifyAttempts :: Int
 maxVerifyAttempts = 5
 
@@ -44,7 +41,6 @@ authRoutes env = do
     viewer <- currentViewer env
     renderView (renderSignup viewer Nothing)
 
-  -- 가입 1단계: 입력값 검증 → 인증 코드 발송 → 코드 입력 페이지.
   post R.signup $ do
     email <- formParam "email"
     name <- formParam "name"
@@ -57,7 +53,6 @@ authRoutes env = do
           Just _  -> signupError "이미 사용 중인 이메일입니다."
           Nothing -> sendVerification env email name pw
 
-  -- 가입 2단계: 코드 검증 → 검증되면 그때 계정 생성 + 자동 로그인.
   post R.signupVerify $ do
     email <- formParam "email"
     code <- formParam "code"
@@ -84,7 +79,6 @@ authRoutes env = do
             Left EmailTaken           -> signupError "이미 사용 중인 이메일입니다."
             Left (OtherUserError msg) -> signupError msg
 
-  -- 코드 재전송: 새 코드로 교체하고 다시 발송한다.
   post R.signupResend $ do
     email <- formParam "email"
     mp <- liftIO (getPending (envVerify env) email)
@@ -126,14 +120,11 @@ authRoutes env = do
     endSession
     redirect R.home
 
--- | 회원가입 오류를 400과 함께 폼에 다시 띄운다.
 signupError :: Text -> ActionM ()
 signupError msg = do
   status badRequest400
   renderView (renderSignup Nothing (Just msg))
 
--- | 인증 코드를 발급·저장·발송하고 코드 입력 페이지를 보인다(가입 1단계 본체).
---   비밀번호와 코드는 모두 해시로만 대기 저장하고, 검증 후에야 실제 계정을 만든다.
 sendVerification :: Env -> Text -> Text -> Text -> ActionM ()
 sendVerification env email name pw = do
   pwHash <- liftIO (hashPassword pw)
@@ -148,7 +139,6 @@ sendVerification env email name pw = do
   liftIO (sendCode (envSender env) email code)
   renderView (renderVerify email Nothing)
 
--- | 코드 입력 오류를 400과 함께 인증 페이지에 다시 띄운다.
 verifyError :: Text -> Text -> ActionM ()
 verifyError email msg = do
   status badRequest400

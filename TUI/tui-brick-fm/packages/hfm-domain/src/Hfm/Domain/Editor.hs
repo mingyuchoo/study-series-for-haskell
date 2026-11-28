@@ -5,7 +5,6 @@ import qualified Data.Text        as T
 
 import           Hfm.Domain.Input
 
--- | Edit a one-line input. Cursor positions count Text characters, not bytes.
 editText :: Input -> T.Text -> Int -> Maybe (T.Text, Int)
 editText event value rawCursor = case normalizeMeta event of
   KeyPress (KChar 'a') [MCtrl] -> Just (value, 0)

@@ -20,7 +20,6 @@ import           Hfm.Tui.Layout        (prepareLayout, viewerHelpLines)
 import           Hfm.Tui.Name
 import           Hfm.Tui.Text          (expandTabs)
 
--- The main screen deliberately uses only a few fixed rows, leaving the rest to the lists.
 drawUI :: AppState -> [Widget Name]
 drawUI state =
   let st = prepareLayout state
@@ -115,7 +114,6 @@ renderPanel st side panel width =
       in withAttr (attrName (if isSelected && stActive st == side then "selected" else if isSelected then "selectedInactive" else if stActive st == side then "active" else "inactive")) $
            txt (prefix <> T.pack (entryName entry) <> suffix)
 
--- Brick lists are presentation values, reconstructed from the pure selection.
 brickList :: Side -> Panel -> Brick.Widgets.List.List Name Entry
 brickList side panel =
   let selected = panelEntries panel
@@ -143,5 +141,4 @@ renderViewer st path content offset =
     height = snd (stTerminalSize st)
     helpLines = viewerHelpLines st
     bodyHeight = max 0 (height - 1 - length helpLines)
-    -- Empty lines must occupy a row, just like nonempty file lines.
     renderLine line = txt (if T.null line then " " else expandTabs line)

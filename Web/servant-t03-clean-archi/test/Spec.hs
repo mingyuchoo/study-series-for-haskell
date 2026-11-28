@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Test suite for the Todo application
 module Main
   ( main
   ) where
@@ -13,7 +12,6 @@ import Data.Text (pack)
 import Flow ((<|))
 import Test.Hspec
 
--- Domain imports
 import Domain.Repositories.Entities.Todo
   ( NewTodo (..)
   , Priority (..)
@@ -23,21 +21,14 @@ import Domain.Repositories.Entities.Todo
   , validateTodoTitle
   )
 
--- Application imports
 import Application.UseCases.TodoUseCases
 
--- Infrastructure imports
 import Infrastructure.Repositories.SQLiteTodoRepository
 
--- -------------------------------------------------------------------
--- Test Suite
--- -------------------------------------------------------------------
 
--- | Main test runner
 main :: IO ()
 main = hspec spec
 
--- | Test specifications
 spec :: Spec
 spec = do
   describe "Domain.Repositories.Entities.Todo" <| do
@@ -72,12 +63,10 @@ spec = do
         show High `shouldBe` "High"
 
       it "should cycle through priorities correctly" <| do
-        -- Test the enum cycle: Low -> Medium -> High -> Low
         succ Low `shouldBe` Medium
         succ Medium `shouldBe` High
-        succ High `shouldBe` Low -- Wraps around due to Bounded instance
+        succ High `shouldBe` Low
 
-        -- Test the reverse cycle
         pred Low `shouldBe` High
         pred High `shouldBe` Medium
         pred Medium `shouldBe` Low
@@ -90,7 +79,7 @@ spec = do
         toEnum 0 `shouldBe` Low
         toEnum 1 `shouldBe` Medium
         toEnum 2 `shouldBe` High
-        toEnum 3 `shouldBe` Low -- Tests wrapping
+        toEnum 3 `shouldBe` Low
 
         fromEnum Low `shouldBe` 0
         fromEnum Medium `shouldBe` 1
@@ -103,12 +92,10 @@ spec = do
         show DoneStatus `shouldBe` "Done"
 
       it "should cycle through statuses correctly" <| do
-        -- Test the cycle: TodoStatus -> DoingStatus -> DoneStatus -> TodoStatus
         succ TodoStatus `shouldBe` DoingStatus
         succ DoingStatus `shouldBe` DoneStatus
         succ DoneStatus `shouldBe` TodoStatus
 
-        -- Test the reverse cycle
         pred TodoStatus `shouldBe` DoneStatus
         pred DoneStatus `shouldBe` DoingStatus
         pred DoingStatus `shouldBe` TodoStatus
@@ -127,7 +114,6 @@ spec = do
 
       it "should accept valid todos" <| do
         let validTodo = NewTodo (pack "Test Todo")
-        -- This is just a validation test, not actually inserting into DB
         validateTodoTitle (newTodoTitle validTodo) `shouldSatisfy` isRight
 
       it "should return validation errors with appropriate messages" <| do
@@ -139,7 +125,6 @@ spec = do
 
     context "when updating a todo" <| do
       it "should validate the todo before update" <| do
-        -- Create a Todo with empty title (which should be invalid)
         let invalidTodo =
               Todo
                 { todoId = 1
@@ -152,7 +137,6 @@ spec = do
         result `shouldSatisfy` isLeft
 
       it "should accept valid todos for update" <| do
-        -- Create a valid Todo
         let validTodo =
               Todo
                 { todoId = 1

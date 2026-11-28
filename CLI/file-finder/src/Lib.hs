@@ -16,7 +16,6 @@ import System.FilePath
 import Control.Monad (filterM, forM_, when)
 import Data.List (isSuffixOf)
 
--- 명령줄 옵션을 담을 데이터 타입
 data Options = Options
   { directory   :: FilePath
   , extension   :: Maybe String
@@ -25,7 +24,6 @@ data Options = Options
   , verbose     :: Bool
   } deriving (Show)
 
--- 옵션 파서 정의
 optionsParser :: Parser Options
 optionsParser = Options
   <$> strOption
@@ -53,14 +51,12 @@ optionsParser = Options
      <> short 'v'
      <> help "상세 정보 출력" )
 
--- 파서에 프로그램 정보 추가
 opts :: ParserInfo Options
 opts = info (optionsParser <**> helper)
   ( fullDesc
   <> progDesc "지정된 조건으로 파일을 검색합니다"
   <> header "file-finder - 강력한 파일 검색 도구" )
 
--- 파일 검색 로직
 findFiles :: Options -> IO [FilePath]
 findFiles Options{..} = do
   files <- if recursive
@@ -70,14 +66,12 @@ findFiles Options{..} = do
   let filtered = filter (matchesExtension extension) files
   filterM (matchesSize minSize) filtered
 
--- 디렉토리의 파일 목록 (재귀 없음)
 listFilesFlat :: FilePath -> IO [FilePath]
 listFilesFlat dir = do
   contents <- listDirectory dir
   let paths = map (dir </>) contents
   filterM doesFileExist paths
 
--- 디렉토리의 파일 목록 (재귀)
 listFilesRecursive :: FilePath -> IO [FilePath]
 listFilesRecursive dir = do
   contents <- listDirectory dir
@@ -87,19 +81,16 @@ listFilesRecursive dir = do
   subFiles <- concat <$> mapM listFilesRecursive dirs
   return (files ++ subFiles)
 
--- 확장자 필터
 matchesExtension :: Maybe String -> FilePath -> Bool
 matchesExtension Nothing _ = True
 matchesExtension (Just ext) path = ext `isSuffixOf` path
 
--- 파일 크기 필터
 matchesSize :: Maybe Integer -> FilePath -> IO Bool
 matchesSize Nothing _ = return True
 matchesSize (Just minBytes) path = do
   size <- getFileSize path
   return (size >= minBytes)
 
--- 메인 함수
 someFunc :: IO ()
 someFunc = do
   options <- execParser opts
@@ -120,15 +111,3 @@ someFunc = do
         size <- getFileSize file
         putStrLn $ file ++ " (" ++ show size ++ " bytes)"
       else putStrLn file
-
-{- 사용 예시:
-   
-   # 현재 디렉토리에서 .hs 파일 검색
-   ./file-finder -e .hs
-   
-   # /home/user에서 1KB 이상의 .txt 파일을 재귀적으로 검색
-   ./file-finder -d /home/user -e .txt -s 1024 -r -v
-   
-   # 도움말 보기
-   ./file-finder --help
--}

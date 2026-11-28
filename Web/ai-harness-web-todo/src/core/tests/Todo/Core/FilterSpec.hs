@@ -1,8 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 조회 조건과 정렬 규칙 검증입니다.
---
--- CLI와 HTTP API가 같은 목록을 보여준다는 @PROD-INV-003@의 근거가 되는 규칙입니다.
 module Todo.Core.FilterSpec (spec) where
 
 import qualified Data.Set as Set
@@ -83,8 +80,6 @@ spec = describe "Todo.Core.Filter" $ do
        in map todoId sorted `shouldBe` [TodoId 30, TodoId 31]
 
   describe "resolveStatusFilter" $ do
-    -- 이 우선순위는 cli와 web이 함께 씁니다. 한쪽만 바꾸면 두 표면이
-    -- 같은 조건에서 다른 목록을 보여줍니다.
     it "기본값은 끝나지 않은 할 일만 본다" $
       resolveStatusFilter Nothing False `shouldBe` ActiveOnly
 

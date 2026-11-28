@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | LLM 비결정성 관리 TUI — brick 기반 터미널 UI.
 module Main
   ( main
   ) where
@@ -28,45 +27,28 @@ import LlmSafe
   )
 import LlmSafe.Types (LlmConfig (..), LlmError, renderLlmError)
 
--- ---------------------------------------------------------------------------
--- 타입 정의
--- ---------------------------------------------------------------------------
 
--- | 위젯 이름
 data Name = CityInputField | LogViewport
   deriving (Eq, Ord, Show)
 
--- | 파이프라인 모드
 data PipelineMode = SingleCall | ConsensusCall | DistributionAnalysis
   deriving (Eq, Show)
 
--- | 커스텀 이벤트 (백그라운드 스레드 → TUI)
 data AppEvent
-  = -- | 파이프라인 로그 메시지
+  =
     LogMsg String
   | Done (Either LlmError String)
 
--- | 앱 상태
 data AppState = AppState
   { _cityEdit :: Edit.Editor String Name
-  -- ^ 도시명 입력 에디터
   , _pipeMode :: PipelineMode
-  -- ^ 파이프라인 모드
   , _logs :: [String]
-  -- ^ 실행 로그 라인 목록
   , _running :: Bool
-  -- ^ 파이프라인 실행 중 여부
   , _llmConfig :: LlmConfig
-  -- ^ Azure OpenAI 설정
   , _eventChan :: BChan.BChan AppEvent
-  -- ^ 커스텀 이벤트 채널
   , _focused :: Name
-  -- ^ 현재 포커스 위젯
   }
 
--- ---------------------------------------------------------------------------
--- 초기 상태
--- ---------------------------------------------------------------------------
 
 initialState :: LlmConfig -> BChan.BChan AppEvent -> AppState
 initialState cfg ch =
@@ -80,9 +62,6 @@ initialState cfg ch =
     , _focused = CityInputField
     }
 
--- ---------------------------------------------------------------------------
--- Brick 앱 정의
--- ---------------------------------------------------------------------------
 
 tuiApp :: B.App AppState AppEvent Name
 tuiApp =
@@ -94,9 +73,6 @@ tuiApp =
     , B.appAttrMap = const theAttrMap
     }
 
--- ---------------------------------------------------------------------------
--- UI 렌더링
--- ---------------------------------------------------------------------------
 
 drawUI :: AppState -> [B.Widget Name]
 drawUI st = [ui]
@@ -164,9 +140,6 @@ drawUI st = [ui]
 
     sep = B.str "  │  "
 
--- ---------------------------------------------------------------------------
--- 속성 맵
--- ---------------------------------------------------------------------------
 
 runningAttr, keyAttr :: B.AttrName
 runningAttr = B.attrName "running"
@@ -181,18 +154,13 @@ theAttrMap =
     , (Edit.editFocusedAttr, Vty.withStyle Vty.defAttr Vty.reverseVideo)
     ]
 
--- ---------------------------------------------------------------------------
--- 이벤트 처리
--- ---------------------------------------------------------------------------
 
 handleEvent :: B.BrickEvent Name AppEvent -> B.EventM Name AppState ()
 handleEvent ev = case ev of
-  -- 커스텀: 로그 한 줄 추가
   B.AppEvent (LogMsg msg) -> do
     B.modify $ \st -> st {_logs = _logs st ++ [msg]}
     B.vScrollToEnd (B.viewportScroll LogViewport)
 
-  -- 커스텀: 파이프라인 완료
   B.AppEvent (Done result) -> do
     let line = case result of
           Right s -> "✓ 완료: " <> s
@@ -204,9 +172,7 @@ handleEvent ev = case ev of
         }
     B.vScrollToEnd (B.viewportScroll LogViewport)
 
-  -- Esc: 종료
   B.VtyEvent (Vty.EvKey Vty.KEsc []) -> B.halt
-  -- Tab: 포커스 전환 (입력창 ↔ 로그)
   B.VtyEvent (Vty.EvKey (Vty.KChar '\t') []) ->
     B.modify $ \st ->
       st
@@ -215,7 +181,6 @@ handleEvent ev = case ev of
               then LogViewport
               else CityInputField
         }
-  -- Space: 파이프라인 모드 변경 (로그 영역에서만)
   B.VtyEvent (Vty.EvKey (Vty.KChar ' ') []) -> do
     st <- B.get
     when (_focused st == LogViewport) $
@@ -227,12 +192,10 @@ handleEvent ev = case ev of
               DistributionAnalysis -> SingleCall
           }
 
-  -- Enter: 파이프라인 실행 (입력창 + 미실행 중)
   B.VtyEvent (Vty.EvKey Vty.KEnter []) -> do
     st <- B.get
     when (_focused st == CityInputField && not (_running st)) runPipeline
 
-  -- 방향키: 로그 스크롤 (로그 영역에서만)
   B.VtyEvent (Vty.EvKey Vty.KUp []) -> do
     st <- B.get
     when (_focused st == LogViewport) $
@@ -242,16 +205,12 @@ handleEvent ev = case ev of
     when (_focused st == LogViewport) $
       B.vScrollBy (B.viewportScroll LogViewport) 3
 
-  -- 나머지 키: 입력창에 전달
   _ -> do
     st <- B.get
     when (_focused st == CityInputField) $ do
       newEd <- B.nestEventM' (_cityEdit st) (Edit.handleEditorEvent ev)
       B.modify $ \s -> s {_cityEdit = newEd}
 
--- ---------------------------------------------------------------------------
--- 파이프라인 실행 (백그라운드 스레드)
--- ---------------------------------------------------------------------------
 
 runPipeline :: B.EventM Name AppState ()
 runPipeline = do
@@ -282,9 +241,6 @@ showMode _ SingleCall = "단일 호출(1회)"
 showMode cfg ConsensusCall = "합의 기반(" <> show (configConsensusCount cfg) <> "회)"
 showMode cfg DistributionAnalysis = "분포 분석(" <> show (configConsensusCount cfg) <> "회)"
 
--- ---------------------------------------------------------------------------
--- 진입점
--- ---------------------------------------------------------------------------
 
 main :: IO ()
 main = do

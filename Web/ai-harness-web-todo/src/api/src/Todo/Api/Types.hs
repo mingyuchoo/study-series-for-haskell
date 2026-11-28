@@ -1,14 +1,6 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | HTTP 전송 표현입니다.
---
--- 도메인 타입을 그대로 직렬화하지 않습니다. 도메인 구조를 바꿀 때마다 공개 계약이
--- 함께 깨지는 것을 막기 위한 결정이며 @docs/decisions/ADR-0003-api-boundary.md@에 있습니다.
---
--- 필드 이름과 의미의 Canonical Source는 @docs/contracts/api/TODO-API-v1.md@입니다.
--- 인스턴스를 자동 파생하지 않고 손으로 적는 이유는, 필드 이름 변경이 계약 변경임을
--- 코드에서 눈에 보이게 하기 위해서입니다.
 module Todo.Api.Types (
   TodoDto (..),
   NewTodoDto (..),
@@ -41,7 +33,6 @@ import Todo.Core.Types (
   statusName,
  )
 
--- | 응답으로 나가는 할 일 표현입니다.
 data TodoDto = TodoDto
   { dtoId :: Int
   , dtoTitle :: Text
@@ -82,7 +73,6 @@ instance FromJSON TodoDto where
       <*> o .: "createdAt"
       <*> o .: "updatedAt"
 
--- | 생성 요청 본문입니다. @title@만 필수입니다.
 data NewTodoDto = NewTodoDto
   { newDtoTitle :: Text
   , newDtoList :: Maybe Text
@@ -111,13 +101,6 @@ instance ToJSON NewTodoDto where
       , "dueOn" .= newDtoDueOn dto
       ]
 
--- | 부분 수정 요청 본문입니다.
---
--- @dueOn@은 세 가지 경우를 구분합니다.
---
--- * 필드 없음: 마감일을 바꾸지 않습니다.
--- * @null@: 마감일을 제거합니다.
--- * 날짜: 마감일을 그 값으로 바꿉니다.
 data PatchTodoDto = PatchTodoDto
   { patchDtoTitle :: Maybe Text
   , patchDtoList :: Maybe Text
@@ -146,7 +129,6 @@ instance ToJSON PatchTodoDto where
       , "dueOn" .= patchDtoDueOn dto
       ]
 
--- | 상태 변경 요청 본문입니다.
 newtype StatusDto = StatusDto {statusDtoStatus :: Text}
   deriving stock (Eq, Show)
 
@@ -156,10 +138,6 @@ instance FromJSON StatusDto where
 instance ToJSON StatusDto where
   toJSON dto = object ["status" .= statusDtoStatus dto]
 
--- | 모든 오류 응답의 공통 본문입니다.
---
--- 소비자는 HTTP 상태 코드가 아니라 @code@로 분기합니다. 상태 코드는 전송 계층의
--- 신호이고 @code@가 안정적인 계약입니다.
 data ApiError = ApiError
   { apiErrorCode :: Text
   , apiErrorMessage :: Text
@@ -177,7 +155,6 @@ instance FromJSON ApiError where
   parseJSON = withObject "ApiError" $ \o ->
     ApiError <$> o .: "code" <*> o .: "message"
 
--- | 도메인 값을 전송 표현으로 옮깁니다. 반대 방향은 "Todo.Api.Server"가 담당합니다.
 toTodoDto :: Todo -> TodoDto
 toTodoDto todo =
   TodoDto

@@ -7,7 +7,6 @@ module Lib
   ( appRunner
   ) where
 
--- -------------------------------------------------------------------
 
 import Control.Exception (try)
 import Control.Monad.IO.Class (liftIO)
@@ -57,9 +56,6 @@ import Servant
   )
 import Servant.HTML.Lucid (HTML)
 
--- -------------------------------------------------------------------
--- Data
--- -------------------------------------------------------------------
 
 data User = User
   { userId :: Int
@@ -67,7 +63,6 @@ data User = User
   }
   deriving (Eq, Generic, Show)
 
--- Used for creating a new user without specifying userId
 newtype NewUser = NewUser {newUserName :: String}
   deriving (Eq, Generic, Show)
 
@@ -75,7 +70,6 @@ instance FromJSON NewUser
 
 instance ToJSON NewUser
 
--- Validation error response
 newtype ValidationError = ValidationError {errorMessage :: Text}
   deriving (Eq, Generic, Show)
 
@@ -91,11 +85,7 @@ instance FromRow User where
 instance ToRow User where
   toRow (User userId userName) = toRow (userId, userName)
 
--- -------------------------------------------------------------------
--- HTML Templates
--- -------------------------------------------------------------------
 
--- Base template with common elements
 baseTemplate :: Text -> Html () -> Html () -> Html ()
 baseTemplate title headContent bodyContent = doctypehtml_ $ do
   head_ $ do
@@ -110,12 +100,10 @@ baseTemplate title headContent bodyContent = doctypehtml_ $ do
       bodyContent
     script_ [src_ "/static/js/main.js"] ("" :: Text)
 
--- Index page template
 indexTemplate :: [User] -> Html ()
 indexTemplate users = baseTemplate "User Management" mempty $ do
   div_ [id_ "message-container"] mempty
 
-  -- User form
   div_ [class_ "container"] $ do
     h2_ [id_ "form-title"] "Create New User"
     form_ [id_ "user-form"] $ do
@@ -127,7 +115,6 @@ indexTemplate users = baseTemplate "User Management" mempty $ do
       button_ [type_ "submit", class_ "btn btn-success", id_ "submit-btn"] "Create User"
       button_ [type_ "button", class_ "btn", onclick_ "resetForm()"] "Reset"
 
-  -- Users table
   div_ [class_ "container"] $ do
     h2_ "User List"
     table_ $ do
@@ -141,7 +128,6 @@ indexTemplate users = baseTemplate "User Management" mempty $ do
           then tr_ $ td_ [colspan_ "3"] "No users found"
           else mapM_ userRow users
 
--- Single user row template
 userRow :: User -> Html ()
 userRow user = tr_ $ do
   td_ (toHtml $ show $ userId user)
@@ -157,26 +143,17 @@ userRow user = tr_ $ do
       [class_ "btn btn-danger", onclick_ $ "deleteUser(" <> pack (show $ userId user) <> ")"]
       "Delete"
 
--- -------------------------------------------------------------------
--- Application
--- -------------------------------------------------------------------
 
--- Application runner
 appRunner :: IO ()
 appRunner = do
   migrate
   putStrLn "Server is started at port: 4000"
   run 4000 app
 
--- Application server
 app :: Application
 app = serve appAPI appServer
 
--- -------------------------------------------------------------------
--- API
--- -------------------------------------------------------------------
 
--- API for JSON endpoints
 type UserAPI =
   "users" :> Get '[JSON] [User]
     :<|> "users" :> ReqBody '[JSON] NewUser :> Post '[JSON] (Either ValidationError [User])
@@ -187,23 +164,18 @@ type UserAPI =
       :> Put '[JSON] (Either ValidationError [User])
     :<|> "users" :> Capture "userId" Int :> Delete '[JSON] [User]
 
--- API for HTML web interface
 type WebAPI =
   Get '[HTML] (Html ())
     :<|> "static" :> Raw
 
--- Combined API
 type AppAPI = WebAPI :<|> UserAPI
 
--- API proxy
 appAPI :: Proxy AppAPI
 appAPI = Proxy
 
--- Server implementation
 appServer :: Server AppAPI
 appServer = webServer :<|> userServer
 
--- Web interface server
 webServer :: Server WebAPI
 webServer = indexHandler :<|> serveDirectoryWith (defaultWebAppSettings "static")
   where
@@ -212,7 +184,6 @@ webServer = indexHandler :<|> serveDirectoryWith (defaultWebAppSettings "static"
       users <- liftIO selectAllUser
       return $ indexTemplate users
 
--- JSON API server
 userServer :: Server UserAPI
 userServer =
   getAll
@@ -236,9 +207,6 @@ userServer =
     delOne :: Int -> Handler [User]
     delOne uId = liftIO $ deleteOneUser uId
 
--- -------------------------------------------------------------------
--- Database
--- -------------------------------------------------------------------
 
 withConn :: (Connection -> IO a) -> IO a
 withConn action = do
@@ -247,31 +215,26 @@ withConn action = do
   close conn
   pure a
 
--- Migration
 migrate :: IO ()
 migrate = withConn $ \conn ->
   execute_
     conn
     "CREATE TABLE IF NOT EXISTS haskell_user (userId INTEGER PRIMARY KEY AUTOINCREMENT, userName TEXT)"
 
--- Original insert function
 insertOneUser :: NewUser -> IO [User]
 insertOneUser newUser = withConn $ \conn -> do
   execute conn "INSERT INTO haskell_user (userName) VALUES (?)" (Only (newUserName newUser))
   rowId <- lastInsertRowId conn
   query conn "SELECT userId, userName FROM haskell_user WHERE userId = ?" (Only rowId)
 
--- Original select functions
 selectOneUser :: Int -> IO [User]
 selectOneUser uId = withConn $ \conn ->
   query conn "SELECT userId, userName FROM haskell_user WHERE userId = (?)" (Only uId)
 
--- Original select all function
 selectAllUser :: IO [User]
 selectAllUser = withConn $ \conn ->
   query_ conn "SELECT userId, userName FROM haskell_user"
 
--- Original update function
 updateOneUser :: Int -> User -> IO [User]
 updateOneUser uId user@(User _ uName) = withConn $ \conn -> do
   _ <- execute conn "UPDATE haskell_user SET userName = (?) WHERE userId = (?)" (uName, uId)
@@ -280,7 +243,6 @@ updateOneUser uId user@(User _ uName) = withConn $ \conn -> do
     "SELECT userId, userName FROM haskell_user WHERE userId = (?) AND userName = (?)"
     user
 
--- Original delete function
 deleteOneUser :: Int -> IO [User]
 deleteOneUser uId = withConn $ \conn -> do
   user <-
@@ -288,7 +250,6 @@ deleteOneUser uId = withConn $ \conn -> do
   execute conn "DELETE FROM haskell_user WHERE userId = (?)" (Only uId)
   return user
 
--- Validation functions
 validateUsername :: String -> Either ValidationError ()
 validateUsername name
   | null name = Left $ ValidationError "Username cannot be empty"
@@ -301,7 +262,6 @@ validateUsername name
           "Username can only contain letters, numbers, spaces, underscores, and hyphens"
   | otherwise = Right ()
 
--- Insert with validation
 validateAndInsertUser :: NewUser -> IO (Either ValidationError [User])
 validateAndInsertUser newUser = do
   case validateUsername (newUserName newUser) of
@@ -312,7 +272,6 @@ validateAndInsertUser newUser = do
         Left e -> return $ Left $ ValidationError $ pack $ "Database error: " ++ show e
         Right users -> return $ Right users
 
--- Update with validation
 validateAndUpdateUser :: Int -> User -> IO (Either ValidationError [User])
 validateAndUpdateUser uId user = do
   case validateUsername (userName user) of

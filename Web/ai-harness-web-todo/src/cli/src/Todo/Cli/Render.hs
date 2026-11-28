@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 출력 형식입니다.
---
--- 출력은 사람이 읽는 표면이면서 동시에 다른 도구가 파싱하는 대상이 될 수 있으므로
--- 형식 변경은 계약 변경으로 취급합니다. 순수 함수로 분리해 테스트할 수 있게 두었습니다.
 module Todo.Cli.Render (
   renderTodoLine,
   renderTodoList,
@@ -25,9 +21,6 @@ import Todo.Core.Types (
  )
 import Todo.Core.UseCase (UseCaseError (..))
 
--- | 할 일 하나를 한 줄로 표현합니다.
---
--- 형식: @<id>  <상태>  <우선순위 표시> <제목> [태그] (마감 <날짜>)@
 renderTodoLine :: Todo -> Text
 renderTodoLine todo =
   T.intercalate
@@ -42,7 +35,6 @@ renderTodoLine todo =
         ]
     )
 
--- | 우선순위를 짧은 접두 기호로 표현합니다.
 priorityMark :: Priority -> Text
 priorityMark p = case p of
   Low -> ""
@@ -60,12 +52,10 @@ renderDue todo = case todoDueOn todo of
   Nothing -> ""
   Just day -> "(마감 " <> T.pack (show day) <> ")"
 
--- | 목록 전체를 표현합니다. 비어 있으면 안내 문구를 돌려줍니다.
 renderTodoList :: [Todo] -> Text
 renderTodoList [] = "조건에 맞는 할 일이 없습니다."
 renderTodoList todos = T.intercalate "\n" (map renderTodoLine todos)
 
--- | 유스케이스 오류를 사용자 메시지로 바꿉니다.
 renderUseCaseError :: UseCaseError -> Text
 renderUseCaseError err = case err of
   TodoNotFound (TodoId tid) ->

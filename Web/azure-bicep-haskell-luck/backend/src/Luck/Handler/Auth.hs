@@ -1,6 +1,5 @@
 {-# LANGUAGE RecordWildCards #-}
 
--- | 인증 핸들러 (회원가입, 로그인, 로그아웃). 공개 카탈로그는 'Luck.Handler.Catalog'.
 module Luck.Handler.Auth
     ( loginH
     , logoutH
@@ -42,20 +41,12 @@ import           Luck.Types.Common             (MessageResp (..))
 import           Luck.Web.Dto                  (userRowToDTO)
 import           Luck.Web.Error                (toServerError)
 
--- | 인증번호 유효시간 (초). 이메일로 받은 6자리를 이 시간 안에 입력해야 한다.
---   메일 전송 지연·스팸함 확인 시간을 감안해 넉넉히 15분.
 verificationTtlSeconds :: Num a => a
 verificationTtlSeconds = 15 * 60
 
--- | 코드 1건당 허용하는 최대 확인 시도 횟수. 초과하면 잠기고 재요청해야 한다.
---   IP 레이트리밋과 별개로 계정(이메일)별 상한을 두어, IP 를 바꿔가며 시도해도
---   6자리(100만 경우의 수) brute-force 가 불가능하게 한다(5회 → 우연 일치 ~5e-6).
 maxVerifyAttempts :: Int
 maxVerifyAttempts = 5
 
--- | 1단계: 가입 정보를 검증하고 인증번호를 발급한다.
---   비밀번호 해시·이름을 인증 대기 테이블에 임시 저장하고, 6자리 코드를
---   생성해 이메일로 발송한다(ACS). 토큰은 아직 없다.
 signupRequestH :: SignupReq -> AppM MessageResp
 signupRequestH req@SignupReq {..} = do
   liftEither (validateSignup req)
@@ -68,7 +59,6 @@ signupRequestH req@SignupReq {..} = do
   sendCodeOrFail email srDisplayName code
   pure (MessageResp "인증번호를 이메일로 발송했습니다. 메일함(스팸함 포함)을 확인하고 6자리 번호를 입력하세요.")
 
--- | 이미 가입된 이메일이면 가입을 막는다(EmailTaken).
 ensureEmailAvailable :: T.Text -> AppM ()
 ensureEmailAvailable email = do
   existing <- runDB (\p -> getUserByEmail p email)
@@ -76,13 +66,11 @@ ensureEmailAvailable email = do
     Just _  -> throwError (toServerError EmailTaken)
     Nothing -> pure ()
 
--- | 비밀번호를 해시한다. 해시 실패 시 500.
 hashOrFail :: T.Text -> AppM T.Text
 hashOrFail pw = do
   mh <- liftIO (hashPassword pw)
   maybe (throwError (toServerError (InternalError "비밀번호 처리 중 오류가 발생했습니다."))) pure mh
 
--- | 인증번호 이메일을 발송한다. 실패 시 로그를 남기고 500.
 sendCodeOrFail :: T.Text -> T.Text -> T.Text -> AppM ()
 sendCodeOrFail email displayName code = do
   sender <- envEmail <$> ask
@@ -94,21 +82,16 @@ sendCodeOrFail email displayName code = do
         putStrLn ("[SIGNUP] email send failed for " <> T.unpack email <> ": " <> T.unpack e)
       throwError (toServerError (InternalError "인증번호 이메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요."))
 
--- | 2단계: 인증번호를 확인하고 실제 사용자를 생성한다.
---   코드 일치 + 미만료면 'insertUser' 로 승격하고 토큰을 발급한 뒤 대기 행을 삭제한다.
 signupVerifyH :: VerifyReq -> AppM AuthResp
 signupVerifyH VerifyReq {..} = do
   let email = T.strip veEmail
       badCode = ValidationError "인증번호가 올바르지 않거나 만료되었습니다."
       lockedErr = TooManyAttempts "인증번호 확인 시도가 너무 많습니다. 인증번호를 다시 요청해 주세요."
-  -- 시도를 원자적으로 1회 소비한다(상한 초과면 Nothing). 계정별 brute-force 차단의 핵심.
   mrow <- runDB (\p -> consumeVerificationAttempt p email maxVerifyAttempts)
   row <-
     case mrow of
       Just r -> pure r
       Nothing -> do
-        -- 게이팅은 위 원자적 UPDATE 가 이미 끝냈다. 여기서는 미존재 vs 잠김을
-        -- 구분해 적절한 메시지/로그만 남긴다(보안 판단 아님).
         stillPending <- runDB (\p -> getVerification p email)
         case stillPending of
           Just _ -> do
@@ -148,7 +131,6 @@ loginH LoginReq {..} = do
 logoutH :: AppM MessageResp
 logoutH = pure (MessageResp "로그아웃되었습니다. 클라이언트에서 토큰을 삭제하세요.")
 
--- | 토큰 + 사용자 DTO 응답을 만든다.
 mkAuthResp :: UserRow -> AppM AuthResp
 mkAuthResp row = do
   env <- ask

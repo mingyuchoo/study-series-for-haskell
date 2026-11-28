@@ -12,11 +12,9 @@ import Numeric.LinearAlgebra qualified as LA
 
 import Test.Hspec
 
--- Helper function to compute mean of a list
 mean :: [Float] -> Float
 mean xs = sum xs / fromIntegral (length xs)
 
--- Helper function to compute standard deviation of a list
 stdDev :: [Float] -> Float
 stdDev xs =
   let m = mean xs
@@ -57,7 +55,6 @@ spec = do
         let input = (3 >< 4) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         let output = normalize ln input
 
-        -- Check each row has approximately zero mean
         let rows' = LA.toRows output
         let means = map (mean . LA.toList) rows'
         all (\m -> abs m < 0.1) means `shouldBe` True
@@ -67,18 +64,15 @@ spec = do
         let input = (3 >< 4) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         let output = normalize ln input
 
-        -- Check each row has approximately unit std
         let rows' = LA.toRows output
         let stds = map (stdDev . LA.toList) rows'
         all (\s -> abs (s - 1.0) < 0.1) stds `shouldBe` True
 
       it "handles uniform input" $ do
         let ln = newLayerNorm 5
-        let input = konst 3.0 (2, 5) -- All values are 3.0
+        let input = konst 3.0 (2, 5)
         let output = normalize ln input
 
-        -- With uniform input, output should be all zeros (after normalization)
-        -- because (x - mean) = 0 for all x
         let outputValues = LA.toList $ LA.flatten output
         all (\x -> abs x < 1e-3) outputValues `shouldBe` True
 
@@ -111,7 +105,6 @@ spec = do
         let input = (4 >< 8) [1 .. 32]
         let (ln', output) = forward ln input
 
-        -- Check each row has approximately zero mean
         let rows' = LA.toRows output
         let means = map (mean . LA.toList) rows'
         all (\m -> abs m < 0.1) means `shouldBe` True
@@ -121,7 +114,6 @@ spec = do
         let input = (4 >< 8) [1 .. 32]
         let (ln', output) = forward ln input
 
-        -- Check each row has approximately unit std
         let rows' = LA.toRows output
         let stds = map (stdDev . LA.toList) rows'
         all (\s -> abs (s - 1.0) < 0.1) stds `shouldBe` True
@@ -145,15 +137,12 @@ spec = do
 
       it "produces different outputs for different inputs" $ do
         let ln = newLayerNorm 64
-        -- Use inputs with different distributions
         let input1 = (3 >< 64) $ map (* 2) [1 .. 192]
         let input2 = (3 >< 64) $ map (* 3) [1 .. 192]
         let (ln1, output1) = forward ln input1
         let (ln2, output2) = forward ln input2
         let diff = abs $ sumElements (output1 - output2)
-        -- After normalization with same gamma/beta, outputs should be similar but not identical
-        -- due to numerical precision
-        diff `shouldSatisfy` (< 1.0) -- They should be very similar after normalization
+        diff `shouldSatisfy` (< 1.0)
     describe "backward pass" $ do
       it "produces input gradients with correct shape" $ do
         let ln = newLayerNorm 128
@@ -167,21 +156,16 @@ spec = do
 
       it "updates gamma parameter" $ do
         let ln = newLayerNorm 64
-        -- Use input with significant variation
         let inputData = [fromIntegral (i + j * 10) | i <- [1 .. 5 :: Int], j <- [1 .. 64 :: Int]]
         let input = (5 >< 64) inputData
         let (ln', output) = forward ln input
 
-        -- Get initial gamma
         let initialGamma = lnGamma ln'
 
-        -- Backward pass with large uniform gradients
         let grads = konst 2.0 (5, 64)
-        let lr = 0.5 -- Large learning rate
+        let lr = 0.5
         let (ln'', inputGrads) = backward ln' grads lr
 
-        -- Gamma should be updated (even if very slightly due to normalization)
-        -- The update might be very small because normalized values are similar
         let diffGamma = abs $ sumElements (lnGamma ln'' - initialGamma)
         diffGamma `shouldSatisfy` (> 0)
 
@@ -190,15 +174,12 @@ spec = do
         let input = (5 >< 64) [1 .. 320]
         let (ln', output) = forward ln input
 
-        -- Get initial beta
         let initialBeta = lnBeta ln'
 
-        -- Backward pass
         let grads = konst 1.0 (5, 64)
         let lr = 0.1
         let (ln'', inputGrads) = backward ln' grads lr
 
-        -- Beta should be updated
         let diffBeta = abs $ sumElements (lnBeta ln'' - initialBeta)
         diffBeta `shouldSatisfy` (> 0.001)
 
@@ -234,19 +215,16 @@ spec = do
 
       it "computes non-zero input gradients" $ do
         let ln = newLayerNorm 32
-        -- Use input with varying values
         let input =
               (3 >< 32) $
                 concat [[fromIntegral i + fromIntegral j | j <- [1 .. 32 :: Int]] | i <- [0 .. 2 :: Int]]
         let (ln', output) = forward ln input
 
-        -- Backward pass with non-uniform gradients
         let grads =
               (3 >< 32) $ concat [[fromIntegral j * 0.1 | j <- [1 .. 32 :: Int]] | _ <- [0 .. 2 :: Int]]
         let lr = 0.01
         let (ln'', inputGrads) = backward ln' grads lr
 
-        -- Input gradients should be computed
         let sumGrads = abs $ sumElements inputGrads
         sumGrads `shouldSatisfy` (> 0)
 
@@ -257,14 +235,8 @@ spec = do
 
       it "counts parameters correctly" $ do
         let ln = newLayerNorm 128
-        -- gamma: 128
-        -- beta: 128
-        -- Total: 256
         parameters ln `shouldBe` 256
 
       it "counts parameters correctly for different dimensions" $ do
         let ln = newLayerNorm 64
-        -- gamma: 64
-        -- beta: 64
-        -- Total: 128
         parameters ln `shouldBe` 128

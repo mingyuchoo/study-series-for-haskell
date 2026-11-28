@@ -2,13 +2,11 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | [REQ-F001] 홈 페이지 핸들러
 module Handler.Home
 where
 
 import Import
 
--- | 홈 페이지 — 최신 포스트 목록 표시
 getHomeR :: HandlerFor App Html
 getHomeR = do
   posts <- runDB $ selectList [] [Desc PostCreatedAt, LimitTo 10]

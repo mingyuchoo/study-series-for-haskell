@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-T001, REQ-F002] AuthService 단위 테스트
---
--- 이 테스트는 다음 요구사항을 검증합니다:
---   - REQ-F002: 사용자 인증 (회원가입/로그인) - 비밀번호 해시 및 검증 로직
 module Unit.AuthServiceSpec
   ( spec
   ) where

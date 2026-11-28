@@ -32,7 +32,6 @@ editFile preferred cwd path = do
       executable = case configured of
         first : _ -> first
         []        -> fallback
-  -- shortcut: editor settings name one executable; add argument parsing when editor flags are needed.
   execute cwd (proc executable [path])
 
 runCommand :: FilePath -> T.Text -> IO Int

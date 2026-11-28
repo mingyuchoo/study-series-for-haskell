@@ -1,4 +1,3 @@
--- | daily_records 테이블 접근. 도메인 'DailyRecord' 로 결과를 돌려준다.
 module Luck.Repository.Record
     ( getRecord
     , getRecordsBetween
@@ -14,7 +13,6 @@ import           Database.PostgreSQL.Simple.Newtypes (Aeson (..))
 import           Luck.DB                             (withConn)
 import           Luck.Domain.Record                  (DailyRecord (..))
 
--- | 특정 날짜의 기록을 조회한다.
 getRecord :: Pool Connection -> UUID -> Day -> IO (Maybe DailyRecord)
 getRecord pool uid d = withConn pool $ \c -> do
   rows <-
@@ -25,7 +23,6 @@ getRecord pool uid d = withConn pool $ \c -> do
       (uid, d)
   pure (fmap toRecord (listToMaybe' rows))
 
--- | 기간 내 기록 목록을 조회한다 (달력용).
 getRecordsBetween :: Pool Connection -> UUID -> Day -> Day -> IO [DailyRecord]
 getRecordsBetween pool uid from to = withConn pool $ \c -> do
   rows <-
@@ -37,7 +34,6 @@ getRecordsBetween pool uid from to = withConn pool $ \c -> do
       (uid, from, to)
   pure (map toRecord rows)
 
--- | 하루치 기록을 upsert 하고 저장된 결과를 돌려준다.
 upsertRecord
   :: Pool Connection -> UUID -> Day -> [Text] -> Maybe Text -> IO DailyRecord
 upsertRecord pool uid d completed note = withConn pool $ \c -> do
@@ -54,11 +50,9 @@ upsertRecord pool uid d completed note = withConn pool $ \c -> do
     (row : _) -> toRecord row
     []        -> DailyRecord d completed note
 
--- | DB 행(튜플)을 도메인 'DailyRecord' 로 변환.
 toRecord :: (Day, Aeson [Text], Maybe Text) -> DailyRecord
 toRecord (rd, Aeson cs, note) = DailyRecord rd cs note
 
--- | 안전한 head.
 listToMaybe' :: [a] -> Maybe a
 listToMaybe' []      = Nothing
 listToMaybe' (x : _) = Just x

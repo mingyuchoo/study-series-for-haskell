@@ -1,17 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | HTML 표현입니다.
---
--- 이 모듈이 브라우저 표면의 전송 표현을 소유합니다. 도메인 타입에 렌더링 인스턴스를
--- 붙이지 않는 것은 @Todo.Api.Types@가 JSON에 대해 따르는 원칙과 같습니다
--- (@docs/decisions/ADR-0003-api-boundary.md@).
---
--- 이 모듈은 규칙을 판단하지 않습니다. 목록의 내용과 순서는 "Todo.Core.Filter"가
--- 정한 결과를 그대로 받아 표시하고, 여기서 다시 거르거나 정렬하지 않습니다.
---
--- 웹 UI/UX는 @DESIGN.md@의 Saniti 디자인 시스템(dark-first, oversized editorial
--- display, IBM Plex Mono technical eyebrows, studio-window chrome, coral-red
--- signature accent)을 구현합니다.
 module Todo.Web.View (
   page,
   statusLabel,
@@ -41,10 +29,6 @@ import Todo.Core.Types (
   statusName,
  )
 
--- | 모든 화면이 공유하는 문서 껍데기입니다.
---
--- 외부 출처의 자산을 참조하지 않습니다. 원격 의존이 없다는 것이 이 제품의 전제이며
--- (@docs/product/invariants.md@의 @PROD-INV-005@), 스타일시트도 예외가 아닙니다.
 page :: Text -> Html () -> Html ()
 page title body_' = doctypehtml_ $ do
   head_ $ do
@@ -75,9 +59,6 @@ page title body_' = doctypehtml_ $ do
         div_ [class_ "footer-bottom"] $ do
           span_ [class_ "footer-copy"] "STRUCTURE POWERS INTELLIGENCE. ALL DATA PERSISTED TO LOCAL SQLITE."
 
--- | Studio 스타일 프레임 컴포넌트입니다.
---
--- DESIGN.md의 @studio-window@ 명세를 반영해 3색 윈도우 컨트롤 닷과 모노 제목 바를 가집니다.
 studioWindow :: Text -> Html () -> Html ()
 studioWindow winTitle content =
   div_ [class_ "studio-window"] $ do
@@ -90,11 +71,6 @@ studioWindow winTitle content =
       span_ [class_ "window-meta"] "LOCAL ENGINE"
     div_ [class_ "window-content"] content
 
--- | 상태를 사람이 읽는 문구로 옮깁니다.
---
--- 화면에 보이는 말과 계약에 실리는 값은 다른 층입니다. 저장되거나 질의 문자열에
--- 실리는 값은 "Todo.Core.Types"의 @statusName@이며 이 함수가 아닙니다
--- (@docs/product/terminology.md@).
 statusLabel :: Status -> Text
 statusLabel status = case status of
   Pending -> "대기"
@@ -102,7 +78,6 @@ statusLabel status = case status of
   Done -> "완료"
   Archived -> "보관"
 
--- | 우선순위를 사람이 읽는 문구로 옮깁니다. 위와 같은 이유로 저장 값과 분리합니다.
 priorityLabel :: Priority -> Text
 priorityLabel priority = case priority of
   Low -> "낮음"
@@ -110,13 +85,6 @@ priorityLabel priority = case priority of
   High -> "높음"
   Urgent -> "긴급"
 
--- | 상태 조건을 고르는 막대입니다.
---
--- 링크의 질의 값은 표시 문구가 아니라 @statusName@입니다. 화면에 보이는 말과
--- 주소에 실리는 값은 다른 층입니다.
---
--- 어떤 항목을 굵게 표시할지는 지금 요청이 무엇이었는지만 보고 정합니다. 목록의
--- 내용을 여기서 다시 판단하지 않습니다.
 filterBar :: Maybe Status -> Bool -> Html ()
 filterBar selected showAll = div_ [class_ "filter-section"] $ do
   div_ [class_ "mono-eyebrow"] "VIEW // STATUS FILTER"
@@ -131,16 +99,11 @@ filterBar selected showAll = div_ [class_ "filter-section"] $ do
       (selected == Just status)
       ("/?status=" <> statusName status)
 
-  -- lucid의 태그 함수는 다형이므로 지역 보조 함수에 타입을 명시합니다.
   choice :: Text -> Bool -> Text -> Html ()
   choice label isCurrent href
     | isCurrent = span_ [class_ "current"] (toHtml label)
     | otherwise = a_ [href_ href] (toHtml label)
 
--- | 새 할 일을 만드는 폼입니다.
---
--- 값 검증은 서버가 합니다. @required@ 같은 브라우저 속성은 편의를 위한 것이고
--- 규칙이 아닙니다. 규칙은 "Todo.Core.Validation" 한 곳에만 있습니다.
 createForm :: Html ()
 createForm = form_ [method_ "post", action_ "/todos", class_ "create"] $ do
   input_ [type_ "text", name_ "title", placeholder_ "할 일", required_ "required", class_ "input-title"]
@@ -149,7 +112,6 @@ createForm = form_ [method_ "post", action_ "/todos", class_ "create"] $ do
   prioritySelect Normal
   button_ [type_ "submit", class_ "button-brand"] "추가"
 
--- | 우선순위 고르기입니다. 값은 표시 문구가 아니라 @priorityName@입니다.
 prioritySelect :: Priority -> Html ()
 prioritySelect selected = select_ [name_ "priority", class_ "select-priority"] (mapM_ option [minBound .. maxBound])
  where
@@ -159,9 +121,6 @@ prioritySelect selected = select_ [name_ "priority", class_ "select-priority"] (
         chosen = if priority == selected then (selected_ "selected" :) else id
      in option_ (chosen attributes) (toHtml (priorityLabel priority))
 
--- | 목록 화면의 본문입니다.
---
--- 받은 순서를 그대로 출력합니다. 정렬은 "Todo.Core.Filter"가 이미 끝냈습니다.
 todoListSection :: Html () -> [Todo] -> Html ()
 todoListSection bar todos = do
   div_ [class_ "hero-section"] $ do
@@ -197,10 +156,6 @@ todoRow todo = tr_ [class_ "task-row"] $ do
       else div_ [class_ "tags-list"] $ mapM_ (span_ [class_ "tag-chip"] . toHtml . unTag) (Set.toAscList (todoTags todo))
   td_ [class_ "col-due"] (span_ [class_ "mono-due"] (toHtml (dueText todo)))
 
--- | 상세 화면의 본문입니다.
---
--- 상태 변경 단추는 'allowed'가 넘겨준 목록만 보여줍니다. 어떤 전이가 가능한지는
--- "Todo.Core.Status"가 답하며 이 모듈은 판단하지 않습니다.
 todoDetailSection :: [Status] -> Todo -> Html ()
 todoDetailSection allowed todo =
   studioWindow ("TASK_SPECIFICATION // ID " <> todoIdText todo) $ do
@@ -226,7 +181,6 @@ todoDetailSection allowed todo =
     dt_ (toHtml name)
     dd_ (toHtml value)
 
--- | 허용된 전이마다 단추를 하나씩 만듭니다. 비어 있으면 아무것도 그리지 않습니다.
 statusForms :: [Status] -> Todo -> Html ()
 statusForms allowed todo
   | null allowed = mempty
@@ -240,10 +194,6 @@ statusForms allowed todo
       input_ [type_ "hidden", name_ "status", value_ (statusName status)]
       button_ [type_ "submit", class_ "button-secondary-dark"] (toHtml (statusLabel status))
 
--- | 내용을 고치는 폼입니다.
---
--- 마감일 입력을 비운 채 저장하면 마감일이 지워집니다. 폼은 빈 값도 함께 보내므로
--- 서버가 이를 제거 요청으로 읽습니다.
 editForm :: Todo -> Html ()
 editForm todo = section_ [class_ "edit"] $ do
   h3_ "고치기"
@@ -266,11 +216,6 @@ editForm todo = section_ [class_ "edit"] $ do
         prioritySelect (todoPriority todo)
     button_ [type_ "submit", class_ "button-primary"] "저장"
 
--- | 삭제 확인 화면입니다.
---
--- 삭제는 되돌릴 수 없으므로 링크 한 번으로 실행하지 않습니다
--- (@docs/product/invariants.md@의 @PROD-INV-001@). 보관과 다르다는 것도 함께 알립니다
--- (@docs/product/terminology.md@).
 deleteConfirmSection :: Todo -> Html ()
 deleteConfirmSection todo =
   studioWindow "CRITICAL_ACTION // CONFIRMATION REQUIRED" $ do
@@ -285,10 +230,6 @@ deleteConfirmSection todo =
       p_ [class_ "actions"] $
         a_ [href_ (detailPath todo), class_ "button-ghost-dark"] "돌아가기"
 
--- | 안내나 오류를 알리는 화면의 본문입니다.
---
--- 저장소 경로, SQL, 스택 추적을 담지 않습니다. 호출하는 쪽이 이미 사용자 문구로
--- 바꾼 문자열만 넘깁니다.
 messageSection :: Text -> Html ()
 messageSection message =
   studioWindow "SYSTEM_NOTIFICATION" $ do
@@ -298,7 +239,6 @@ messageSection message =
       p_ [class_ "actions"] $
         a_ [href_ "/", class_ "button-primary"] "목록으로"
 
--- 표시 보조 --------------------------------------------------------------------
 
 todoIdText :: Todo -> Text
 todoIdText = T.pack . show . unTodoId . todoId
@@ -319,16 +259,12 @@ dueText todo = case todoDueOn todo of
   Nothing -> "-"
   Just day -> T.pack (show day)
 
--- | 폼 입력에 넣을 값입니다. 표시용 문구와 달리 빈 값은 빈 문자열입니다.
 dueValue :: Todo -> Text
 dueValue todo = maybe "" (T.pack . show) (todoDueOn todo)
 
 tagsValue :: Set Tag -> Text
 tagsValue tags = T.intercalate " " [unTag t | t <- Set.toAscList tags]
 
--- | Saniti 디자인 시스템 스타일시트입니다.
---
--- 외부 원격 자산을 전혀 참조하지 않고, 로컬 전용 서체 스택과 디자인 토큰을 정의합니다.
 styleSheet :: Text
 styleSheet =
   T.unlines

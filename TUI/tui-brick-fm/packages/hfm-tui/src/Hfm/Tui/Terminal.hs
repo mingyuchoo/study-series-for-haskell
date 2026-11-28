@@ -27,7 +27,6 @@ import           System.Posix.IO                     (OpenMode (..),
                                                       defaultFileFlags, openFd)
 #endif
 
--- Vty has restored cooked input before the user acknowledges command output.
 waitForReturn :: T.Text -> IO ()
 waitForReturn message = wait `catch` ignoreIO
   where
@@ -47,7 +46,6 @@ waitForReturn message = wait `catch` ignoreIO
     ignoreIO :: IOException -> IO ()
     ignoreIO _ = pure ()
 
--- | Windows 콘솔 또는 Unix /dev/tty에서 Vty를 초기화한다.
 buildVtyFromTty :: IO V.Vty
 #if defined(mingw32_HOST_OS)
 buildVtyFromTty = mkVty V.defaultConfig
@@ -57,7 +55,7 @@ buildVtyFromTty = do
   termName <- fromMaybe "xterm" <$> lookupEnv "TERM"
   let unixSettings =
         VtyUnixSettings.UnixSettings
-          { -- Let the input read return while Vty shuts down after C-x C-c.
+          {
             VtyUnixSettings.settingVmin = 0
           , VtyUnixSettings.settingVtime = 1
           , VtyUnixSettings.settingInputFd = ttyFd

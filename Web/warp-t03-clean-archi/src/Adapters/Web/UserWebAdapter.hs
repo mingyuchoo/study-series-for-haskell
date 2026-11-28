@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- 어댑터 계층(Web): WAI 기반 HTTP 인터페이스
 module Adapters.Web.UserWebAdapter
   ( app
   ) where
@@ -39,7 +38,6 @@ import Network.Wai
 
 import Text.Read (readMaybe)
 
--- WAI Application 구성
 app :: UserService -> Application
 app svc request respond = do
   case requestMethod request of
@@ -118,14 +116,12 @@ app svc request respond = do
     _ ->
       respond <| jsonResponse status404 <| encode (object [("error", "Method not supported")])
 
--- JSON 응답 헬퍼
 jsonResponse :: Status -> LBS.ByteString -> Response
 jsonResponse status =
   responseLBS
     status
     [(hContentType, "application/json"), ("Access-Control-Allow-Origin", "*")]
 
--- 정적 파일: index.html
 index :: Response
 index =
   responseFile

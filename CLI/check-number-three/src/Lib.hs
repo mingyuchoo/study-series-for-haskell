@@ -3,7 +3,6 @@ module Lib
 
 import           Flow ((<|))
 
--- |
 someFunc :: IO ()
 someFunc = do
   putStr "Input hour to find out including the number 3> "
@@ -11,7 +10,6 @@ someFunc = do
   print <| solution1 (read number)
   print <| solution2 (read number)
 
--- |
 solution1 :: Int -> Int
 solution1 n = length <| find [ hour <> minute <> second
                              | hour   <- hours n
@@ -32,7 +30,6 @@ solution1 n = length <| find [ hour <> minute <> second
     find :: [String] -> [String]
     find = filter (elem '3')
 
--- |
 solution2 :: Int -> Int
 solution2 x = ((x+1) - nums x) * ((60-15)*15 + 15*60) + (nums x * 60 * 60)
   where

@@ -43,8 +43,6 @@ spec = describe "Completion Handler" <| do
 
   describe "getModuleCompletions" <| do
     it "should return Data.List completions" <| do
-      -- This is a simple test that would need to be run in LspM context
-      -- For now, we just test that the function exists and can be called
       let moduleName = "Data.List"
       T.length moduleName `shouldBe` 9
 

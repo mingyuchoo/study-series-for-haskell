@@ -7,8 +7,6 @@ import Network.HTTP.Types (status400)
 import Network.Wai (defaultRequest)
 import Network.Wai.Test (request, runSession, setPath, simpleStatus)
 
--- {-# OPTIONS_GHC -F -pgmF doctest-discover #-}
--- {-# OPTIONS_GHC -F -pgmF hspec-discover   #-}
 
 import Test.Hspec
 

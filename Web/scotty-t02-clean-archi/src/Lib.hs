@@ -14,7 +14,6 @@ import Infrastructure.Repository.RedisUrlRepository (createRedisConnection)
 
 import Web.Scotty
 
--- | shortener
 shortener :: IO ()
 shortener = do
   redisConn <- createRedisConnection

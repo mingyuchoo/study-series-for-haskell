@@ -30,7 +30,6 @@ import Servant
 import Servant.Swagger
 import Servant.Swagger.UI
 
--- API Types
 data ChatRequest = ChatRequest
   { chatMessages :: [ChatMessageDTO]
   }
@@ -64,7 +63,6 @@ instance ToSchema ChatMessageDTO
 instance ToSchema ChatResponse
 instance ToSchema HealthResponse
 
--- API Definition
 type ChatAPI =
   "api" :> "chat" :> ReqBody '[JSON] ChatRequest :> Post '[JSON] ChatResponse
     :<|> "health" :> Get '[JSON] HealthResponse
@@ -80,7 +78,6 @@ api = Proxy
 chatAPI :: Proxy ChatAPI
 chatAPI = Proxy
 
--- Server Implementation
 server :: ChatConfig -> Server API
 server config =
   (chatHandler :<|> healthHandler)
@@ -96,7 +93,6 @@ server config =
     healthHandler :: Handler HealthResponse
     healthHandler = pure $ HealthResponse "ok"
 
--- Helper Functions
 fromDTO :: ChatMessageDTO -> ChatMessage
 fromDTO dto =
   ChatMessage
@@ -110,7 +106,6 @@ parseRole "user"      = UserRole
 parseRole "assistant" = AssistantRole
 parseRole _           = UserRole
 
--- Swagger Documentation
 swaggerDoc :: Swagger
 swaggerDoc =
   toSwagger chatAPI

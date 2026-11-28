@@ -1,7 +1,3 @@
--- | 상태 기계 불변조건 검증입니다.
---
--- 도메인 설명은 @docs/domain/task.md@에 있으며, 이 파일은 그 설명을
--- 실행 가능한 규칙으로 고정합니다.
 module Todo.Core.StatusSpec (spec) where
 
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)

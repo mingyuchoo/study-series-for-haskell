@@ -1,7 +1,6 @@
 {-# LANGUAGE DeriveGeneric     #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Haskell code analysis and parsing module
 module Analysis.Parser
     ( Declaration (..)
     , Export (..)
@@ -26,7 +25,6 @@ import           GHC.Generics                (Generic)
 import           Language.LSP.Protocol.Types (Location (..), Position (..),
                                               Range (..), SymbolKind (..), Uri)
 
--- | Parsed Haskell module representation
 data ParsedModule = ParsedModule { pmSource       :: Text
                                  , pmDeclarations :: [Declaration]
                                  , pmImports      :: [Import]
@@ -34,7 +32,6 @@ data ParsedModule = ParsedModule { pmSource       :: Text
                                  }
      deriving (Eq, Generic, Show)
 
--- | Declaration information
 data Declaration = Declaration { declName     :: Text
                                , declType     :: Maybe Text
                                , declKind     :: SymbolKind
@@ -43,7 +40,6 @@ data Declaration = Declaration { declName     :: Text
                                }
      deriving (Eq, Generic, Show)
 
--- | Import information
 data Import = Import { importModule    :: Text
                      , importQualified :: Bool
                      , importAs        :: Maybe Text
@@ -51,19 +47,16 @@ data Import = Import { importModule    :: Text
                      }
      deriving (Eq, Generic, Show)
 
--- | Export information
 data Export = Export { exportName :: Text
                      , exportKind :: SymbolKind
                      }
      deriving (Eq, Generic, Show)
 
--- | Parse error information
 data ParseError = ParseError { parseErrorMessage :: Text
                              , parseErrorRange   :: Maybe Range
                              }
      deriving (Eq, Generic, Show)
 
--- | Symbol information for resolution
 data SymbolInfo = SymbolInfo { symName          :: Text
                              , symType          :: Maybe Text
                              , symKind          :: SymbolKind
@@ -72,7 +65,6 @@ data SymbolInfo = SymbolInfo { symName          :: Text
                              }
      deriving (Eq, Generic, Show)
 
--- | Simple parser state (for future use)
 data ParserState = ParserState { psInput  :: Text
                                , psLine   :: Int
                                , psColumn :: Int
@@ -80,19 +72,16 @@ data ParserState = ParserState { psInput  :: Text
                                }
      deriving (Eq, Show)
 
--- | Parse a Haskell source file using a simple regex-based approach
 parseModule :: Text -> Either ParseError ParsedModule
 parseModule sourceText =
   case runSimpleParser sourceText of
     Left err     -> Left err
     Right result -> Right result
 
--- | Run simple parser
 runSimpleParser :: Text -> Either ParseError ParsedModule
 runSimpleParser sourceText = do
   let linesOfCode = T.lines sourceText
 
-  -- Check for basic syntax errors first
   case validateBasicSyntax linesOfCode of
     Just err -> Left err
     Nothing -> do
@@ -108,7 +97,6 @@ runSimpleParser sourceText = do
           , pmExports = exports
           }
 
--- | Validate basic syntax and return first error found
 validateBasicSyntax :: [Text] -> Maybe ParseError
 validateBasicSyntax linesOfCode =
   let numberedLines = zip [0 ..] linesOfCode
@@ -117,12 +105,10 @@ validateBasicSyntax linesOfCode =
         []        -> Nothing
         (err : _) -> Just err
 
--- | Check basic syntax issues on a single line
 checkBasicLineSyntax :: (Int, Text) -> [ParseError]
 checkBasicLineSyntax (lineNum, line) =
   checkSeverelyMalformed lineNum line <> checkInvalidModuleDecl lineNum line
 
--- | Check for severely malformed syntax
 checkSeverelyMalformed :: Int -> Text -> [ParseError]
 checkSeverelyMalformed lineNum line =
   let trimmed = T.strip line
@@ -140,7 +126,6 @@ checkSeverelyMalformed lineNum line =
           ]
         else []
 
--- | Check for invalid module declarations
 checkInvalidModuleDecl :: Int -> Text -> [ParseError]
 checkInvalidModuleDecl lineNum line =
   let trimmed = T.strip line
@@ -170,20 +155,17 @@ checkInvalidModuleDecl lineNum line =
           _ -> []
         else []
 
--- | Check if a module name is valid
 isValidModuleName :: Text -> Bool
 isValidModuleName name =
   not (T.null name)
     && T.all (\c -> isAlphaNum c || c == '.' || c == '_') name
     && isAlpha (T.head name)
 
--- | Parse import declarations
 parseImports :: [Text] -> [Import]
 parseImports linesOfCode =
   let importLines = filter (T.isPrefixOf "import ") linesOfCode
    in map parseImportLine importLines
 
--- | Parse a single import line
 parseImportLine :: Text -> Import
 parseImportLine line =
   let tokens = T.words line
@@ -202,7 +184,6 @@ parseImportLine line =
         , importList = Nothing
         }
 
--- | Parse export list from module header
 parseExports :: [Text] -> Maybe [Export]
 parseExports linesOfCode =
   let moduleLines = filter (T.isPrefixOf "module ") linesOfCode
@@ -210,10 +191,9 @@ parseExports linesOfCode =
         [] -> Nothing
         (line : _) ->
           if T.isInfixOf "(" line && T.isInfixOf ")" line
-            then Just [Export "example" SymbolKind_Function] -- Simplified
+            then Just [Export "example" SymbolKind_Function]
             else Nothing
 
--- | Parse top-level declarations
 parseDeclarations :: [Text] -> [Declaration]
 parseDeclarations linesOfCode =
   let numberedLines = zip [0 ..] linesOfCode
@@ -223,7 +203,6 @@ parseDeclarations linesOfCode =
       classDecls = concatMap parseClassDecl numberedLines
    in functionDecls <> dataDecls <> typeDecls <> classDecls
 
--- | Parse function declarations
 parseFunctionDecl :: (Int, Text) -> [Declaration]
 parseFunctionDecl (lineNum, line) =
   let trimmed = T.strip line
@@ -238,7 +217,6 @@ parseFunctionDecl (lineNum, line) =
           _ -> []
         else []
 
--- | Check if line is a function declaration
 isFunctionDeclaration :: Text -> Bool
 isFunctionDeclaration line =
   let trimmed = T.strip line
@@ -255,7 +233,6 @@ isFunctionDeclaration line =
           (name : _) -> isValidIdentifier name
           _          -> False
 
--- | Parse data declarations
 parseDataDecl :: (Int, Text) -> [Declaration]
 parseDataDecl (lineNum, line) =
   let trimmed = T.strip line
@@ -270,7 +247,6 @@ parseDataDecl (lineNum, line) =
           _ -> []
         else []
 
--- | Parse type declarations
 parseTypeDecl :: (Int, Text) -> [Declaration]
 parseTypeDecl (lineNum, line) =
   let trimmed = T.strip line
@@ -285,7 +261,6 @@ parseTypeDecl (lineNum, line) =
           _ -> []
         else []
 
--- | Parse class declarations
 parseClassDecl :: (Int, Text) -> [Declaration]
 parseClassDecl (lineNum, line) =
   let trimmed = T.strip line
@@ -300,14 +275,12 @@ parseClassDecl (lineNum, line) =
           _ -> []
         else []
 
--- | Check if a string is a valid Haskell identifier
 isValidIdentifier :: Text -> Bool
 isValidIdentifier name =
   not (T.null name)
     && isAlpha (T.head name)
     && T.all (\c -> isAlphaNum c || c == '_' || c == '\'') name
 
--- | Resolve symbol at position
 resolveSymbol :: ParsedModule -> Position -> Maybe SymbolInfo
 resolveSymbol parsedModule position =
   let declarations = pmDeclarations parsedModule
@@ -316,7 +289,6 @@ resolveSymbol parsedModule position =
         [] -> Nothing
         (decl : _) -> Just <| declarationToSymbolInfo decl (createDummyUri "file:///dummy.hs")
 
--- | Get all symbols in scope at position
 symbolsInScope :: ParsedModule -> Position -> [SymbolInfo]
 symbolsInScope parsedModule _position =
   let declarations = pmDeclarations parsedModule
@@ -328,7 +300,6 @@ symbolsInScope parsedModule _position =
       importSymbols = concatMap importToSymbolInfos imports
    in declSymbols <> importSymbols
 
--- | Check if position is within range
 positionInRange :: Position -> Range -> Bool
 positionInRange pos range =
   let Position line char = pos
@@ -336,7 +307,6 @@ positionInRange pos range =
    in (line > startLine || (line == startLine && char >= startChar))
         && (line < endLine || (line == endLine && char <= endChar))
 
--- | Convert Declaration to SymbolInfo
 declarationToSymbolInfo :: Declaration -> Uri -> SymbolInfo
 declarationToSymbolInfo decl uri =
   SymbolInfo
@@ -347,7 +317,6 @@ declarationToSymbolInfo decl uri =
     , symDocumentation = Nothing
     }
 
--- | Convert Import to SymbolInfos (simplified)
 importToSymbolInfos :: Import -> [SymbolInfo]
 importToSymbolInfos imp =
   let dummyRange = Range (Position 0 0) (Position 0 (fromIntegral <| T.length <| importModule imp))
@@ -361,15 +330,11 @@ importToSymbolInfos imp =
           }
       ]
 
--- | Create a dummy URI (for testing purposes)
 createDummyUri :: Text -> Uri
 createDummyUri uriText =
-  -- This is a simplified URI creation for testing
-  -- In a real implementation, this would use proper URI parsing
   case T.unpack uriText of
-    str -> read ("\"" <> str <> "\"") -- Simple string to Uri conversion
+    str -> read ("\"" <> str <> "\"")
 
--- | Pretty print a parsed module (for round-trip testing)
 printModule :: ParsedModule -> Text
 printModule parsedModule =
   let exportsText = case pmExports parsedModule of
@@ -381,7 +346,6 @@ printModule parsedModule =
       declsText = T.unlines <| map printDeclaration (pmDeclarations parsedModule)
    in "module Module" <> exportsText <> " where\n\n" <> importsText <> "\n" <> declsText
 
--- | Print an import declaration
 printImport :: Import -> Text
 printImport imp =
   let qualText = if importQualified imp then "qualified " else ""
@@ -390,7 +354,6 @@ printImport imp =
         Just alias -> " as " <> alias
    in "import " <> qualText <> importModule imp <> asText
 
--- | Print a declaration
 printDeclaration :: Declaration -> Text
 printDeclaration decl =
   case declKind decl of

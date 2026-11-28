@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-T001, REQ-F004] CommentService 통합 테스트 — 댓글 CRUD 및 권한 검증
---
--- 이 테스트는 다음 요구사항을 검증합니다:
---   - REQ-F004: 댓글 CRUD - 생성, 조회, 삭제 및 권한 검증 로직
 module Integration.CommentServiceSpec
   ( spec
   ) where
@@ -49,7 +45,6 @@ spec = withApp $ do
         uid <- insert $ User "작성자" "author@test.com" "hash" now
         pid <- insert $ Post "포스트" "본문" uid now now
         cid <- insert $ Comment "삭제할 댓글" pid uid now
-        -- 댓글 작성자가 삭제
         mComment <- get cid
         case mComment of
           Nothing -> liftIO $ expectationFailure "댓글이 존재해야 함"
@@ -67,7 +62,6 @@ spec = withApp $ do
         commentAuthor <- insert $ User "댓글작성자" "ca@test.com" "hash" now
         pid <- insert $ Post "포스트" "본문" postAuthor now now
         cid <- insert $ Comment "댓글" pid commentAuthor now
-        -- 포스트 작성자인지 확인
         mPost <- get pid
         mComment <- get cid
         case (mPost, mComment) of
@@ -87,7 +81,6 @@ spec = withApp $ do
         thirdParty <- insert $ User "제3자" "tp@test.com" "hash" now
         pid <- insert $ Post "포스트" "본문" postAuthor now now
         cid <- insert $ Comment "댓글" pid commentAuthor now
-        -- 제3자인지 확인 (포스트 작성자도 댓글 작성자도 아님)
         mPost <- get pid
         mComment <- get cid
         case (mPost, mComment) of
@@ -96,7 +89,6 @@ spec = withApp $ do
                 isPostAuthor = postAuthorId post == thirdParty
             liftIO $ isCommentAuthor `shouldBe` False
             liftIO $ isPostAuthor `shouldBe` False
-            -- 댓글이 여전히 존재해야 함
             mStillExists <- get cid
             liftIO $ mStillExists `shouldSatisfy` (/= Nothing)
           _ -> liftIO $ expectationFailure "포스트와 댓글이 존재해야 함"

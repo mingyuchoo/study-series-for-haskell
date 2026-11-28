@@ -10,10 +10,6 @@ import           Hfm.Application.State (AppState (..))
 import           Hfm.Domain.Selection  (selectedElement)
 import           Hfm.Domain.Theme
 
--- RGB adaptation of VS Code's built-in editor/list/status colors.
--- Source: https://github.com/microsoft/vscode/tree/main/extensions
--- Light/Dark use the Visual Studio defaults. Alpha colors are replaced with
--- opaque selection colors because terminal attributes do not support alpha.
 data Palette = Palette { foreground          :: Int
                        , background          :: Int
                        , surface             :: Int
@@ -48,7 +44,6 @@ palette SolarizedDark = Palette
 palette TomorrowNightBlue = Palette
   0xFFFFFF 0x002451 0x001C40 0xFFFFFF 0x001126 0xBBDAFF
   0xFFFFFF 0x003F8E 0x00346E 0xFF9DA4 0xD1F1A9 0xFFC58F 0x7285B7
--- Gruvbox's medium-contrast palette: https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim
 palette GruvboxDark = Palette
   0xEBDBB2 0x282828 0x3C3836 0xEBDBB2 0x504945 0x83A598
   0xFBF1C7 0x665C54 0x504945 0xFB4934 0xB8BB26 0xD3869B 0x928374
@@ -59,7 +54,6 @@ palette GruvboxLight = Palette
 rgb :: Int -> V.Color
 rgb value = V.rgbColor (value `div` 65536) ((value `div` 256) `mod` 256) (value `mod` 256)
 
--- Selection is a preview until Enter commits it in the application layer.
 effectiveTheme :: AppState -> Theme
 effectiveTheme st = maybe (stTheme st) snd (stThemePicker st >>= selectedElement)
 

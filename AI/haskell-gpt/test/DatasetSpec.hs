@@ -123,12 +123,10 @@ spec = do
           result <- loadDataset pretrainFile chatFile CSV
           result `shouldSatisfy` isRight
 
--- Helper function to check if Either is Left
 isLeft :: Either a b -> Bool
 isLeft (Left _) = True
 isLeft _        = False
 
--- Helper function to check if Either is Right
 isRight :: Either a b -> Bool
 isRight (Right _) = True
 isRight _         = False

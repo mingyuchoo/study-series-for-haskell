@@ -2,10 +2,6 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 유스케이스 검증입니다.
---
--- 저장 포트를 순수한 'State' 기반 가짜 구현으로 대체합니다. 실제 SQLite 어댑터가
--- 같은 계약을 지키는지는 @src/store/tests@에서 검증합니다.
 module Todo.Core.UseCaseSpec (spec) where
 
 import Control.Monad.State.Strict (State, evalState, gets, modify')
@@ -44,7 +40,6 @@ import Todo.Core.UseCase (
   updateTodo,
  )
 
--- 순수 가짜 저장소 -----------------------------------------------------------
 
 data StoreState = StoreState
   { storeNextId :: Int

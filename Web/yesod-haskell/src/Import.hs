@@ -1,4 +1,3 @@
--- | [REQ-F001] 공통 import 재수출 모듈
 module Import
   ( module Import
   ) where

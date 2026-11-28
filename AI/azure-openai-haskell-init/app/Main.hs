@@ -19,10 +19,8 @@ import System.Environment (lookupEnv)
 import System.Exit (die)
 import System.IO (BufferMode (NoBuffering), hFlush, hSetBuffering, stdout)
 
--- | Load and validate environment variables
 loadConfig :: IO Config
 loadConfig = do
-  -- Try to load .env file (ignore if it doesn't exist)
   _ <- loadFile defaultConfig
 
   apiKey' <- lookupEnv "AZURE_OPENAI_API_KEY"
@@ -41,37 +39,30 @@ loadConfig = do
           }
     _ -> die "Missing required environment variables. Please check your .env file."
 
--- | Run multi-turn conversation
 runMultiTurnConversation :: Config -> IO ()
 runMultiTurnConversation config = do
   TIO.putStrLn "Starting multi-turn conversation...\n"
 
-  -- Initialize conversation history with system message
   let systemMsg = Message System "You are a helpful assistant named Agent37."
 
-  -- Define conversation turns
   let userMessages =
         [ "Hi Agent37, what's your name?"
         , "Can you help me understand what Haskell is?"
         , "What are the main benefits of using it?"
         ]
 
-  -- Process each turn
   _ <- foldM (processTurn config) [systemMsg] userMessages
 
   TIO.putStrLn "Conversation completed!"
 
--- | Process a single conversation turn
 processTurn :: Config -> [Message] -> T.Text -> IO [Message]
 processTurn config history userMsg = do
-  -- Add user message to history
   let newHistory = history ++ [Message User userMsg]
 
   TIO.putStrLn $ "User: " <> userMsg
   TIO.putStr "Assistant: "
   hFlush stdout
 
-  -- Create chat request
   let request =
         ChatRequest
           { messages = newHistory
@@ -82,15 +73,12 @@ processTurn config history userMsg = do
           , topP = 1.0
           }
 
-  -- Stream response and collect full text
   fullResponse <- collectResponse config request
 
   TIO.putStrLn "\n"
 
-  -- Add assistant response to history
   pure $ newHistory ++ [Message Assistant fullResponse]
 
--- | Collect streaming response
 collectResponse :: Config -> ChatRequest -> IO T.Text
 collectResponse config request = do
   responseRef <- newIORef ""

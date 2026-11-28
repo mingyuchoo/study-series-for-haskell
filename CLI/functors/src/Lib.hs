@@ -4,8 +4,6 @@ module Lib
 
 import           Data.Kind (Type)
 
--- |
---
 someFunc :: IO ()
 someFunc = do
   putStrLn "--------------------"

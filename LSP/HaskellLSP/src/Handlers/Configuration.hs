@@ -1,7 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Configuration change handler for LSP server
--- Handles workspace/didChangeConfiguration notifications and updates server state
 module Handlers.Configuration
     ( applyConfigurationChanges
     , handleConfigurationChange
@@ -18,8 +16,6 @@ import           Flow                   ((<|))
 
 import           LSP.Types              (ServerConfig (..))
 
--- | Handle configuration change from LSP server
--- Logs configuration changes and parses new settings
 handleConfigurationChange :: (MonadIO m) => ServerConfig -> Value -> m ()
 handleConfigurationChange currentConfig settings = do
   liftIO <| putStrLn "Configuration change notification received"
@@ -32,8 +28,6 @@ handleConfigurationChange currentConfig settings = do
     Nothing ->
       liftIO <| putStrLn "Failed to parse configuration settings, keeping current config"
 
--- | Parse configuration settings from JSON Value
--- Extracts ServerConfig from the settings object
 parseConfigurationSettings :: Value -> Maybe ServerConfig
 parseConfigurationSettings settings =
   case fromJSON settings of
@@ -50,7 +44,5 @@ parseConfigurationSettings settings =
         Nothing -> Nothing
     extractNestedConfig _ = Nothing
 
--- | Apply configuration changes to current config
--- Merges new configuration with existing configuration, preserving unspecified values
 applyConfigurationChanges :: ServerConfig -> ServerConfig -> ServerConfig
 applyConfigurationChanges _currentConfig newConfig = newConfig

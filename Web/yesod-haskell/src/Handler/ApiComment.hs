@@ -1,7 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 
--- | [REQ-F004] 댓글 JSON API 핸들러
 module Handler.ApiComment
 where
 
@@ -11,13 +10,11 @@ import Data.Aeson.Types (parseMaybe)
 import Import
 import Service.CommentService
 
--- | GET /api/posts/:postId/comments — 댓글 목록 조회
 getApiCommentListR :: PostId -> HandlerFor App Aeson.Value
 getApiCommentListR postId = do
   comments <- runDB $ getCommentsByPostId postId
   returnJson $ object ["comments" .= map commentEntityToJson comments]
 
--- | POST /api/posts/:postId/comments — 댓글 생성
 postApiCommentListR :: PostId -> HandlerFor App Aeson.Value
 postApiCommentListR postId = do
   uid <- requireAuthId
@@ -28,7 +25,6 @@ postApiCommentListR postId = do
       commentId <- runDB $ createComment content postId uid
       returnJson $ object ["id" .= commentId, "message" .= ("생성 완료" :: Text)]
 
--- | DELETE /api/comments/:commentId — 댓글 삭제
 deleteApiCommentDeleteR :: CommentId -> HandlerFor App Aeson.Value
 deleteApiCommentDeleteR commentId = do
   uid <- requireAuthId
@@ -37,7 +33,6 @@ deleteApiCommentDeleteR commentId = do
     then returnJson $ object ["message" .= ("삭제 완료" :: Text)]
     else permissionDenied "댓글을 삭제할 권한이 없습니다."
 
--- 내부 헬퍼 함수
 
 parseCommentInput :: Aeson.Value -> Maybe Text
 parseCommentInput = parseMaybe $ withObject "comment" $ \o ->

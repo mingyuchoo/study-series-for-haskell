@@ -23,8 +23,6 @@ import Network.Wai.Handler.Warp (run)
 someFunc :: IO ()
 someFunc = do
   putStrLn <| "listening on " ++ show port
-  -- run port app1
-  -- run port app2
   run port app3
   where
     port :: Int
@@ -32,33 +30,24 @@ someFunc = do
 
 app1
   :: Request
-  -- ^ request
   -> (Response -> IO ResponseReceived)
-  -- ^ handler response to IO
   -> IO ResponseReceived
-  -- ^ response
 app1 _request respond = do
   putStrLn "app1> Received an HTTP request!"
   respond <| responseLBS status200 [(hContentType, "text/plain")] "Hello, World!\n"
 
 app2
   :: Request
-  -- ^ request
   -> (Response -> IO ResponseReceived)
-  -- ^ handler response to IO
   -> IO ResponseReceived
-  -- ^ response
 app2 _request respond = do
   putStrLn "app2> Received an HTTP request!"
   respond <| responseFile status200 [(hContentType, "text/html")] "index.html" Nothing
 
 app3
   :: Request
-  -- ^ request
   -> (Response -> IO ResponseReceived)
-  -- ^ handler response to IO
   -> IO ResponseReceived
-  -- ^ response
 app3 request respond = do
   putStrLn "app3> Received an HTTP request!"
   respond <| case rawPathInfo request of

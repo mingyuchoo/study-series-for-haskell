@@ -4,7 +4,6 @@ module Hfm.Domain.Selection
 import           Data.Maybe  (fromMaybe)
 import qualified Data.Vector as Vec
 
--- The constructor is private so every selection is empty or within bounds.
 data Selection a = Selection (Vec.Vector a) (Maybe Int)
      deriving (Eq, Show)
 
@@ -23,7 +22,6 @@ selectedElement (Selection xs index) = do
   value <- xs Vec.!? i
   pure (i, value)
 
--- Negative indices count from the end, matching the existing End-key behavior.
 selectAt :: Int -> Selection a -> Selection a
 selectAt index (Selection xs _) =
   let count = Vec.length xs

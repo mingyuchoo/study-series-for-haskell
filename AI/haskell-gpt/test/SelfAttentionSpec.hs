@@ -41,7 +41,7 @@ spec = do
     describe "computeQKV" $ do
       it "computes Q, K, V with correct shapes" $ do
         sa <- newSelfAttention 128
-        let input = konst 1.0 (10, 128) -- 10 tokens, 128 dimensions
+        let input = konst 1.0 (10, 128)
         let (q, k, v) = computeQKV sa input
         rows q `shouldBe` 10
         cols q `shouldBe` 128
@@ -54,7 +54,6 @@ spec = do
         sa <- newSelfAttention 64
         let input = konst 1.0 (5, 64)
         let (q, k, v) = computeQKV sa input
-        -- Q, K, V should be different (different weight matrices)
         let diffQK = abs $ sumElements (q - k)
         let diffQV = abs $ sumElements (q - v)
         let diffKV = abs $ sumElements (k - v)
@@ -82,7 +81,6 @@ spec = do
         let m = (2 >< 5) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         let sm = softmax m
         let rowSums = map (sumElements . LA.fromList . LA.toList) (LA.toRows sm)
-        -- Each row should sum to approximately 1.0
         all (\s -> abs (s - 1.0) < 1e-5) rowSums `shouldBe` True
 
       it "produces values between 0 and 1" $ do
@@ -115,10 +113,8 @@ spec = do
       it "computes gradients correctly" $ do
         let m = (2 >< 4) [1, 2, 3, 4, 5, 6, 7, 8]
         let sm = softmax m
-        -- Use non-uniform upstream gradient to get non-zero output
         let upstreamGrad = (2 >< 4) [1, 0.5, 0.2, 0.1, 0.3, 1, 0.5, 0.2]
         let grad = softmaxBackward sm upstreamGrad
-        -- Gradient should have same shape
         rows grad `shouldBe` 2
         cols grad `shouldBe` 4
 
@@ -205,17 +201,14 @@ spec = do
         let input = konst 1.0 (5, 64)
         let (sa', output) = forward sa input
 
-        -- Get initial weights
         let initialWq = saWq sa'
         let initialWk = saWk sa'
         let initialWv = saWv sa'
 
-        -- Backward pass with larger gradients and learning rate
         let grads = konst 1.0 (5, 64)
         let lr = 0.1
         let (sa'', inputGrads) = backward sa' grads lr
 
-        -- Weights should be updated
         let diffWq = abs $ sumElements (saWq sa'' - initialWq)
         let diffWk = abs $ sumElements (saWk sa'' - initialWk)
         let diffWv = abs $ sumElements (saWv sa'' - initialWv)
@@ -262,7 +255,6 @@ spec = do
 
       it "counts parameters correctly" $ do
         sa <- newSelfAttention 128
-        -- Three weight matrices: Wq, Wk, Wv, each of size (128 x 128)
         let expectedParams = 3 * 128 * 128
         parameters sa `shouldBe` expectedParams
 

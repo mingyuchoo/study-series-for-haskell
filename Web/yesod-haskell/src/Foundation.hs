@@ -6,7 +6,6 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE ViewPatterns #-}
 
--- | [REQ-F001] App 타입 및 Yesod 인스턴스 정의
 module Foundation
 where
 
@@ -18,7 +17,6 @@ import Yesod.Core
 import Yesod.Form (FormMessage, defaultFormMessage)
 import Yesod.Persist
 
--- | 애플리케이션 타입
 data App = App
   { appSettings :: AppSettings
   , appConnectionPool :: ConnectionPool
@@ -48,13 +46,11 @@ instance YesodPersist App where
     app <- getYesod
     runSqlPool action (appConnectionPool app)
 
--- | 현재 로그인한 사용자 ID를 세션에서 가져오기
 maybeAuthId :: HandlerFor App (Maybe UserId)
 maybeAuthId = do
   mUid <- lookupSession "userId"
   return $ mUid >>= fromPathPiece
 
--- | 로그인 필수 — 미인증 시 로그인 페이지로 리다이렉트
 requireAuthId :: HandlerFor App UserId
 requireAuthId = do
   mUid <- maybeAuthId
@@ -62,7 +58,6 @@ requireAuthId = do
     Nothing -> redirect LoginR
     Just uid -> return uid
 
--- | 로그인한 사용자의 Entity를 가져오기
 requireAuth :: HandlerFor App (Entity User)
 requireAuth = do
   uid <- requireAuthId

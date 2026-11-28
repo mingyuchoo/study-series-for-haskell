@@ -42,7 +42,6 @@ import Network.Wai.Handler.Warp (run)
 
 import Text.Read (readMaybe)
 
--- | Main Function
 appRunner :: IO ()
 appRunner = do
   putStrLn <| "listening on " <> show port
@@ -52,18 +51,13 @@ appRunner = do
     port :: Int
     port = 4000
 
--- | Application
 app
   :: Connection
   -> Request
-  -- ^ request
   -> (Response -> IO ResponseReceived)
-  -- ^ handler response to IO
   -> IO ResponseReceived
-  -- ^ response
 app conn request respond = do
   case requestMethod request of
-    -- GET requests
     method | method == methodGet -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -101,7 +95,6 @@ app conn request respond = do
               "www/index.html"
               Nothing
 
-    -- POST requests
     method | method == methodPost -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -114,7 +107,6 @@ app conn request respond = do
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
 
-    -- PUT requests
     method | method == methodPut -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -133,7 +125,6 @@ app conn request respond = do
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
 
-    -- DELETE requests
     method | method == methodDelete -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -147,19 +138,15 @@ app conn request respond = do
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
 
-    -- Other methods
     _ ->
       respond <| jsonResponse status404 <| encode (object [("error", "Method not supported")])
 
--- | CORS header
--- | JSON Response helper
 jsonResponse :: Status -> LBS.ByteString -> Response
 jsonResponse status =
   responseLBS
     status
     [(hContentType, "application/json"), ("Access-Control-Allow-Origin", "*")]
 
--- | GET / Index Page
 index :: Response
 index =
   responseFile

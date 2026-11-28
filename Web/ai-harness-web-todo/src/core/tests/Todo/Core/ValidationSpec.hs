@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 값 객체 정규화와 입력 검증 규칙 검증입니다.
 module Todo.Core.ValidationSpec (spec) where
 
 import qualified Data.Set as Set

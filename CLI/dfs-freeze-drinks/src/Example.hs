@@ -5,8 +5,6 @@ import           Control.Lens (element, (&), (.~))
 
 import           Data.List    ((\\))
 
--- |
---
 graph :: [[Int]]
 graph = [ []
         , [2,3,8]
@@ -19,32 +17,22 @@ graph = [ []
         , [1,7]
         ]
 
--- |
---
 visit :: [Bool]
 visit = v & element 1 .~ True
   where
     v = replicate (length graph) False
 
--- |
---
 setVisit :: [Bool] -> Int -> [Bool]
 setVisit v i = v & element i .~ True
 
 
--- | DFS(Depth-First Search)
---
 type BreadcrumbD = ([Int], [Bool])
 
--- |
---
 dfsEval :: [Int]
 dfsEval = reverse lst
   where
     lst = fst $ dfs ([1], visit) (graph !! 1)
 
--- |
---
 dfs :: BreadcrumbD -> [Int] -> BreadcrumbD
 dfs b [] = b
 dfs b@(r, v) (x:xs)
@@ -52,19 +40,14 @@ dfs b@(r, v) (x:xs)
   | otherwise = dfs (dfs (x:r, setVisit v x) (graph !! x)) xs
 
 
--- BFS(Breadth-First Search)
 
 type BreadcrumbB = ([Int], [Bool], [Int])
 
--- |
---
 bfsEval :: [Int]
 bfsEval = reverse r
   where
     (r, _, _) = bfs ([1], visit, graph !! 1)
 
--- |
---
 bfs :: BreadcrumbB -> BreadcrumbB
 bfs b@(_, _, []) = b
 bfs (r, v, x:xs) = bfs (x:r, setVisit v x, xs <> (xList \\ xs))

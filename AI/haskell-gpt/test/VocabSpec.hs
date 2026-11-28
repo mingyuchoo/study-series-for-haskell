@@ -63,7 +63,6 @@ spec = do
     describe "bidirectional mapping consistency" $ do
       it "encode and decode are inverse operations" $ do
         let vocab = newVocab ["alpha", "beta", "gamma", "delta"]
-        -- Encode then decode should return original word
         let word = "beta"
         case encode vocab word of
           Just tokenId -> decode vocab tokenId `shouldBe` Just word
@@ -71,7 +70,6 @@ spec = do
 
       it "decode and encode are inverse operations" $ do
         let vocab = newVocab ["one", "two", "three"]
-        -- Decode then encode should return original token ID
         let tokenId = 1
         case decode vocab tokenId of
           Just word -> encode vocab word `shouldBe` Just tokenId
@@ -80,7 +78,6 @@ spec = do
       it "maintains consistency for all words in vocabulary" $ do
         let wordList = ["red", "green", "blue", "yellow"]
         let vocab = newVocab wordList
-        -- For each word, encode then decode should return the same word
         let roundTrip word = case encode vocab word of
               Just tid -> decode vocab tid
               Nothing  -> Nothing
@@ -171,7 +168,6 @@ spec = do
         encode vocab "unknown" `shouldBe` Nothing
 
       it "can use [UNK] token for unknown words" $ do
-        -- This tests that the default vocab has an unknown token
         encode defaultVocab "[UNK]" `shouldSatisfy` (/= Nothing)
 
       it "handles special characters not in vocabulary" $ do

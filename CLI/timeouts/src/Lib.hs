@@ -12,11 +12,8 @@ import           Control.Concurrent.STM.TVar (newTVar, readTVar, writeTVar)
 import           Data.Foldable               (asum)
 import           Data.Kind                   (Type)
 
--- |
---
 someFunc :: IO ()
 someFunc = do
-  -- -----------------------------------------------------------------
   result <- atomically $ newTVar Nothing
   forkIO $ do
     threadDelay 2_000_000
@@ -35,7 +32,6 @@ someFunc = do
 
   putStrLn message
 
-  -- -----------------------------------------------------------------
   result <- atomically $ newTVar Nothing
   forkIO $ do
     threadDelay 500_000

@@ -45,7 +45,6 @@ testPath path = (if os == "mingw32" then "C:\\" else "/") </> path
 record :: String -> a -> State [String] (Either FileError a)
 record call result = modify (++ [call]) >> pure (Right result)
 
--- Deterministic memory ports; these tests have no IO or terminal dependency.
 memory :: FileSystem (State [String])
 memory = FileSystem
   { readEntries = \_ path -> record ("list " ++ path) [entry]

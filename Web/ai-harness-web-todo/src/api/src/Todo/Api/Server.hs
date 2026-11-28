@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | HTTP 요청을 유스케이스 호출로 옮기는 어댑터입니다.
---
--- CLI와 마찬가지로 여기에는 비즈니스 규칙이 없습니다. 두 표면이 같은
--- "Todo.Core.UseCase"를 호출하기 때문에 같은 규칙을 노출합니다.
 module Todo.Api.Server (
   application,
   todoServer,
@@ -66,11 +62,9 @@ import Todo.Core.Validation (
  )
 import Todo.Store.Sqlite (SqliteT, runSqlite)
 
--- | 연결 하나에 묶인 WAI 애플리케이션입니다.
 application :: Connection -> Application
 application conn = serve todoApi (todoServer conn)
 
--- | 라우트 타입에 대응하는 핸들러 묶음입니다.
 todoServer :: Connection -> Server TodoApi
 todoServer conn =
   handleList conn
@@ -80,7 +74,6 @@ todoServer conn =
     :<|> handleStatus conn
     :<|> handleDelete conn
 
--- 핸들러 --------------------------------------------------------------------
 
 handleList
   :: Connection
@@ -134,7 +127,6 @@ handleDelete conn rawId = do
   _ <- orUseCaseError result
   pure NoContent
 
--- 입력 변환 ------------------------------------------------------------------
 
 buildNewTodo :: UTCTime -> Day -> NewTodoDto -> Handler NewTodo
 buildNewTodo now today body = do
@@ -192,7 +184,6 @@ parsePriorityName field raw = case priorityFromName raw of
       err400
       (ApiError "invalid_request" (field <> " 값을 인식할 수 없습니다: " <> raw))
 
--- 실행과 오류 매핑 ------------------------------------------------------------
 
 run :: Connection -> SqliteT IO a -> Handler a
 run conn action = liftIO (runSqlite conn action)
@@ -202,9 +193,6 @@ orBadRequest (Right value) = pure value
 orBadRequest (Left err) =
   throwApiError err400 (ApiError "invalid_request" (renderValidationError err))
 
--- | 유스케이스 오류를 안정적인 오류 코드와 HTTP 상태로 옮깁니다.
---
--- 매핑 규칙은 @docs/contracts/api/TODO-API-v1.md@의 오류 모델과 같아야 합니다.
 orUseCaseError :: Either UseCaseError a -> Handler a
 orUseCaseError (Right value) = pure value
 orUseCaseError (Left (TodoNotFound (TodoId tid))) =

@@ -21,7 +21,6 @@ spec = do
 
       it "initializes with specified dimensions" $ do
         tb <- newTransformerBlock 64 128
-        -- Should not throw an error
         layerType tb `shouldBe` "TransformerBlock"
 
     describe "forward pass" $ do
@@ -55,14 +54,12 @@ spec = do
 
       it "produces different outputs for different inputs" $ do
         tb <- newTransformerBlock 64 128
-        -- Use varied patterns instead of uniform values
         let input1 = (5 >< 64) [fromIntegral (i + j) | i <- [1 .. 5 :: Int], j <- [1 .. 64 :: Int]]
         let input2 = (5 >< 64) [fromIntegral (i * j) | i <- [1 .. 5 :: Int], j <- [1 .. 64 :: Int]]
 
         let (tb1, output1) = forward tb input1
         let (tb2, output2) = forward tb input2
 
-        -- Layer normalization makes outputs similar, so just check they're not identical
         let diff = abs $ sumElements (output1 - output2)
         diff `shouldSatisfy` (> 0)
 
@@ -70,8 +67,6 @@ spec = do
         tb <- newTransformerBlock 128 256
         let input = konst 1.0 (10, 128)
         let (tb', output) = forward tb input
-        -- Output should be influenced by input through residual connections
-        -- This is a basic check that output is not zero
         let sumOutput = abs $ sumElements output
         sumOutput `shouldSatisfy` (> 0)
 
@@ -97,8 +92,6 @@ spec = do
         let lr = 0.1
         let (tb'', inputGrads) = backward tb' grads lr
 
-        -- All components should be updated (this is implicit in the implementation)
-        -- We verify by checking that backward pass completes successfully
         rows inputGrads `shouldBe` 5
         cols inputGrads `shouldBe` 64
 
@@ -129,7 +122,6 @@ spec = do
         let lr = 0.01
         let (tb'', inputGrads) = backward tb' grads lr
 
-        -- Input gradients should be non-zero (gradients propagated)
         let sumGrads = abs $ sumElements inputGrads
         sumGrads `shouldSatisfy` (> 0)
 
@@ -140,12 +132,6 @@ spec = do
 
       it "counts parameters correctly" $ do
         tb <- newTransformerBlock 128 256
-        -- Parameters = attention + feedforward + 2 * layernorm
-        -- Attention: 3 * 128 * 128 = 49152
-        -- FeedForward: (128*256 + 256) + (256*128 + 128) = 32768 + 256 + 32768 + 128 = 65920
-        -- LayerNorm1: 128 + 128 = 256
-        -- LayerNorm2: 128 + 128 = 256
-        -- Total: 49152 + 65920 + 256 + 256 = 115584
         let expectedParams = (3 * 128 * 128) + ((128 * 256) + 256 + (256 * 128) + 128) + (128 + 128) + (128 + 128)
         parameters tb `shouldBe` expectedParams
 

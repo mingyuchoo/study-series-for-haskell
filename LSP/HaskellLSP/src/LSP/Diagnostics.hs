@@ -2,18 +2,14 @@
 {-# LANGUAGE ExplicitNamespaces #-}
 {-# LANGUAGE OverloadedStrings  #-}
 
--- | Diagnostics engine for syntax error detection and reporting
 module LSP.Diagnostics
-    ( -- * Diagnostic Types
+    (
       DiagnosticInfo (..)
     , DiagnosticSeverity (..)
-      -- * Syntax Error Detection
     , analyzeDiagnostics
     , detectSyntaxErrors
-      -- * LSP Conversion
     , publishDiagnostics
     , toLspDiagnostic
-      -- * Error Classification
     , classifySyntaxError
     ) where
 
@@ -35,7 +31,6 @@ import           Language.LSP.Protocol.Types   (Diagnostic (..),
                                                 Range (..), Uri)
 import           Language.LSP.Server           (LspM, sendNotification)
 
--- | Internal diagnostic information
 data DiagnosticInfo = DiagnosticInfo { diagRange    :: Range
                                      , diagSeverity :: DiagnosticSeverity
                                      , diagMessage  :: Text
@@ -44,24 +39,20 @@ data DiagnosticInfo = DiagnosticInfo { diagRange    :: Range
                                      }
      deriving (Eq, Generic, Show)
 
--- | Analyze document and produce diagnostics
 analyzeDiagnostics :: ParsedModule -> [DiagnosticInfo]
 analyzeDiagnostics parsedModule =
   let sourceText = pmSource parsedModule
    in detectSyntaxErrors sourceText
 
--- | Detect syntax errors in Haskell source code
 detectSyntaxErrors :: Text -> [DiagnosticInfo]
 detectSyntaxErrors sourceText =
   case parseModule sourceText of
     Left parseError -> [parseErrorToDiagnostic parseError]
     Right _parsedModule ->
-      -- Parsing succeeded; only check for control characters
       let linesOfCode = T.lines sourceText
           numberedLines = zip [0 ..] linesOfCode
        in concatMap checkInvalidChars numberedLines
 
--- | Convert ParseError to DiagnosticInfo
 parseErrorToDiagnostic :: ParseError -> DiagnosticInfo
 parseErrorToDiagnostic parseError =
   let range = case parseErrorRange parseError of
@@ -74,7 +65,6 @@ parseErrorToDiagnostic parseError =
         (Just "parse-error")
         "haskell-lsp"
 
--- | Check for invalid control characters
 checkInvalidChars :: (Int, Text) -> [DiagnosticInfo]
 checkInvalidChars (lineNum, line) =
   let hasInvalidChars = T.any isControlChar line
@@ -84,7 +74,6 @@ checkInvalidChars (lineNum, line) =
   where
     isControlChar c = c < ' ' && c /= '\t' && c /= '\n' && c /= '\r'
 
--- | Create a diagnostic for a specific line
 createDiagnostic :: Int -> Text -> Text -> Text -> DiagnosticInfo
 createDiagnostic lineNum line message code =
   let range =
@@ -93,7 +82,6 @@ createDiagnostic lineNum line message code =
           (Position (fromIntegral lineNum) (fromIntegral <| T.length line))
    in DiagnosticInfo range DiagnosticSeverity_Error message (Just code) "haskell-lsp"
 
--- | Classify syntax error type for better error reporting
 classifySyntaxError :: Text -> Text
 classifySyntaxError errorMsg
   | "parse error" `T.isInfixOf` T.toLower errorMsg = "parse-error"
@@ -102,7 +90,6 @@ classifySyntaxError errorMsg
   | "unmatched" `T.isInfixOf` T.toLower errorMsg = "unmatched-delimiter"
   | otherwise = "syntax-error"
 
--- | Convert internal DiagnosticInfo to LSP Diagnostic
 toLspDiagnostic :: DiagnosticInfo -> Diagnostic
 toLspDiagnostic diagInfo =
   Diagnostic
@@ -117,7 +104,6 @@ toLspDiagnostic diagInfo =
     , _data_ = Nothing
     }
 
--- | Publish diagnostics to LSP client
 publishDiagnostics :: Uri -> [DiagnosticInfo] -> LspM config ()
 publishDiagnostics uri diagnosticInfos = do
   let lspDiagnostics = map toLspDiagnostic diagnosticInfos

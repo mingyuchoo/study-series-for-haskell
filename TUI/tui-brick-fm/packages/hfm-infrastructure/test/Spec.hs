@@ -124,7 +124,6 @@ spec = do
             else "printf hello > 'command file.txt'"
       Process.runCommand dir command `shouldReturn` 0
       readFile (dir </> "command file.txt") `shouldReturn` "hello"
-      -- Each process gets its own cwd; no global directory change leaks into the app.
       Process.runCommand dir "exit 7" `shouldReturn` 7
       getCurrentDirectory `shouldReturn` originalDirectory
 

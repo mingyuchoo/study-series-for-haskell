@@ -6,13 +6,6 @@ import           Data.List
 someFunc :: IO ()
 someFunc = print $ solution list
 
--- Given a list of `N` numbers
--- and with the following constrains
---  - can add numbers `M` times
---  - can use same item `K` times in a row
--- When generate a sum value with the list
--- and the constrains
--- Then I should get the biggest sum value.
 
 list :: [Int]
 list = [2, 4, 5, 4, 6]

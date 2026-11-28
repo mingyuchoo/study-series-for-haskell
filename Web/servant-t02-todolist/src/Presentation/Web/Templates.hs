@@ -1,15 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | HTML templates for the Todo application
 module Presentation.Web.Templates
-  ( -- * Main Templates
+  (
     baseTemplate
   , indexTemplate
   ) where
 
--- -------------------------------------------------------------------
--- Imports
--- -------------------------------------------------------------------
 
 import Data.Text (Text, pack)
 import Data.Time (UTCTime, defaultTimeLocale, formatTime)
@@ -25,17 +21,7 @@ import Flow ((<|))
 
 import Lucid
 
--- -------------------------------------------------------------------
--- Templates
--- -------------------------------------------------------------------
 
--- | Base template with common elements
---
--- Provides the HTML structure with header, body, and common scripts/styles
---
--- @param title The page title
--- @param headContent Additional content for the head section
--- @param bodyContent Main content for the body section
 baseTemplate :: Text -> Html () -> Html () -> Html ()
 baseTemplate title headContent bodyContent =
   doctypehtml_ <| do
@@ -51,17 +37,11 @@ baseTemplate title headContent bodyContent =
         bodyContent
       script_ [src_ "/static/js/main.js"] ("" :: Text)
 
--- | Index page template for the Todo application
---
--- Renders the todo form and the list of existing todos
---
--- @param todos List of todos to display
 indexTemplate :: [Todo] -> Html ()
 indexTemplate todos =
   baseTemplate "Todo Management" mempty <| do
     div_ [id_ "message-container"] mempty
 
-    -- Todo form
     div_ [class_ "container"] <| do
       h2_ [id_ "form-title"] "Create New Todo"
       form_ [id_ "todo-form"] <| do
@@ -89,7 +69,6 @@ indexTemplate todos =
         button_ [type_ "submit", class_ "btn btn-success", id_ "submit-btn"] "Create Todo"
         button_ [type_ "button", class_ "btn", onclick_ "resetForm()"] "Reset"
 
-    -- Todos table
     div_ [class_ "container"] <| do
       h2_ "Todo List"
       table_ <| do
@@ -106,27 +85,22 @@ indexTemplate todos =
             then tr_ <| td_ [colspan_ "6"] "No todos found"
             else mapM_ todoRow todos
 
--- | Format UTC time for display in a human-readable format
 formatTodoTime :: UTCTime -> Text
 formatTodoTime time = pack <| formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S" time
 
--- | Format UTC time as ISO 8601 for data attribute
 formatISOTime :: UTCTime -> Text
 formatISOTime time = pack <| formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ" time
 
--- | Format priority for display with appropriate CSS class
 formatPriority :: Priority -> Html ()
 formatPriority Low = span_ [class_ "priority-low", onclick_ "togglePriority(this)"] "Low"
 formatPriority Medium = span_ [class_ "priority-medium", onclick_ "togglePriority(this)"] "Medium"
 formatPriority High = span_ [class_ "priority-high", onclick_ "togglePriority(this)"] "High"
 
--- | Convert Priority to Text for JavaScript
 priorityToString :: Priority -> Text
 priorityToString Low = "Low"
 priorityToString Medium = "Medium"
 priorityToString High = "High"
 
--- | Format status with appropriate CSS class and click handler
 formatStatus :: Status -> Html ()
 formatStatus DoneStatus =
   span_
@@ -141,9 +115,6 @@ formatStatus TodoStatus =
     [class_ "status-pending", data_ "status" "todo", onclick_ "toggleStatus(this)"]
     "Todo"
 
--- | Single todo row template
---
--- Renders a table row for a single todo item with all its properties
 todoRow :: Todo -> Html ()
 todoRow todo =
   tr_ [data_ "todo-id" (pack <| show <| todoId todo)] <| do
@@ -155,7 +126,6 @@ todoRow todo =
     td_ (formatPriority <| priority todo)
     td_ (formatStatus <| status todo)
     td_ <| do
-      -- Edit button with all todo data as parameters
       button_
         [ class_ "btn"
         , onclick_ <|
@@ -170,14 +140,12 @@ todoRow todo =
               <> "')"
         ]
         "Edit"
-      -- Delete button
       button_
         [ class_ "btn btn-danger"
         , onclick_ <| "deleteTodo(" <> idText <> ")"
         ]
         "Delete"
   where
-    -- Extract values once to avoid repetition
     idText = pack <| show <| todoId todo
-    titleText = todoTitle todo -- Already Text from the refactored Todo entity
+    titleText = todoTitle todo
     statusText = pack <| show <| status todo

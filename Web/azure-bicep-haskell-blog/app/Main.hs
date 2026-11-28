@@ -1,4 +1,3 @@
--- | 실행 진입점: 설정 로드 → 풀 생성 → 마이그레이션 → 서버 시작.
 module Main
   ( main
   ) where
@@ -32,12 +31,9 @@ import Blog.Keys (deriveKeys)
 
 main :: IO ()
 main = do
-  -- 컨테이너 로케일이 C(ASCII)여도 한글 로그를 출력할 수 있도록 UTF-8 강제.
-  -- (미설정 시 stderr 출력에서 "commitBuffer: invalid argument (cannot encode character)" 발생)
   hSetEncoding stdout utf8
   hSetEncoding stderr utf8
 
-  -- 컨테이너 로그가 즉시 보이도록 라인 버퍼링
   hSetBuffering stdout LineBuffering
   hSetBuffering stderr LineBuffering
 
@@ -47,8 +43,6 @@ main = do
       hPutStrLn stderr ("설정 오류: " ++ err)
       exitFailure
     Right cfg -> do
-      -- ALLOW_INSECURE_SECRET 로 명시 허용된 개발용 기본키를 쓰는 중임을 크게 경고한다
-      -- (PREVIEW_SECRET 미설정 + 미허용이면 loadConfig 가 이미 기동을 거부한다).
       if configInsecureKey cfg
         then
           hPutStrLn
@@ -59,8 +53,6 @@ main = do
       runMigrations pool
       sender <- resolveSender (configAcs cfg)
       hPutStrLn stderr ("haskell-blog: 포트 " ++ show (configPort cfg) ++ " 에서 수신 대기")
-      -- 조립 루트: 구체 구현(postgresUserStore/postgresStore)을 추상 인터페이스로
-      -- 묶어 주입하고, 마스터 비밀에서 파생한 용도별 서명 키를 함께 전달한다.
       scotty
         (configPort cfg)
         ( application
@@ -73,7 +65,6 @@ main = do
               }
         )
 
--- | ACS 설정이 있으면 실제 이메일 발송 어댑터를, 없거나 파싱 실패면 로그 폴백을 고른다.
 resolveSender :: Maybe (Text, Text) -> IO EmailSender
 resolveSender Nothing = do
   hPutStrLn stderr "이메일: ACS 미설정 — 인증 코드를 stderr 로 출력합니다(logEmailSender)."

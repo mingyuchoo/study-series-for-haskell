@@ -3,29 +3,21 @@ module Lib
 
 import           Data.Kind (Constraint, Type)
 
--- |
---
 type TypeA :: Type
 data TypeA = DataA0
      deriving (Show)
 
--- |
---
 type TypeB :: Type -> Type
 data TypeB a = DataB0
              | DataB1 a
      deriving (Show)
 
--- |
---
 type TypeC :: Type -> Type
 data TypeC a = DataC0
              | DataC1 a
              | DataC2 a a
      deriving (Show)
 
--- |
---
 type TypeD :: Type -> Type
 data TypeD a = DataD0
              | DataD1 a
@@ -33,8 +25,6 @@ data TypeD a = DataD0
              | DataD3 a a a
      deriving (Show)
 
--- |
---
 type TypeClassA :: Type -> Constraint
 class TypeClassA a where
   typeClassFunctionA :: a -> String
@@ -51,8 +41,6 @@ type TypeClassD :: Type -> Constraint
 class TypeClassC a => TypeClassD a where
   typeClassFunctionD :: a -> String
 
--- |
---
 instance TypeClassA TypeA where
   typeClassFunctionA x = "TypeClassA - TypeA"
 
@@ -65,8 +53,6 @@ instance TypeClassC TypeA where
 instance TypeClassD TypeA where
   typeClassFunctionD x = "TypeClassD - TypeA"
 
--- |
---
 instance (Num a) => TypeClassA (TypeB a) where
   typeClassFunctionA x = "TypeClassA - TypeB"
 
@@ -79,8 +65,6 @@ instance (Num a) => TypeClassC (TypeB a) where
 instance (Num a) => TypeClassD (TypeB a) where
   typeClassFunctionD x = "TypeClassD - TypeB"
 
--- |
---
 instance (Eq a) => TypeClassA (TypeC a) where
   typeClassFunctionA x = "TypeClassA - TypeC"
 
@@ -93,8 +77,6 @@ instance (Eq a) => TypeClassC (TypeC a) where
 instance (Eq a) => TypeClassD (TypeC a) where
   typeClassFunctionD x = "TypeClassD - TypeC"
 
--- |
---
 instance (Ord a) => TypeClassA (TypeD a) where
   typeClassFunctionA x = "TypeClassA - TypeD"
 
@@ -107,8 +89,6 @@ instance (Ord a) => TypeClassC (TypeD a) where
 instance (Ord a) => TypeClassD (TypeD a) where
   typeClassFunctionD x = "TypeClassD - TypeD"
 
--- |
---
 myFunctionA :: TypeA ->  String
 myFunctionA x = "TypeA - DataA0"
 
@@ -124,8 +104,6 @@ myFunctionD (DataD1 _)     = "TypeD - DataD1"
 myFunctionD (DataD2 _ _)   = "TypeD - DataD2"
 myFunctionD (DataD3 _ _ _) = "TypeD - DataD3"
 
--- |
---
 type Car :: Type
 data Car = Car { company :: String
                , model   :: String
@@ -133,8 +111,6 @@ data Car = Car { company :: String
                }
      deriving (Show)
 
--- |
---
 type Passenger :: Type -> Type -> Type -> Type
 data Passenger a b c = Passenger { name   :: a
                                  , gender :: b
@@ -142,24 +118,15 @@ data Passenger a b c = Passenger { name   :: a
                                  }
      deriving (Show)
 
--- |
---
 tellCar :: Car -> String
 tellCar Car {company = c, model = m, year = y} =
   "This " ++ c ++ " " ++ m ++ " was made in " ++ show y
 
--- |
---
 tellPassenger :: (Show t) => Passenger String String t -> String
 tellPassenger (Passenger {name = n, gender = g, age = a}) =
   "This person is " ++ n ++ ", " ++ g ++ ", " ++ show a
 
 
--- | Given a value
--- | When run `doubleMe`
--- | Then evaluate the result
--- |
---
 doubleMe :: (Num a) => a -> a
 doubleMe x = x + x
 
@@ -167,54 +134,37 @@ dobuleMe' :: String -> String
 dobuleMe' x = x ++ x
 
 
--- | Given two values
--- | When run `doubleUs`
--- | Then evaluate the result
--- |
---
 doubleUs :: (Num a) => a -> a -> a
 doubleUs x y = x * 2 + y * 2
 
 
--- |
---
 sum' :: (Num a) => [a] -> a -> a
 sum' [] y     = y
 sum' [x] y    = sum (x:[y])
 sum' (x:xs) y = sum ((sum' [x] y) : xs)
 
 
--- |
---
 minimum' :: (Ord a) => [a] -> a
 minimum' []     = error "Error"
 minimum' [x]    = x
 minimum' (x:xs) = min x (minimum' xs)
 
--- |
---
 maximum' []     = error "maximum of empty list"
 maximum' [x]    = x
 maximum' (x:xs) = max x (maximum' xs)
 
 
--- |
---
 fib :: Integer -> Integer
 fib 0 = 0
 fib 1 = 1
 fib n = fib (n-1) + fib(n-2)
 
--- |
---
 hundred :: (Eq a, Num a) => a -> a -> a
 hundred _ 0 = 0
 hundred x 1 = x
 hundred x y = x + (hundred x (y - 1))
 
 
--- |
---
 someFunc :: IO ()
 someFunc =
   let

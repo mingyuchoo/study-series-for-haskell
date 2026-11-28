@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | [REQ-T001, REQ-F003] PostService 통합 테스트 — DB 레벨 CRUD 검증
---
--- 이 테스트는 다음 요구사항을 검증합니다:
---   - REQ-F003: 포스트 CRUD - 생성, 조회, 수정, 삭제 DB 로직
 module Integration.PostServiceSpec
   ( spec
   ) where
@@ -17,7 +13,6 @@ import Data.Time (UTCTime (..), getCurrentTime)
 import Database.Persist
 import Database.Persist.Sql (SqlPersistT, toSqlKey)
 
--- | 테스트용 사용자 삽입 헬퍼
 insertTestUser :: UTCTime -> SqlPersistT IO UserId
 insertTestUser now = insert $ User "테스트유저" "test@example.com" "hashedpw" now
 

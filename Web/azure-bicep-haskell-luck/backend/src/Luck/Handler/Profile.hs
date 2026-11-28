@@ -1,6 +1,5 @@
 {-# LANGUAGE RecordWildCards #-}
 
--- | 프로필 핸들러 (내 정보 조회/수정).
 module Luck.Handler.Profile
     ( meH
     , updateMeH

@@ -79,7 +79,6 @@ readEntries showHidden dir = do
   let root = isAbsolute dir && equalFilePath (normalise dir) (takeDirectory (normalise dir))
       parent = [Entry ".." Parent 0 | not root]
   pure (parent ++ sortEntries entries)
--- A destination may be a directory or a new path for a rename.
 destinationFor :: FilePath -> FilePath -> FilePath -> IO FilePath
 destinationFor cwd source input = do
   let requested = requestedPath cwd input
@@ -129,7 +128,6 @@ copyLink source target = do
   directory <- isDirectoryLink source
   if directory then createDirectoryLink linkTarget target else createFileLink linkTarget target
 
--- Read the link's own attributes so dangling directory links retain their type.
 isDirectoryLink :: FilePath -> IO Bool
 isDirectoryLink path = (/= 0) . (.&. fILE_ATTRIBUTE_DIRECTORY) <$> getFileAttributes path
 #else

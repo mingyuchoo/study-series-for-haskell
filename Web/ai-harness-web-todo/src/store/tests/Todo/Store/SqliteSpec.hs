@@ -1,9 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | SQLite 어댑터가 'TodoRepository' 계약을 지키는지 검증합니다.
---
--- @src/core/tests@의 가짜 저장소와 같은 계약을 실제 저장 매체에서
--- 다시 확인하는 것이 목적입니다.
 module Todo.Store.SqliteSpec (spec) where
 
 import qualified Data.Set as Set
@@ -40,7 +36,6 @@ sampleNew =
     , newCreatedAt = fixedNow
     }
 
--- | 임시 디렉터리의 새 데이터베이스에서 동작을 실행합니다.
 withTempStore :: (Connection -> IO a) -> IO a
 withTempStore action =
   withSystemTempDirectory "store-test" $ \dir ->

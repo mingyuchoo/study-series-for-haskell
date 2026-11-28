@@ -1,7 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Completion provider for LSP server
--- Determines completion context and generates completion items
 module Handlers.Completion
     ( CompletionContext (..)
     , createCompletionItem
@@ -33,17 +31,13 @@ import           Language.LSP.Protocol.Types hiding (CompletionContext)
 import qualified Language.LSP.Protocol.Types as LSP
 import           Language.LSP.Server
 
--- | Completion context information
 data CompletionContext = CompletionContext { ccPosition :: Position
                                            , ccPrefix :: Text
                                            , ccModule :: Maybe Text
-                                             -- Module qualifier if present
                                            , ccTriggerKind :: CompletionTriggerKind
                                            }
      deriving (Eq, Show)
 
--- | Handle textDocument/completion request
--- Determines completion context (identifier, module qualifier) and generates completion items
 handleCompletion :: CompletionParams -> LspM ServerConfig [CompletionItem]
 handleCompletion (CompletionParams textDoc position _workDoneToken _partialResultToken context) = do
   let uri = textDoc ^. L.uri
@@ -51,7 +45,6 @@ handleCompletion (CompletionParams textDoc position _workDoneToken _partialResul
     putStrLn <|
       "Completion request at position: " <> show position <> " in " <> show uri
 
-  -- Get document content from server state
   maybeContent <- getDocumentContent uri
 
   case maybeContent of
@@ -63,23 +56,19 @@ handleCompletion (CompletionParams textDoc position _workDoneToken _partialResul
         putStrLn <|
           "Processing completion for document with " <> show (T.length content) <> " characters"
 
-      -- Parse the document
       case parseModule content of
         Left _parseError -> do
           liftIO <| putStrLn "Failed to parse document for completion"
           return []
         Right parsedModule -> do
-          -- Determine completion context
           let completionContext = determineCompletionContext content position context
           liftIO <| putStrLn <| "Completion context: " <> show completionContext
 
-          -- Generate completion items
           completionItems <- getCompletions parsedModule completionContext
           liftIO <| putStrLn <| "Generated " <> show (length completionItems) <> " completion items"
 
           return completionItems
 
--- | Determine completion context from document content and position
 determineCompletionContext
   :: Text -> Position -> Maybe LSP.CompletionContext -> CompletionContext
 determineCompletionContext content position maybeContext =
@@ -92,15 +81,12 @@ determineCompletionContext content position maybeContext =
           then lines' !! lineNum
           else ""
 
-      -- Extract text before cursor position
       textBeforeCursor = T.take charNum currentLine
 
-      -- Determine trigger kind
       triggerKind = case maybeContext of
         Just ctx -> ctx ^. L.triggerKind
         Nothing  -> CompletionTriggerKind_Invoked
 
-      -- Extract prefix and module qualifier
       (prefix, moduleQualifier) = extractPrefixAndModule textBeforeCursor
    in CompletionContext
         { ccPosition = position
@@ -109,15 +95,12 @@ determineCompletionContext content position maybeContext =
         , ccTriggerKind = triggerKind
         }
 
--- | Extract prefix and module qualifier from text before cursor
 extractPrefixAndModule :: Text -> (Text, Maybe Text)
 extractPrefixAndModule textBeforeCursor =
   let reversed = T.reverse textBeforeCursor
-      -- Find the start of the current identifier or qualified name
       (prefixReversed, remaining) = T.span isIdentifierChar reversed
       prefix = T.reverse prefixReversed
 
-      -- Check if there's a module qualifier (look for '.' before the identifier)
       moduleQualifier =
         if T.isPrefixOf "." remaining
           then extractModuleQualifier (T.drop 1 remaining)
@@ -131,7 +114,6 @@ extractPrefixAndModule textBeforeCursor =
         || c == '_'
         || c == '\''
 
--- | Extract module qualifier from reversed text
 extractModuleQualifier :: Text -> Maybe Text
 extractModuleQualifier reversedText =
   let (moduleReversed, _) = T.span isModuleChar reversedText
@@ -147,41 +129,32 @@ extractModuleQualifier reversedText =
         || c == '_'
         || c == '.'
 
--- | Generate completion items based on parsed module and completion context
 getCompletions :: ParsedModule -> CompletionContext -> LspM ServerConfig [CompletionItem]
 getCompletions parsedModule completionContext = do
   liftIO <| putStrLn <| "Getting completions for context: " <> show completionContext
 
   case ccModule completionContext of
-    -- Module-qualified completion
     Just moduleName -> do
       liftIO <| putStrLn <| "Getting module-qualified completions for: " <> T.unpack moduleName
 
-      -- Check if this module is imported and get the actual module name
       let actualModuleName = resolveQualifiedModuleName parsedModule moduleName
       liftIO <| putStrLn <| "Resolved module name: " <> T.unpack actualModuleName
 
       moduleCompletions <- getModuleCompletions actualModuleName
       return <| filterCompletionsByPrefix (ccPrefix completionContext) moduleCompletions
 
-    -- Regular completion (no module qualifier)
     Nothing -> do
       liftIO <| putStrLn "Getting regular completions"
       let symbolsInScopeList = symbolsInScope parsedModule (ccPosition completionContext)
       let completionItems = map symbolInfoToCompletionItem symbolsInScopeList
       return <| filterCompletionsByPrefix (ccPrefix completionContext) completionItems
 
--- | Get completions for module exports
--- Filters completions by module exports and handles qualified imports
 getModuleCompletions :: Text -> LspM ServerConfig [CompletionItem]
 getModuleCompletions moduleName = do
   liftIO <| putStrLn <| "Getting completions for module: " <> T.unpack moduleName
 
-  -- Check if this is a qualified module name (e.g., "Map" from "Data.Map as Map")
-  -- For now, we'll handle some common qualified names and full module names
   let normalizedModuleName = normalizeModuleName moduleName
 
-  -- Return completions based on well-known modules
   let completions = case normalizedModuleName of
         "Data.List" ->
           [ createCompletionItemWithDoc
@@ -295,17 +268,13 @@ getModuleCompletions moduleName = do
               (Just "mapM_ with arguments flipped")
           ]
         _ ->
-          -- For unknown modules, return empty list
           []
 
   return completions
 
--- | Normalize module name to handle qualified imports
--- Maps common qualified names to their full module names
 normalizeModuleName :: Text -> Text
 normalizeModuleName moduleName =
   case moduleName of
-    -- Common qualified import aliases
     "Map"         -> "Data.Map"
     "Set"         -> "Data.Set"
     "List"        -> "Data.List"
@@ -317,22 +286,17 @@ normalizeModuleName moduleName =
     "Monad"       -> "Control.Monad"
     "Applicative" -> "Control.Applicative"
     "Functor"     -> "Data.Functor"
-    -- If no alias match, return as-is (could be full module name)
     _             -> moduleName
 
--- | Resolve qualified module name using import statements from parsed module
--- Handles qualified imports and aliases (e.g., "Map" -> "Data.Map")
 resolveQualifiedModuleName :: ParsedModule -> Text -> Text
 resolveQualifiedModuleName parsedModule qualifierName =
   let imports = pmImports parsedModule
 
-      -- Look for qualified imports with aliases
       matchingImport = findMatchingImport imports qualifierName
    in case matchingImport of
         Just moduleName -> moduleName
         Nothing         -> normalizeModuleName qualifierName
 
--- | Find matching import for a qualifier name
 findMatchingImport :: [Analysis.Parser.Import] -> Text -> Maybe Text
 findMatchingImport imports qualifierName =
   let matchingImports = filter (matchesQualifier qualifierName) imports
@@ -340,24 +304,18 @@ findMatchingImport imports qualifierName =
         (imp : _) -> Just (Analysis.Parser.importModule imp)
         []        -> Nothing
 
--- | Check if an import matches a qualifier name
 matchesQualifier :: Text -> Analysis.Parser.Import -> Bool
 matchesQualifier qualifierName imp =
   case Analysis.Parser.importAs imp of
-    -- Check if the import has an alias that matches
     Just alias -> alias == qualifierName
-    -- If no alias, check if it's a qualified import and the qualifier matches the module name
     Nothing ->
       if Analysis.Parser.importQualified imp
         then
-          -- For qualified imports without alias, use the last part of module name
           let moduleName = Analysis.Parser.importModule imp
               lastPart = T.takeWhileEnd (/= '.') moduleName
            in lastPart == qualifierName
         else False
 
--- | Convert SymbolInfo to CompletionItem
--- Includes type signature in completion detail and adds documentation when available
 symbolInfoToCompletionItem :: SymbolInfo -> CompletionItem
 symbolInfoToCompletionItem symbolInfo =
   let name = symName symbolInfo
@@ -367,13 +325,11 @@ symbolInfoToCompletionItem symbolInfo =
 
       baseItem = createCompletionItem name typeSignature kind
 
-      -- Add documentation as markdown if available
       docMarkup = case documentation of
         Just doc -> Just <| InR <| MarkupContent MarkupKind_Markdown doc
         Nothing  -> Nothing
    in baseItem & L.documentation .~ docMarkup
 
--- | Convert SymbolKind to CompletionItemKind
 symbolKindToCompletionItemKind :: SymbolKind -> CompletionItemKind
 symbolKindToCompletionItemKind symbolKind =
   case symbolKind of
@@ -384,7 +340,6 @@ symbolKindToCompletionItemKind symbolKind =
     SymbolKind_Module   -> CompletionItemKind_Module
     _                   -> CompletionItemKind_Text
 
--- | Create a completion item with documentation
 createCompletionItemWithDoc
   :: Text -> Maybe Text -> CompletionItemKind -> Maybe Text -> CompletionItem
 createCompletionItemWithDoc name maybeTypeSignature kind maybeDoc =
@@ -394,19 +349,15 @@ createCompletionItemWithDoc name maybeTypeSignature kind maybeDoc =
         Nothing  -> Nothing
    in baseItem & L.documentation .~ docMarkup
 
--- | Create a completion item with the given name, type signature, and kind
--- Includes type signature in completion detail and adds documentation when available
 createCompletionItem :: Text -> Maybe Text -> CompletionItemKind -> CompletionItem
 createCompletionItem name maybeTypeSignature kind =
   let
-    -- Format the detail with type signature for functions
     detailText = case (kind, maybeTypeSignature) of
       (CompletionItemKind_Function, Just typeSignature) ->
         Just <| name <> " :: " <> typeSignature
       (_, Just typeSignature) -> Just typeSignature
       _ -> Nothing
 
-    -- Set appropriate insert text based on kind
     insertText = case kind of
       CompletionItemKind_Function -> Just name
       _                           -> Just name
@@ -433,7 +384,6 @@ createCompletionItem name maybeTypeSignature kind =
       , _data_ = Nothing
       }
 
--- | Filter completion items by prefix
 filterCompletionsByPrefix :: Text -> [CompletionItem] -> [CompletionItem]
 filterCompletionsByPrefix prefix completionItems =
   if T.null prefix

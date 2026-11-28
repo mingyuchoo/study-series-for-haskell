@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 명령줄 문법 검증입니다.
 module Todo.Cli.OptionsSpec (spec) where
 
 import Data.Time (fromGregorian)

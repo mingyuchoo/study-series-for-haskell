@@ -1,5 +1,3 @@
--- | signup_verifications 테이블 접근. 이메일 인증번호 확인 전까지 가입 정보를
---   임시 보관한다 (확인되면 'Luck.Repository.User.insertUser' 로 승격 후 삭제).
 module Luck.Repository.Verification
     ( VerificationRow (..)
     , consumeVerificationAttempt
@@ -15,7 +13,6 @@ import           Database.PostgreSQL.Simple
 import           Database.PostgreSQL.Simple.FromRow (FromRow (..), field)
 import           Luck.DB                            (withConn)
 
--- | signup_verifications 한 행 (인증 대기 중인 가입 정보).
 data VerificationRow = VerificationRow
   { vrEmail        :: Text
   , vrPasswordHash :: Text
@@ -27,14 +24,13 @@ data VerificationRow = VerificationRow
 instance FromRow VerificationRow where
   fromRow = VerificationRow <$> field <*> field <*> field <*> field <*> field
 
--- | 인증 대기 행을 삽입하거나(같은 이메일이 있으면) 덮어쓴다 — 코드 재발급에 해당.
 upsertVerification
   :: Pool Connection
-  -> Text     -- ^ email
-  -> Text     -- ^ password hash
-  -> Text     -- ^ display name
-  -> Text     -- ^ code
-  -> UTCTime  -- ^ expires at
+  -> Text
+  -> Text
+  -> Text
+  -> Text
+  -> UTCTime
   -> IO ()
 upsertVerification pool email pwHash displayName code expiresAt =
   withConn pool $ \c -> do
@@ -52,12 +48,6 @@ upsertVerification pool email pwHash displayName code expiresAt =
         (email, pwHash, displayName, code, expiresAt)
     pure ()
 
--- | verify 시도를 원자적으로 1회 소비한다. 남은 시도가 있으면(attempts < maxAttempts)
---   attempts 를 1 증가시키고 행을 돌려준다. 남은 시도가 없거나 행이 없으면 'Nothing'.
---
---   조건부 UPDATE 한 문장으로 처리하므로 동시 요청에서도 행 잠금이 직렬화돼
---   상한을 정확히 지킨다(TOCTOU 없음). 미존재/잠김 구분은 호출 측이
---   'getVerification' 으로 따로 확인한다(보안이 아닌 메시지/로그용).
 consumeVerificationAttempt
   :: Pool Connection -> Text -> Int -> IO (Maybe VerificationRow)
 consumeVerificationAttempt pool email maxAttempts = withConn pool $ \c -> do
@@ -72,7 +62,6 @@ consumeVerificationAttempt pool email maxAttempts = withConn pool $ \c -> do
     (r : _) -> Just r
     []      -> Nothing
 
--- | 이메일로 인증 대기 행을 조회한다 (만료 검사는 호출 측에서 수행).
 getVerification :: Pool Connection -> Text -> IO (Maybe VerificationRow)
 getVerification pool email = withConn pool $ \c -> do
   rows <-
@@ -85,7 +74,6 @@ getVerification pool email = withConn pool $ \c -> do
     (r : _) -> Just r
     []      -> Nothing
 
--- | 인증 대기 행을 삭제한다 (승격 완료 후 정리).
 deleteVerification :: Pool Connection -> Text -> IO ()
 deleteVerification pool email = withConn pool $ \c -> do
   _ <- execute c "DELETE FROM signup_verifications WHERE email = ?" (Only email)

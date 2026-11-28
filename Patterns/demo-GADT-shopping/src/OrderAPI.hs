@@ -11,7 +11,6 @@ import GHC.Generics
 import Order
 import Servant
 
--- JSON Response Type
 data OrderResponse = OrderResponse
   { status :: Text
   , logs   :: [OrderLog]
@@ -22,5 +21,4 @@ instance ToJSON OrderLog
 instance ToJSON OrderResponse
 instance ToJSON OrderError
 
--- REST API Definition
 type API = "order" :> Get '[JSON] OrderResponse

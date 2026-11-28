@@ -6,7 +6,6 @@ import qualified Data.Text             as T
 import           Hfm.Application.Error (FileError)
 import           Hfm.Domain.Entry
 
--- The application owns the interface. Adapters provide implementations in any monad.
 data FileSystem m = FileSystem { readEntries :: Bool -> FilePath -> m (Either FileError [Entry])
                                , canonicalizePath :: FilePath -> m (Either FileError FilePath)
                                , doesDirectoryExist :: FilePath -> m (Either FileError Bool)
@@ -17,7 +16,6 @@ data FileSystem m = FileSystem { readEntries :: Bool -> FilePath -> m (Either Fi
                                , makeDirectory :: FilePath -> m (Either FileError ())
                                }
 
--- Processes require terminal suspension; file operations do not.
 data Processes m = Processes { editFile :: Maybe FilePath -> FilePath -> FilePath -> m (Either FileError Int)
                              , runCommand :: FilePath -> T.Text -> m (Either FileError Int)
                              }

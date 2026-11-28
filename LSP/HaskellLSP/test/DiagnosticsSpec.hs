@@ -29,7 +29,6 @@ spec = describe "Diagnostics Engine" <| do
     it "should return empty diagnostics for valid code" <| do
       let sourceCode = "module Test where\n\ntest :: Int\ntest = 42"
       let diagnostics = detectSyntaxErrors sourceCode
-      -- Note: Our simple parser might still find issues, so we just check it doesn't crash
       length diagnostics `shouldSatisfy` (>= 0)
 
   describe "Diagnostic Conversion" <| do
@@ -42,8 +41,6 @@ spec = describe "Diagnostics Engine" <| do
             , diagSource = "test-source"
             }
       let _lspDiag = toLspDiagnostic diagInfo
-      -- Just check that the conversion doesn't crash
-      -- Field access would require importing the correct accessors
       _lspDiag `seq` True `shouldBe` True
 
   describe "Parse Error Handling" <| do
@@ -55,10 +52,8 @@ spec = describe "Diagnostics Engine" <| do
           diagSeverity diagInfo `shouldBe` DiagnosticSeverity_Error
           T.length (diagMessage diagInfo) `shouldSatisfy` (> 0)
         Right _ ->
-          -- If parsing succeeds, that's also fine for this test
           True `shouldBe` True
 
--- Helper function to create a diagnostic from parse error (exposed for testing)
 parseErrorToDiagnostic :: ParseError -> DiagnosticInfo
 parseErrorToDiagnostic parseError =
   let range = case parseErrorRange parseError of

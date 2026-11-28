@@ -54,7 +54,6 @@ spec = do
         emb <- newEmbeddings vocab
         let llm = newLLM vocab [SomeLayer emb]
         let tokens = tokenize llm "hello, world!"
-        -- Should have: hello, comma, world, exclamation
         length tokens `shouldSatisfy` (>= 4)
 
       it "handles special tokens" $ do
@@ -185,7 +184,6 @@ spec = do
         let llm = newLLM vocab [SomeLayer emb, SomeLayer outProj]
         let texts = ["hello", "world"]
         llm' <- train llm texts 2 0.001
-        -- Just verify it completes without error
         totalParameters llm' `shouldBe` totalParameters llm
 
     describe "integration" $ do
@@ -196,14 +194,11 @@ spec = do
         outProj <- newOutputProjection embeddingDim (vocabSize vocab)
         let llm = newLLM vocab [SomeLayer emb, SomeLayer transformer, SomeLayer outProj]
 
-        -- Test forward pass
         let (llm', output) = forwardLLM llm [0, 1, 2]
         LA.rows output `shouldSatisfy` (> 0)
 
-        -- Test prediction
         let prediction = predict llm "hello"
         prediction `shouldSatisfy` (not . null)
 
-        -- Test parameter counting
         let params = totalParameters llm
         params `shouldSatisfy` (> 0)

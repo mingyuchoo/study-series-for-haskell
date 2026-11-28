@@ -15,8 +15,6 @@ import           Network.HTTP.Conduit (simpleHttp)
 import           Text.HTML.TagSoup
 
 
--- | 메인 함수
---
 someFunc :: IO ()
 someFunc = do
     let url = "http://jsonplaceholder.typicode.com"
@@ -26,8 +24,6 @@ someFunc = do
     mapM_ TIO.putStrLn links
 
 
--- | 헬퍼 함수: 링크 추출
---
 extractLinks :: [Tag BL.ByteString] -> [Text]
 extractLinks tags = [decodeUtf8 (BL.toStrict href) | TagOpen "a" attrs <- tags, ("href", href) <- attrs]
 

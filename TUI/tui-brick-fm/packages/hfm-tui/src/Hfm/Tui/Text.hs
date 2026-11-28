@@ -4,9 +4,6 @@ import           Brick     (textWidth)
 
 import qualified Data.Text as T
 
--- Expand before rendering/tokenizing: terminal tabs move the cursor without
--- painting cells, and their width must not depend on borders or line numbers.
--- Count display cells so wide and combining characters keep the same tab stops.
 expandTabs :: T.Text -> T.Text
 expandTabs = T.concat . reverse . snd . T.foldl' expand (0, [])
   where

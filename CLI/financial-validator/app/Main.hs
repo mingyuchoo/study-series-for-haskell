@@ -18,10 +18,8 @@ main = do
   putStrLn "=== 금융 거래 검증 시스템 ==="
   putStrLn ""
 
-  -- 현재 시간 가져오기 (IO)
   currentTime <- getCurrentTime
 
-  -- 테스트 계좌 생성
   let testAccount =
         Account
           { accId = AccountId "ACC001",
@@ -30,10 +28,8 @@ main = do
             accDailySpent = USD 1000
           }
 
-  -- 테스트 거래들 생성
   let transactions = createTestTransactions currentTime
 
-  -- 각 거래 처리
   putStrLn "📊 거래 처리 결과:"
   putStrLn "----------------------------------------"
   let processedTxs = map (processTransaction testAccount) transactions
@@ -59,25 +55,22 @@ main = do
   putStrLn "  ✓ 대수적 타입: 불가능한 상태 조합을 컴파일 타임에 방지"
   putStrLn "  ✓ 함수 합성: 복잡한 검증 로직을 간단히 조합"
 
--- | 테스트 거래 생성
 createTestTransactions :: UTCTime -> [Transaction]
 createTestTransactions time =
   [ Transaction (TransactionId "TX001") (AccountId "ACC001") Withdrawal (USD 500) time Pending,
     Transaction (TransactionId "TX002") (AccountId "ACC001") (Payment "Amazon") (USD 150) time Pending,
-    Transaction (TransactionId "TX003") (AccountId "ACC001") Withdrawal (USD 5000) time Pending, -- 일일 한도 초과
+    Transaction (TransactionId "TX003") (AccountId "ACC001") Withdrawal (USD 5000) time Pending,
     Transaction (TransactionId "TX004") (AccountId "ACC001") Deposit (USD 2000) time Pending,
     Transaction (TransactionId "TX005") (AccountId "ACC001") (Transfer (AccountId "ACC002")) (USD 300) time Pending,
-    Transaction (TransactionId "TX006") (AccountId "ACC001") Withdrawal (USD (-100)) time Pending -- 잘못된 금액
+    Transaction (TransactionId "TX006") (AccountId "ACC001") Withdrawal (USD (-100)) time Pending
   ]
 
--- | 거래 출력
 printTransaction :: Transaction -> IO ()
 printTransaction tx =
   let (TransactionId tid) = txId tx
       (USD amt) = txAmount tx
    in putStrLn $ T.unpack tid ++ ": " ++ show (txType tx) ++ " $" ++ show amt ++ " - " ++ statusToString (txStatus tx)
 
--- | 상태를 문자열로 변환
 statusToString :: TransactionStatus -> String
 statusToString status = case status of
   Pending -> "대기 중"
@@ -85,7 +78,6 @@ statusToString status = case status of
   Rejected reason -> "❌ 거부됨: " ++ show reason
   Settled -> "💎 정산 완료"
 
--- | 정산 보고서 출력
 printSettlementReport :: SettlementReport -> IO ()
 printSettlementReport report =
   let (USD vol) = totalVolume report
@@ -101,7 +93,6 @@ printSettlementReport report =
           )
           (rejectionReasons report)
 
--- | 계좌 정보 출력
 printAccount :: Account -> IO ()
 printAccount account =
   let (AccountId aid) = accId account

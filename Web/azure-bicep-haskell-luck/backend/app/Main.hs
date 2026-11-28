@@ -1,4 +1,3 @@
--- | 실행 진입점: 설정을 읽고 DB 풀과 JWT를 준비한 뒤 Warp로 서버를 띄운다.
 module Main
     ( main
     ) where
@@ -47,10 +46,8 @@ import           Servant.Auth.Server
     , defaultCookieSettings
     )
 
--- | 보호 라우트에 필요한 Servant 컨텍스트.
 type Ctx = '[CookieSettings, JWTSettings]
 
--- | Servant API 애플리케이션 (@/api@ 하위 라우트만 처리).
 mkApi :: AppEnv -> Application
 mkApi env =
   serveWithContext api ctx $
@@ -59,8 +56,6 @@ mkApi env =
     ctx :: Context Ctx
     ctx = defaultCookieSettings :. envJwt env :. EmptyContext
 
--- | 빌드된 SPA(프런트엔드) 정적 파일을 서빙하는 애플리케이션.
---   디렉터리에 없는 경로는 @index.html@ 로 폴백해 클라이언트 사이드 라우팅을 살린다.
 spaApp :: FilePath -> Application
 spaApp dir = staticApp settings
   where
@@ -77,7 +72,6 @@ spaApp dir = staticApp settings
           (dir </> "index.html")
           Nothing
 
--- | 전체 WAI 애플리케이션: @/api/*@ 는 Servant, 그 외 경로는 정적 SPA.
 mkApp :: AppEnv -> FilePath -> Application
 mkApp env staticDir req send =
   case pathInfo req of
@@ -86,12 +80,9 @@ mkApp env staticDir req send =
 
 main :: IO ()
 main = do
-  -- 컨테이너/파이프 환경에서 stdout 은 기본이 블록 버퍼링이라 로그가 즉시 보이지
-  -- 않는다. 라인 버퍼링으로 바꿔 putStrLn(가입 인증번호 등)이 줄 단위로 바로 출력되게 한다.
   hSetBuffering stdout LineBuffering
   hSetBuffering stderr LineBuffering
   cfg <- loadConfig
-  -- 빌드된 SPA 정적 파일 경로. 컨테이너에서는 STATIC_DIR 로 주입하며 기본값은 "static".
   staticDir <- maybe "static" id <$> lookupEnv "STATIC_DIR"
   pool <- newConnPool (cfgDbUrl cfg)
   initSchema pool
@@ -100,7 +91,6 @@ main = do
   limiter <- newRateLimiter
   let jwtCfg = jwtSettingsFromSecret (cfgJwtSecret cfg)
       env = AppEnv pool jwtCfg cfg emailSender
-      -- 바깥부터: rate limit → 보안 헤더 → CORS → 앱
       middleware =
         rateLimit limiter
           . securityHeaders (cfgIsProduction cfg)

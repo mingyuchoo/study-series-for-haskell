@@ -96,7 +96,6 @@ main :: IO ()
 main = do
   putStrLn "Running MySaju DDD + DCI + ADT State Machine tests..."
 
-  -- 1. Core Domain & Compatibility Tests
   assert
     "TenGod <-> FunctionRole roundtrip"
     (all (\tg -> functionRoleToTenGod (tenGodToFunctionRole tg) == tg) [minBound .. maxBound])
@@ -123,7 +122,6 @@ main = do
   assert "governance responsibility" (approxEq (responsibility gov) 27.34875)
   assert "governance stability" (approxEq (stability gov) 0.55)
 
-  -- 2. WealthPipeline State Machine Tests
   case runWealthPipeline mingyu exampleInfo of
     Left err -> assert ("WealthPipeline failed: " <> show err) False
     Right trace -> do
@@ -146,7 +144,6 @@ main = do
     other ->
       assert ("Expected InvalidPipelineTransition, got: " <> show other) False
 
-  -- Test runUntilTerminal pure driver on WealthPipeline
   let nextPipeCmd s = case s of
         AwaitingInformation _ -> Just InterpretInformation
         MindFormed _ -> Just ProcessDecision
@@ -167,7 +164,6 @@ main = do
     Left err ->
       assert ("runUntilTerminal failed: " <> show err) False
 
-  -- 3. ProfileDiagnosis State Machine Tests
   case runProfileDiagnosis mingyu of
     Left err -> assert ("ProfileDiagnosis failed: " <> show err) False
     Right trace -> do
@@ -203,7 +199,6 @@ main = do
     other ->
       assert ("Expected InvalidDiagnosisTransition, got: " <> show other) False
 
-  -- 4. InvestmentDecision State Machine Tests (Agreement, Conflict, Approval, Rejection)
   let safeOpp =
         Opportunity
           { expectedReturn = 0.25
@@ -219,7 +214,6 @@ main = do
   assert "acceptable safeOpp" (acceptable defaultRules safeOpp)
   assert "not acceptable riskyOpp" (not (acceptable defaultRules riskyOpp))
 
-  -- 4a. Consensus + Approved (exampleInfo -> judgment 112 Defensive, productivity 42.9 Defensive)
   let mindConsensus = input exampleInfo
       prodConsensus = output mingyu (process mingyu mindConsensus)
   case runInvestmentDecision mindConsensus prodConsensus defaultRules safeOpp of
@@ -230,7 +224,6 @@ main = do
         other -> assert ("Expected OpportunityApproved, got: " <> show other) False
     Left err -> assert ("Decision consensus failed: " <> show err) False
 
-  -- 4b. 巳亥冲 Conflict + Approved (judgment 120 Defensive vs productivity 85 Aggressive)
   let conflictMind = Mind {understanding = 100, judgment = 120}
       conflictProd = Product {productivity = 85, usefulness = 60}
   case runInvestmentDecision conflictMind conflictProd defaultRules safeOpp of
@@ -246,7 +239,6 @@ main = do
         other -> assert ("Expected OpportunityApproved under conflict, got: " <> show other) False
     Left err -> assert ("Decision conflict approval failed: " <> show err) False
 
-  -- 4c. 巳亥冲 Conflict + Rejected (both rules violated)
   case runInvestmentDecision conflictMind conflictProd defaultRules riskyOpp of
     Right trace ->
       case finalState trace of
@@ -264,7 +256,6 @@ main = do
         other -> assert ("Expected OpportunityRejected, got: " <> show other) False
     Left err -> assert ("Decision conflict rejection failed: " <> show err) False
 
-  -- 4d. Illegal transition in InvestmentDecision
   let decCtx = mkInvestmentDecisionContext conflictMind conflictProd defaultRules
   case step
     investmentDecisionMachine
@@ -276,7 +267,6 @@ main = do
     other ->
       assert ("Expected InvalidDecisionTransition, got: " <> show other) False
 
-  -- 5. WealthGrowth State Machine Tests
   case runWealthGrowth defaultGrowthPolicy initialWealthSystem 3 of
     Right trace -> do
       assert
@@ -304,7 +294,6 @@ main = do
         other -> assert ("Expected InvalidGrowthTransition, got: " <> show other) False
     other -> assert ("Expected zero-cycle GrowthCompleted, got: " <> show other) False
 
-  -- 6. Unified SajuWorkflow End-to-End Orchestration State Machine Tests
   let req =
         WorkflowRequest
           { reqPerson = mingyu
@@ -332,7 +321,6 @@ main = do
       assert
         "Workflow reaches terminal state"
         (isTerminal sajuWorkflowMachine (finalState trace))
-      -- Events: 3 (diagnosis) + 5 (pipeline) + 3 (decision) + 4 (growth) + 1 (workflow completed) = 16
       assert "Workflow aggregates all 16 domain events" (length (eventLog trace) == 16)
       case finalState trace of
         WorkflowCompleted SajuAnalysisReport {..} -> do
@@ -344,7 +332,6 @@ main = do
           assert "Report wealth growth cycles == 3" (totalCycles reportWealthGrowth == 3)
         _ -> assert "Expected WorkflowCompleted" False
 
-  -- Out-of-order workflow command must be rejected
   case step
     sajuWorkflowMachine
     (mkWorkflowContext mingyu)

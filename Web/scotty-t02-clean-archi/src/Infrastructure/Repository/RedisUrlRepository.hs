@@ -89,8 +89,6 @@ instance UrlRepository RedisUrlRepo where
           Just url -> return (Just url)
 
   getAllUrls = RedisUrlRepo $ \conn -> do
-    -- This is a simplified implementation
-    -- In production, you might want to use SCAN for better performance
     counterResult <- runRedis conn $ get "url:counter"
     case counterResult of
       Left _ -> return M.empty

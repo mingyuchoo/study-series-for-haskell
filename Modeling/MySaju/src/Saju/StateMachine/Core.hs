@@ -9,13 +9,11 @@ module Saju.StateMachine.Core
   )
 where
 
--- | 순수 상태 전이 결과 ADT (부분 필드 없음)
 data TransitionResult s evt err
   = Transitioned s [evt]
   | TransitionRejected s err
   deriving (Show, Eq)
 
--- | 상태 머신 실행 이력 (최종 상태, 전체 상태 궤적, 도메인 이벤트 로그)
 data ExecutionTrace s evt = ExecutionTrace
   { finalState :: s
   , stateHistory :: [s]
@@ -23,7 +21,6 @@ data ExecutionTrace s evt = ExecutionTrace
   }
   deriving (Show, Eq)
 
--- | 상태 전이 실패 정보
 data ExecutionFailure s cmd err = ExecutionFailure
   { failedAtStep :: Int
   , failedState :: s
@@ -32,13 +29,11 @@ data ExecutionFailure s cmd err = ExecutionFailure
   }
   deriving (Show, Eq)
 
--- | DCI Context를 받아 순수하게 상태를 전이하는 제네릭 ADT 상태 머신
 data StateMachine ctx s cmd evt err = StateMachine
   { machineStep :: ctx -> s -> cmd -> TransitionResult s evt err
   , isTerminal :: s -> Bool
   }
 
--- | 단일 명령에 대한 순수 상태 전이 실행
 step
   :: StateMachine ctx s cmd evt err
   -> ctx
@@ -47,7 +42,6 @@ step
   -> TransitionResult s evt err
 step = machineStep
 
--- | 명령 시퀀스를 순수하게 순차 실행하여 상태 궤적과 도메인 이벤트 로그를 생성
 runCommands
   :: StateMachine ctx s cmd evt err
   -> ctx
@@ -76,7 +70,6 @@ runCommands sm ctx initial = go 1 initial [initial] []
               , failureReason = err
               }
 
--- | 종료 상태에 도달하거나 다음 명령이 없을 때까지 (최대 스텝 제한 내에서) 순수 자동 실행
 runUntilTerminal
   :: Int
   -> (s -> Maybe cmd)

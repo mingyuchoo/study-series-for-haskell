@@ -9,21 +9,15 @@ import           Lib ( cell2char
                      )
 import           Test.Hspec (hspec, describe, it, shouldBe)
 
--- |
---
 gwc :: Grid Cell
 gwc = gridWithCoords grid
 
--- |
---
 testFindWord :: String -> IO ()
 testFindWord word =
   case findWord gwc word of
     Nothing       -> return ()
     (Just result) -> map cell2char result `shouldBe` word
 
--- |
---
 main :: IO ()
 main = hspec $ do
   describe "formatGrid" $ do

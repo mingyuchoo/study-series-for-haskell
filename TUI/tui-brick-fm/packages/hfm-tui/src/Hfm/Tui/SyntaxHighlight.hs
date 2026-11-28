@@ -21,17 +21,14 @@ import           System.FilePath       (takeExtension)
 
 import           Text.Printf           (printf)
 
--- | 파일 확장자로 언어 감지
 detectLanguage :: FilePath -> Maybe Syntax
 detectLanguage path =
   let ext = T.pack $ takeExtension path
    in lookupSyntax ext defaultSyntaxMap
 
--- | 내용을 미리보기 최대 줄 수로 제한
 limitLines :: T.Text -> [T.Text]
 limitLines content = take maxPreviewLines $ T.lines content
 
--- | 토큰 타입을 속성 이름으로 매핑
 tokenAttr :: TokenType -> AttrName
 tokenAttr KeywordTok  = attrName "syntax.keyword"
 tokenAttr DataTypeTok = attrName "syntax.type"
@@ -47,7 +44,6 @@ tokenAttr FunctionTok = attrName "syntax.function"
 tokenAttr VariableTok = attrName "syntax.function"
 tokenAttr _           = attrName "default"
 
--- | 일반 텍스트를 라인 번호와 함께 렌더링
 renderPlainText :: [T.Text] -> Widget Name
 renderPlainText textLines =
   vBox $ zipWith addLineNumber [1 ..] textLines
@@ -61,7 +57,6 @@ renderPlainText textLines =
         , txt (if T.null line then " " else expandTabs line)
         ]
 
--- | 토큰 줄을 라인 번호와 함께 렌더링
 renderTokenLine :: Int -> SourceLine -> Widget Name
 renderTokenLine lineNum tokens =
   hBox
@@ -75,7 +70,6 @@ renderTokenLine lineNum tokens =
     renderToken (tokenType, text) =
       withAttr (tokenAttr tokenType) (txt text)
 
--- | 파일 내용을 구문 강조하여 렌더링
 renderHighlightedContent :: FilePath -> T.Text -> Widget Name
 renderHighlightedContent path content =
   let contentLines = map expandTabs (limitLines content)

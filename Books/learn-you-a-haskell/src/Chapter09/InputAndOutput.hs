@@ -46,19 +46,16 @@ import System.Random
   , randoms
   )
 
--- | evaludate functions
 someFunc :: IO ()
 someFunc = do
   putStrLn "----------------------------"
 
--- | make factorial number
 factorial :: Int -> Int
 factorial n
   | n == 0 = 0
   | n == 1 = 1
   | otherwise = n * factorial (n - 1)
 
--- | use case of `getLine`
 askName :: IO ()
 askName = do
   _ <- putStrLn "What's your first name?"
@@ -89,13 +86,12 @@ makeReverse = do
 reverseWords :: String -> String
 reverseWords = unwords . map reverse . words
 
--- | use cases of `return`
 assertReturn :: IO ()
 assertReturn = do
   _ <- return ()
-  a <- return "HAHAHA" -- :: Monad m => m [Char]
+  a <- return "HAHAHA"
   line <- getLine
-  b <- return "BLAH BLAH BLAH" -- :: Monad m => m [Char]
+  b <- return "BLAH BLAH BLAH"
   _ <- return 4
   _ <- putStrLn $ a ++ " " ++ b
   _ <- putStrLn line
@@ -104,33 +100,25 @@ assertReturn = do
   _ <- putStrLn $ c ++ " " ++ d
   return ()
 
--- | example of `when`
 exampleWhen :: IO ()
 exampleWhen = do
   input <- getLine
-  -- when expression
   when (input == "SWORDFISH") $ do
     _ <- putStrLn input
     return ()
-  -- if expression
   if (input == "SWORDFISH")
     then putStrLn input
     else return ()
 
--- | example of `sequence`
---  sequence :: (Traversable t, Monad m) => t (m a) -> m (t a)
 exampleSequence :: IO ()
 exampleSequence = do
-  -- sequence expression
   rs <- sequence [getLine, getLine, getLine]
   print rs
-  -- bind statement
   a <- getLine
   b <- getLine
   c <- getLine
   print [a, b, c]
 
--- | example of `mapM` and `mapM_`
 exampleMapM :: IO ()
 exampleMapM = do
   _ <- sequence $ map print [1, 2, 3, 4, 5]
@@ -138,7 +126,6 @@ exampleMapM = do
   _ <- mapM_ print [1, 2, 3, 4, 5]
   return ()
 
--- | example of `forever`
 exampleForever :: IO ()
 exampleForever = do
   forever $ do
@@ -146,7 +133,6 @@ exampleForever = do
     input <- getLine
     putStrLn $ map toUpper input
 
--- | example of `forM`
 exampleForM :: IO ()
 exampleForM = do
   colors <-
@@ -161,7 +147,6 @@ exampleForM = do
   mapM putStrLn colors
   return ()
 
--- | withFile
 withFile' :: FilePath -> IOMode -> (Handle -> IO a) -> IO a
 withFile' path mode f = do
   handle <- openFile path mode
@@ -169,7 +154,6 @@ withFile' path mode f = do
   hClose handle
   return result
 
--- | todoList
 todoList = do
   (command : args) <- getArgs
   let (Just action) = lookup command dispatch
@@ -203,8 +187,6 @@ remove [fileName, numberString] = do
   removeFile fileName
   renameFile tempName fileName
 
--- | random
--- |
 threeCoins :: StdGen -> (Bool, Bool, Bool)
 threeCoins gen =
   let (firstCoin, newGen) = random gen
@@ -239,7 +221,6 @@ askForNumber gen = do
       else putStrLn $ "Sorry, it was " ++ show randomNumber
     askForNumber newGen
 
--- | Bytestrings
 doCopyFile = do
   (fileName1 : fileName2 : _) <- getArgs
   copyFile fileName1 fileName2
@@ -249,7 +230,6 @@ copyFile' source dest = do
   contents <- B.readFile source
   B.writeFile dest contents
 
--- | Exception
 doCatchException :: IO ()
 doCatchException = catch action handler
 

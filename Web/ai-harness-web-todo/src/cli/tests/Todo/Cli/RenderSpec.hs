@@ -1,8 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | 출력 형식 검증입니다.
---
--- 형식은 사용자와 스크립트가 함께 의존하므로 변경을 자유롭게 두지 않습니다.
 module Todo.Cli.RenderSpec (spec) where
 
 import qualified Data.Set as Set

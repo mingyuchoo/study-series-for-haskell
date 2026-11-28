@@ -65,8 +65,6 @@ handler e
   | isEOFError e = putStrLn "EOF Error!"
   | otherwise = putStrLn "Woops, had some trouble!"
 
--- |
--- Heathrow to London
 type Section :: Type -> Type
 data Section a = Section
   { getA :: a
@@ -122,7 +120,6 @@ groupOf 0 _  = undefined
 groupOf _ [] = []
 groupOf n xs = take n xs : groupOf n (drop n xs)
 
--- | execution
 findOptimalPath :: IO ()
 findOptimalPath = do
   let path = optimalPath heathrowToLondon
@@ -131,19 +128,7 @@ findOptimalPath = do
   putStrLn $ "The best path to take is: " ++ pathString
   putStrLn $ "Time taken: " ++ show pathTime
 
--- findOptimalPath :: IO ()
--- findOptimalPath = do
---     contents <- getContents
---     let
---         threes = groupOf 3 (map read $ lines contents)
---         roadSystem = map (\[a,b,c] -> Section a b c) threes
---         path = optimalPath roadSystem
---         pathString = concat $ map (show . fst) path
---         pathTime = sum $ map snd path
---     putStrLn $ "The best path to take is: " ++ pathString
---     putStrLn $ "Time taken: " ++ show pathTime
 
--- | heathrowToLondon
 heathrowToLondon :: RoadSystem
 heathrowToLondon =
   [ Section 50 10 30

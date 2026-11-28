@@ -11,23 +11,14 @@ import HaskellGPT.Types (Layer (..), Matrix, xavierInit)
 import Numeric.LinearAlgebra (cols, konst, rows, tr)
 import Numeric.LinearAlgebra qualified as LA
 
--- | Output Projection layer data structure
--- Projects hidden states to vocabulary logits
--- Formula: output = input · W_out + b_out
 data OutputProjection = OutputProjection
   { opWOut        :: !(Matrix Float)
-    -- ^ Weight matrix (embedding_dim x vocab_size)
   , opBOut        :: !(Matrix Float)
-    -- ^ Bias vector (1 x vocab_size)
   , opCachedInput :: !(Maybe (Matrix Float))
-    -- ^ Cached input for backward pass
   , opOptimizerW  :: !Adam
-    -- ^ Optimizer for weight matrix
   , opOptimizerB  :: !Adam
-    -- ^ Optimizer for bias vector
   }
 
--- | Initialize output projection layer with random weight initialization
 newOutputProjection :: Int -> Int -> IO OutputProjection
 newOutputProjection embDim vocabSize = do
   wOut <- xavierInit embDim vocabSize
@@ -41,7 +32,6 @@ newOutputProjection embDim vocabSize = do
       , opOptimizerB = initAdam (1, vocabSize)
       }
 
--- Layer instance for OutputProjection
 instance Layer OutputProjection where
   forward op input =
     let wOut = opWOut op

@@ -1,5 +1,3 @@
--- {-# OPTIONS_GHC -F -pgmF doctest-discover #-}
--- {-# OPTIONS_GHC -F -pgmF hspec-discover   #-}
 
 import Order (OrderLog (..), runOrder)
 import Test.Hspec

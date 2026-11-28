@@ -4,16 +4,12 @@ module Lib
 
 import           Data.Kind (Type)
 
--- |
---
 someFunc :: IO ()
 someFunc = do
-  putStrLn $ solution ""                        --
-  putStrLn $ solution "a"                       -- a1
-  putStrLn $ solution "aaaaabbbccccccddddddddd" -- a5b3c6d9
+  putStrLn $ solution ""
+  putStrLn $ solution "a"
+  putStrLn $ solution "aaaaabbbccccccddddddddd"
 
--- |
---
 solution :: [Char] -> [Char]
 solution [] = ""
 solution (x:xs) = encode x xs 1

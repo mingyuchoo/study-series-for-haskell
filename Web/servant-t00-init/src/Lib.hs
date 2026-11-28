@@ -47,16 +47,8 @@ app = serve userAPI server2
 userAPI :: Proxy UserAPI2
 userAPI = Proxy
 
-{-- | choose server1 or server2
 
-server1 :: Server UserAPI1
-server1 = return users1
 
-users1 :: [User]
-users1 = [ User "Isaac Newton" 372 "isaac@email.com" (fromGregorian 1683  3 1)
-         , User "Albert Einstein" 136 "ae@mc2.org" (fromGregorian 1905 12 1)
-         ]
---}
 
 server2 :: Server UserAPI2
 server2 =

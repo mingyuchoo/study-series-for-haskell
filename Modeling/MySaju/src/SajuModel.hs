@@ -1,12 +1,11 @@
 module SajuModel
-  ( -- * Core Domain (DDD)
+  (
     Element (..)
   , FunctionRole (..)
   , TenGod (..)
   , Person (..)
   , mingyu
 
-    -- * Value Pipeline Domain & Compatibility API
   , Information (..)
   , Mind (..)
   , input
@@ -28,13 +27,11 @@ module SajuModel
   , j
   , lifeFlow
 
-    -- * Profile Diagnosis Domain & Compatibility API
   , Strength (..)
   , strengths
   , Risk (..)
   , risks
 
-    -- * Strategy Conflict & Investment Rule Domain & Compatibility API
   , Strategy (..)
   , riskStrategy
   , opportunityStrategy
@@ -45,7 +42,6 @@ module SajuModel
   , Opportunity (..)
   , acceptable
 
-    -- * Wealth System Domain & Compatibility API
   , Wealth
   , WealthSystem (..)
   , growWealth
@@ -127,9 +123,6 @@ import Saju.Domain.WealthSystem
   )
 import Saju.StateMachine.Core (ExecutionTrace (..))
 
--- ============================================================================
--- Facade: 기존 API를 DCI Role과 ADT 상태 머신에 위임
--- ============================================================================
 
 input :: Information -> Mind
 input = interpretInformation (InputActor mingyu)

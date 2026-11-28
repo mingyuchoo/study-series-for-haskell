@@ -7,8 +7,6 @@ import           Debug.Trace ()
 
 import           System.IO   (BufferMode (NoBuffering), hSetBuffering, stdout)
 
--- |
---
 someFunc :: IO ()
 someFunc = do
   hSetBuffering stdout NoBuffering
@@ -17,16 +15,11 @@ someFunc = do
   print . calc1 0 $ read num
   print . calc2 0 $ read num
 
--- Given 500, 100, 50, 10 units coins
--- When to give a customer change
--- I want to give change back to the smallest number of coins
 
 type Change = Int
 type Coin = Int
 type Pack = (Coin, Int)
 
--- |
---
 calc1 :: Change -> Coin -> Int
 calc1 x y =
   if y >= 500 then calc1 (x + 1) (y - 500) else
@@ -35,8 +28,6 @@ calc1 x y =
   if y >=  10 then calc1 (x + 1) (y -  10) else x
 
 
--- |
---
 calc2 :: Change -> Coin -> Int
 calc2 x y
   | y >= 500  = calc2 (x + 1) (y - 500)
@@ -46,8 +37,6 @@ calc2 x y
   | otherwise = x
 
 
--- |
---
 calc3 :: Change -> [Coin] -> Int
 calc3 change coins =
   foldl reducer 0 $ func1 change coins []
@@ -66,8 +55,6 @@ func1 x (y:ys) packs
     remain = x - y * quotient
 
 
--- |
---
 calc4 :: Change -> [Coin] -> Int
 calc4 change coins =
   sum $ M.elems $ func2 change coins M.empty

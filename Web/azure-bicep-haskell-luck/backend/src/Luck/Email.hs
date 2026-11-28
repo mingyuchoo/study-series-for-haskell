@@ -1,14 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards   #-}
 
--- | 회원가입 인증번호 이메일 발송.
---
---   Azure Communication Services(ACS) Email REST API 를 직접 호출한다.
---   인증은 액세스 키(connection string) 기반 HMAC-SHA256 서명 스킴을 사용한다
---   (Azure SDK 가 ACS 데이터플레인에 쓰는 것과 동일한 방식).
---
---   ACS_CONNECTION_STRING / ACS_SENDER_ADDRESS 가 비어 있으면 비활성 상태가 되어
---   코드를 콘솔에 출력만 한다(로컬 개발 폴백).
 module Luck.Email
     ( EmailSender
     , newEmailSender
@@ -43,22 +35,16 @@ import           Network.HTTP.Client
 import           Network.HTTP.Client.TLS   (newTlsManager)
 import           Network.HTTP.Types.Status (statusCode)
 
--- | 발송기. 비활성(콘솔 폴백) 또는 ACS 설정 완료 상태.
 data EmailSender
   = EmailDisabled
   | EmailAcs
       { acsHost    :: ByteString
-        -- ^ 호스트(예: foo.communication.azure.com). HMAC 서명에 쓰인다.
       , acsBaseUrl :: String
-        -- ^ https://foo.communication.azure.com (끝의 / 제거)
       , acsKey     :: ByteString
-        -- ^ base64 디코딩한 액세스 키
       , acsSender  :: Text
-        -- ^ 발신 주소(DoNotReply@...azurecomm.net)
       , acsManager :: Manager
       }
 
--- | 연결 문자열 + 발신 주소로 발송기를 만든다. 둘 중 하나라도 비면 비활성.
 newEmailSender :: ByteString -> Text -> IO EmailSender
 newEmailSender connStr sender
   | BS.null connStr || T.null sender = pure EmailDisabled
@@ -76,8 +62,6 @@ newEmailSender connStr sender
               , acsManager = mgr
               }
 
--- | 인증번호를 발송한다. 성공 시 @Right ()@, 실패 시 사유를 @Left@ 로.
---   비활성 상태에서는 콘솔에 출력하고 성공으로 간주한다.
 sendVerificationCode :: EmailSender -> Text -> Text -> Text -> IO (Either Text ())
 sendVerificationCode EmailDisabled toAddr _name code = do
   putStrLn
@@ -93,7 +77,6 @@ sendVerificationCode EmailAcs {..} toAddr name code = do
       body = BL.toStrict (encode (emailPayload acsSender toAddr name code))
       contentHash = b64 (sha256 body)
       date = BC.pack (formatTime defaultTimeLocale "%a, %d %b %Y %H:%M:%S GMT" now)
-      -- VERB \n path+query \n date;host;contentHash
       stringToSign =
         BS.intercalate
           "\n"
@@ -109,8 +92,6 @@ sendVerificationCode EmailAcs {..} toAddr name code = do
   case ereq of
     Left e -> pure (Left ("요청 생성 실패: " <> T.pack (show e)))
     Right req0 -> do
-      -- host 헤더는 http-client 가 URL 에서 자동 생성하므로 명시하지 않는다
-      -- (서명의 host 값과 실제 전송되는 Host 가 일치해야 한다).
       let req =
             req0
               { method = "POST"
@@ -140,7 +121,6 @@ sendVerificationCode EmailAcs {..} toAddr name code = do
                         )
                     )
 
--- ── 페이로드 ────────────────────────────────────────────────────────────────
 
 emailPayload :: Text -> Text -> Text -> Text -> Value
 emailPayload sender toAddr name code =
@@ -176,7 +156,6 @@ emailPayload sender toAddr name code =
         <> "<p style=\"font-size:12px;color:#999\">본인이 요청하지 않았다면 이 메일을 무시하세요.</p>"
         <> "</div>"
 
--- ── 암호 헬퍼 ───────────────────────────────────────────────────────────────
 
 sha256 :: ByteString -> ByteString
 sha256 = BA.convert . hashWith SHA256
@@ -187,10 +166,7 @@ hmacSha256 key msg = BA.convert (hmac key msg :: HMAC SHA256)
 b64 :: ByteString -> ByteString
 b64 = B64.encode
 
--- ── 연결 문자열 파싱 ─────────────────────────────────────────────────────────
 
--- | "endpoint=https://x.communication.azure.com/;accesskey=BASE64" 를
---   (endpoint, 디코딩한 키) 로 분해한다.
 parseConn :: ByteString -> Maybe (Text, ByteString)
 parseConn bs = do
   let parts = T.splitOn ";" (TE.decodeUtf8 bs)
@@ -205,6 +181,5 @@ parseConn bs = do
   key <- either (const Nothing) Just (B64.decode (TE.encodeUtf8 (T.strip keyB64)))
   pure (T.strip ep, key)
 
--- | "https://host/..." 에서 host 만 추출.
 hostOf :: Text -> Text
 hostOf ep = T.takeWhile (/= '/') (T.drop 2 (snd (T.breakOn "//" ep)))

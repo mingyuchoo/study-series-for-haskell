@@ -70,12 +70,11 @@ spec = describe "Hover Handler" <| do
       let symbolInfo = SymbolInfo
             { symName = "unknown"
             , symType = Nothing
-            , symKind = SymbolKind_Null  -- Unsupported kind
+            , symKind = SymbolKind_Null
             , symLocation = Location (read "\"file:///test.hs\"") (Range (Position 0 0) (Position 0 7))
             , symDocumentation = Nothing
             }
       let result = formatHoverContent symbolInfo
-      -- Should still return something for generic hover
       result `shouldSatisfy` \case
         Just content -> "```haskell" `T.isInfixOf` content
         Nothing -> False
@@ -91,8 +90,7 @@ spec = describe "Hover Handler" <| do
       case parseModule sampleCode of
         Left _err -> expectationFailure "Failed to parse sample code"
         Right parsedModule -> do
-          -- Test resolving symbol at position of 'add' function
-          let position = Position 2 0  -- Line 2, character 0 (where 'add' starts)
+          let position = Position 2 0
           case resolveSymbol parsedModule position of
             Nothing -> expectationFailure "Failed to resolve symbol"
             Just symbolInfo -> do

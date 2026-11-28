@@ -6,7 +6,6 @@ module Lib
 
 import Web.Scotty
 
--- | render "Hello, World!"
 someFunc :: IO ()
 someFunc =
   scotty 4000 $

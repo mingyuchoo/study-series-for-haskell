@@ -13,22 +13,18 @@ data Shape = Circle Point Float
            | Rectangle Point Point
   deriving (Show)
 
--- | area
-area :: Shape -> Float -- function signature declaration
+area :: Shape -> Float
 area (Circle _ r)                            = pi * r ^ 2
 area (Rectangle (Point x1 y1) (Point x2 y2)) = (abs $ x2 - x1) * (abs $ y2 - y1)
 
--- | nudge
 nudge :: Shape -> Float -> Float -> Shape
 nudge (Circle (Point x y) r) a b = Circle (Point (x + a) (y + b)) r
 nudge (Rectangle (Point x1 y1) (Point x2 y2)) a b =
   Rectangle (Point (x1 + a) (y1 + b)) (Point (x2 + a) (y2 + b))
 
--- | baseCircle
 baseCircle :: Float -> Shape
 baseCircle r = Circle (Point 0 0) r
 
--- | baseRect
 baseRect :: Float -> Float -> Shape
 baseRect width height = Rectangle (Point 0 0) (Point width height)
 
@@ -36,23 +32,6 @@ type Person :: Type
 data Person = Person String String Int Float String String
   deriving (Show)
 
--- firstName :: Person -> String
--- firstName (Person firstname _ _ _ _ _) = firstname
---
--- lastName :: Person -> String
--- lastName (Person _ lastname _ _ _ _) = lastname
---
--- age :: Person -> Int
--- age (Person _ _ age _ _ _) = age
---
--- height :: Person -> Float
--- height (Person _ _ _ height _ _) = height
---
--- phoneNumber :: Person -> String
--- phoneNumber (Person _ _ _ _ number _) = number
---
--- flavor :: Person -> String
--- flavor (Person _ _ _ _ _ flavor) = flavor
 
 type Person2 :: Type
 data Person2 = Person2
@@ -73,10 +52,6 @@ data Car = Car
   }
   deriving (Show)
 
--- |
--- tellCar :: Car -> String
--- tellCar (Car { company = c, model = m, year = y}) =
---   "This " ++ c ++ " " ++ m ++ " was made in " ++ show y
 type Car2 :: Type -> Type -> Type -> Type
 data Car2 a b c = Car2
   { company2 :: a
@@ -122,8 +97,6 @@ type Day :: Type
 data Day = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
   deriving (Bounded, Enum, Eq, Ord, Read, Show)
 
--- |
--- Phone Book
 type Name :: Type
 type Name = String
 
@@ -149,8 +122,6 @@ inPhoneBook name pnumber pbook = (name, pnumber) `elem` pbook
 type AssocList :: Type -> Type -> Type
 type AssocList k v = [(k, v)]
 
--- |
--- Locker
 type LockerState :: Type
 data LockerState = Taken | Free
   deriving (Eq, Show)
@@ -187,10 +158,6 @@ lockers =
     , (105, (Taken, "88292"))
     ]
 
--- List Data Constructor
--- data List a = Empty | Cons a (List a) deriving (Show, Read, Eq, Ord)
--- data List a = Empty | Cons { listHead :: a, listTail :: List a}
---   deriving (Show, Read, Eq, Ord)
 
 infixr 5 :-:
 type List :: Type -> Type
@@ -198,16 +165,12 @@ data List a = Empty
             | a :-: (List a)
   deriving (Eq, Ord, Read, Show)
 
--- |
--- fixity
 infixr 5 .++
 
 (.++) :: List a -> List a -> List a
 Empty .++ ys      = ys
 (x :-: xs) .++ ys = x :-: (xs .++ ys)
 
--- |
--- Tree
 type Tree :: Type -> Type
 data Tree a = Nil
             | Node a (Tree a) (Tree a)
@@ -246,8 +209,6 @@ x *?? (Node a left right)
   | x < a = x *?? left
   | x > a = x *?? right
 
--- |
--- TrafficLight
 type TrafficLight :: Type
 data TrafficLight = Red | Yellow | Green
 
@@ -262,10 +223,8 @@ instance Show TrafficLight where
   show Yellow = "Yellow light"
   show Green  = "Green light"
 
--- |
--- Type class declaration and Instantiation of Type class
 type YesNo :: Type -> Constraint
-class YesNo a where -- `a` is a type variable for concrete type
+class YesNo a where
   yesno :: a -> Bool
 
 instance YesNo Int where
@@ -289,24 +248,12 @@ yesnoIf yesnoVal yesResult noResult =
     then yesResult
     else noResult
 
--- Instantiations of Functor type class
--- `f` is a type constructor having only one type variable
---
--- class Functor f where
---    fmap :: (a -> b) -> f a -> f b
---    ...
 
-instance Functor Tree where -- `Tree` is a type constructor having only one type variable
+instance Functor Tree where
   fmap f Nil = Nil
   fmap f (Node x leftsub rightsub) =
     Node (f x) (fmap f leftsub) (fmap f rightsub)
 
--- |
--- `j a` :: Type
---  `a` :: Type
--- `j'   :: Type -> Type
--- `t a j` :: Type
--- *`a` -> (* -> *)`j` -> *`t`
 type Tofu :: (* -> (* -> *) -> *) -> Constraint
 class Tofu t where
   tofu :: j a -> t a j

@@ -18,21 +18,11 @@ someFunc = do
   putStr <| upsideDownTriangle3 count
 
 
-{- Q: Draw a triangle (n = 5)
- ----
- *
- **
- ***
- ****
- *****
- -}
 
--- NOT GOOD
 triangle1 :: Int -> String
 triangle1 0 = ""
 triangle1 n = triangle1 (n - 1) ++ replicate n '*' ++ "\n"
 
--- NOT GOOD
 triangle2 :: Int -> String
 triangle2 n =
   case n of
@@ -52,14 +42,6 @@ triangle3 n
   | otherwise = ""
 
 
-{- Q: Draw a upside down triangle (n = 5)
- ----
- *****
- ****
- ***
- **
- *
- -}
 
 upsideDownTriangle1 :: Int -> String
 upsideDownTriangle1 0 = ""

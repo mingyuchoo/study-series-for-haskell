@@ -3,7 +3,6 @@
 {-# LANGUAGE ViewPatterns #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
--- | [REQ-F001] 애플리케이션 초기화 및 디스패치
 module Application
 where
 
@@ -16,7 +15,6 @@ import Database.Persist.Sqlite (createSqlitePool, runMigration, runSqlPool)
 import Network.Wai.Handler.Warp (run)
 import Yesod.Core
 
--- Handler 모듈 import (mkYesodDispatch가 핸들러 함수를 참조하므로 전체 import 필요)
 
 import Handler.ApiComment
 import Handler.ApiPost
@@ -27,7 +25,6 @@ import Handler.Post
 
 mkYesodDispatch "App" resourcesApp
 
--- | 애플리케이션 실행
 appMain :: IO ()
 appMain = do
   let settings = defaultSettings

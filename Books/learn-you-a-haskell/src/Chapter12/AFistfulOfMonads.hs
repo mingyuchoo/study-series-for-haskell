@@ -77,7 +77,6 @@ chapter12 = do
   print $ [(n, ch) | n <- [1, 2], ch <- ['a', 'b']]
   print $ [x | x <- [1 .. 50], '7' `elem` show x]
 
-  -- import Control.Monad
   print $ do guard (5 > 2) :: Maybe ()
   print $ do guard (1 > 2) :: Maybe ()
   print $ do guard (5 > 2) :: [()]
@@ -87,14 +86,12 @@ chapter12 = do
   print $ do guard (1 > 2) >> return "cool" :: [String]
   print sevensOnly
 
-  -- Left identity
   print $ return 3 >>= (\x -> Just (x + 100000))
   print $ (\x -> Just (x + 100000)) 3
 
   print $ return "WoM" >>= (\x -> [x, x, x])
   print $ (\x -> [x, x, x]) "WoM"
 
-  -- Right identity
   print $ Just "move on up" >>= (\x -> return x)
   print $ [1, 2, 3, 4] >>= (\x -> return x)
   putStrLn "Wah!" >>= (\x -> return x)
@@ -117,7 +114,6 @@ landLeft n (left, right) = (left + n, right)
 landRight :: Birds -> Pole -> Pole
 landRight n (left, right) = (left, right + 1)
 
--- | (-:) :: t1 -> (t1 -> t2) -> t2
 x -: f = f x
 
 landLeft' :: Birds -> Pole -> Maybe Pole

@@ -2,25 +2,22 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.WealthPipeline
-  ( -- * DCI Context (Role Bindings)
+  (
     WealthPipelineContext (..)
   , mkWealthPipelineContext
 
-    -- * Stage Payloads
   , MindStage (..)
   , DecisionStage (..)
   , ProductStage (..)
   , AssetStage (..)
   , GovernanceStage (..)
 
-    -- * State Machine ADTs
   , PipelineStage (..)
   , PipelineState (..)
   , PipelineCommand (..)
   , PipelineEvent (..)
   , PipelineError (..)
 
-    -- * State Machine & Pure Transitions
   , pipelineStageOf
   , transitionPipeline
   , wealthPipelineMachine
@@ -58,7 +55,6 @@ import Saju.StateMachine.Core
   , runCommands
   )
 
--- | DCI Context: Data(Person)를 십성 기반의 5개 협력 Role에 바인딩
 data WealthPipelineContext = WealthPipelineContext
   { inputRole :: InputActor
   , selfRole :: SelfActor
@@ -68,7 +64,6 @@ data WealthPipelineContext = WealthPipelineContext
   }
   deriving (Show, Eq)
 
--- | Role Binding 생성자
 mkWealthPipelineContext :: Person -> WealthPipelineContext
 mkWealthPipelineContext person =
   WealthPipelineContext
@@ -79,7 +74,6 @@ mkWealthPipelineContext person =
     , controlRole = ControlActor person
     }
 
--- | 단계별 누적 아티팩트 페이로드
 data MindStage = MindStage
   { msInfo :: Information
   , msMind :: Mind
@@ -120,7 +114,6 @@ data GovernanceStage = GovernanceStage
   }
   deriving (Show, Eq)
 
--- | 파이프라인 단계 식별자 ADT
 data PipelineStage
   = StageAwaitingInformation
   | StageMindFormed
@@ -130,8 +123,6 @@ data PipelineStage
   | StageGovernanceEstablished
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | 가치 창출 파이프라인 상태 ADT
--- Information -> Mind -> Decision -> Product -> Asset -> Governance
 data PipelineState
   = AwaitingInformation Information
   | MindFormed MindStage
@@ -141,16 +132,14 @@ data PipelineState
   | GovernanceEstablished GovernanceStage
   deriving (Show, Eq)
 
--- | 파이프라인 전이 명령 ADT
 data PipelineCommand
-  = InterpretInformation -- 인성(Input): Information -> Mind
-  | ProcessDecision -- 비겁(Self): Mind -> Decision
-  | ProduceOutput -- 식상(Output): Decision -> Product
-  | MonetizeProduct -- 재성(Value): Product -> Asset
-  | EstablishGovernance -- 관성(Control): Asset -> Governance
+  = InterpretInformation
+  | ProcessDecision
+  | ProduceOutput
+  | MonetizeProduct
+  | EstablishGovernance
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | 파이프라인 도메인 이벤트 ADT
 data PipelineEvent
   = InformationInterpreted Mind
   | DecisionProcessed Decision
@@ -159,14 +148,12 @@ data PipelineEvent
   | GovernanceCompleted Governance
   deriving (Show, Eq)
 
--- | 파이프라인 전이 오류 ADT
 data PipelineError = InvalidPipelineTransition
   { errCurrentStage :: PipelineStage
   , errAttemptedCommand :: PipelineCommand
   }
   deriving (Show, Eq)
 
--- | 현재 상태의 단계 태그 조회
 pipelineStageOf :: PipelineState -> PipelineStage
 pipelineStageOf (AwaitingInformation _) = StageAwaitingInformation
 pipelineStageOf (MindFormed _) = StageMindFormed
@@ -175,7 +162,6 @@ pipelineStageOf (ProductCreated _) = StageProductCreated
 pipelineStageOf (AssetMonetized _) = StageAssetMonetized
 pipelineStageOf (GovernanceEstablished _) = StageGovernanceEstablished
 
--- | 순수 상태 전이 함수 (DCI Interaction)
 transitionPipeline
   :: WealthPipelineContext
   -> PipelineState
@@ -246,7 +232,6 @@ transitionPipeline WealthPipelineContext {..} state cmd =
           , errAttemptedCommand = cmd
           }
 
--- | 가치 창출 파이프라인 상태 머신 정의
 wealthPipelineMachine
   :: StateMachine
        WealthPipelineContext
@@ -262,7 +247,6 @@ wealthPipelineMachine =
         _ -> False
     }
 
--- | 표준 전체 파이프라인 명령 시퀀스
 standardPipelineCommands :: [PipelineCommand]
 standardPipelineCommands =
   [ InterpretInformation
@@ -272,7 +256,6 @@ standardPipelineCommands =
   , EstablishGovernance
   ]
 
--- | Person과 Information으로 전체 파이프라인 상태 머신을 순수 실행
 runWealthPipeline
   :: Person
   -> Information

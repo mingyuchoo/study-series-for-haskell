@@ -1,17 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | LLM API 호출 모듈 — 비결정적 영역.
---
---   Azure OpenAI API를 호출하여 LLM 응답을 가져온다.
---   이 모듈의 모든 함수는 'IO' 모나드 안에 있으므로,
---   타입 시그니처만으로 비결정성이 드러난다.
 module LlmSafe.Client
-  ( -- * LLM 호출 (비결정적 영역)
+  (
     callLlm
   , callLlmN
   , callLlmWithRetry
 
-    -- * 모의(Mock) 클라이언트
   , mockCallLlm
   ) where
 
@@ -40,10 +34,6 @@ import Network.HTTP.Client
 import Network.HTTP.Client.TLS (tlsManagerSettings)
 import Network.HTTP.Types.Status (statusCode)
 
--- | Azure OpenAI Chat Completions API를 호출한다.
---
---   'IO' 모나드 안에 있으므로 비결정적임이 타입에 드러난다.
---   'logger'를 통해 진행 메시지를 전달한다 (CLI: 'putStrLn', TUI: BChan 기록).
 callLlm :: LlmConfig -> (String -> IO ()) -> String -> IO (LlmResponse String)
 callLlm config logger prompt = do
   let url =
@@ -115,7 +105,6 @@ callLlm config logger prompt = do
             , promptHash = show (length prompt)
             }
 
--- | Azure OpenAI 응답 JSON에서 content 문자열을 추출한다.
 extractContent :: LBS.ByteString -> Maybe String
 extractContent bs = do
   val <- Aeson.decode bs :: Maybe Value
@@ -131,10 +120,6 @@ extractContent bs = do
         _ -> Nothing
     _ -> Nothing
 
--- | 재시도가 포함된 LLM 호출.
---
---   신뢰도가 설정의 최소 요구 수준 미만이면 재시도한다.
---   최대 재시도 횟수를 초과하면 'RetryExhausted'를 반환한다.
 callLlmWithRetry
   :: LlmConfig -> (String -> IO ()) -> String -> IO (Either LlmError (LlmResponse String))
 callLlmWithRetry config logger prompt = go (configMaxRetries config)
@@ -148,10 +133,6 @@ callLlmWithRetry config logger prompt = go (configMaxRetries config)
           go (n - 1)
         else pure $ Right response
 
--- | N개의 에이전트를 병렬로 실행하여 응답 목록을 수집한다.
---
---   각 에이전트는 독립적으로 LLM을 호출하며, 'mapConcurrently'로 동시 실행된다.
---   합의 기반 검증('LlmSafe.Verify.verifyByConsensus')의 입력으로 사용된다.
 callLlmN :: LlmConfig -> (String -> IO ()) -> Int -> String -> IO [LlmResponse String]
 callLlmN config logger n prompt =
   mapConcurrently runAgent [1 .. n]
@@ -160,7 +141,6 @@ callLlmN config logger n prompt =
       let agentLogger msg = logger $ "[에이전트 " <> show i <> "/" <> show n <> "] " <> msg
        in callLlm config agentLogger prompt
 
--- | 모의 LLM 호출. 테스트용으로 순수한 응답을 생성한다.
 mockCallLlm :: Confidence -> String -> String -> LlmResponse String
 mockCallLlm conf model content =
   LlmResponse

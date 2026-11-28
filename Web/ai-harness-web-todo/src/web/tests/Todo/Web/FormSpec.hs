@@ -67,7 +67,6 @@ spec = do
       fmap patchDueOn (parsePatch [("title", "고침")]) `shouldBe` Right Nothing
 
     it "마감일을 빈 값으로 보내면 제거한다" $
-      -- HTML 폼은 빈 입력도 필드를 보냅니다. 화면에서 날짜를 비우는 것이 제거 요청입니다.
       fmap patchDueOn (parsePatch [("due", "")]) `shouldBe` Right (Just Nothing)
 
     it "마감일에 값이 있으면 그 값으로 바꾼다" $
@@ -75,8 +74,6 @@ spec = do
         `shouldBe` Right (Just (Just (fromGregorian 2026 12 25)))
 
     it "수정에서는 과거 마감일을 막지 않는다" $
-      -- 이미 지난 마감일을 가진 할 일의 제목만 고치는 것을 막지 않기 위해서이며
-      -- api의 PATCH와 같습니다.
       fmap patchDueOn (parsePatch [("due", "2020-01-01")])
         `shouldBe` Right (Just (Just (fromGregorian 2020 1 1)))
 
@@ -97,7 +94,6 @@ spec = do
       parseStatusChange [("status", "finished")] `shouldBe` Left (UnknownStatusValue "finished")
 
     it "표시 문구는 받지 않는다" $
-      -- 화면에 보이는 말과 폼에 실리는 값은 다른 층입니다.
       parseStatusChange [("status", "진행 중")] `shouldBe` Left (UnknownStatusValue "진행 중")
 
   describe "오류 문구"

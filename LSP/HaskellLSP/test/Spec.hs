@@ -1,5 +1,3 @@
--- {-# OPTIONS_GHC -F -pgmF doctest-discover #-}
--- {-# OPTIONS_GHC -F -pgmF hspec-discover   #-}
 
 import Test.Hspec
 import Flow ((<|))
@@ -37,8 +35,6 @@ spec = do
     describe "Given Lib" <| do
         context "when use `cliMain` function" <| do
             it "should be available for import" <| do
-              -- Test that cliMain function exists and can be referenced
-              -- We don't actually run it in tests since it's designed to run as a server
               let _ = cliMain
               True `shouldBe` True
     describe "Given LSP.Types" <| do

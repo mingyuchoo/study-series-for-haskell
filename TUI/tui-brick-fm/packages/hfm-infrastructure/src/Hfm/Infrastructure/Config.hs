@@ -89,7 +89,6 @@ saveSettingsTo path settings = capture $ do
     _ -> pure ()
   let directory = takeDirectory path
   createDirectoryIfMissing True directory
-  -- Replace only after writing successfully so a failed save preserves the previous settings.
   bracketOnError (openBinaryTempFile directory "settings.yaml.tmp")
     (\(temporary, handle) -> hClose handle >> removeFile temporary)
     (\(temporary, handle) -> do

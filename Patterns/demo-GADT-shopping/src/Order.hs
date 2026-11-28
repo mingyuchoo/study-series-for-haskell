@@ -10,18 +10,15 @@ module Order
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
--- 상태 타입
 data Cart
 data Paid
 data Shipped
 data Delivered
 
--- 오류 타입
 data OrderError = PaymentFailed Text
                 | ShippingFailed Text
   deriving (Show, Generic)
 
--- 이벤트 타입
 data OrderLog = LogCreated
               | LogPaid
               | LogShipped
@@ -30,7 +27,6 @@ data OrderLog = LogCreated
               | LogShippingFailed Text
   deriving (Show, Generic)
 
--- GADT 상태 머신
 data Order s where New :: Order Cart
                    Pay :: Order Cart -> Order Paid
                    Ship :: Order Paid -> Order Shipped
@@ -42,14 +38,12 @@ instance Show (Order s) where
   show (Ship _)    = "Order: Shipped (배송 중)"
   show (Deliver _) = "Order: Delivered (배송 완료)"
 
--- 비즈니스 규칙
 shouldPaymentFail :: Bool
 shouldPaymentFail = False
 
 shouldShippingFail :: Bool
 shouldShippingFail = False
 
--- 상태 전이를 로그와 함께 처리
 processStepNew :: Order Cart -> [OrderLog] -> Either OrderError (Order Paid, [OrderLog])
 processStepNew New logs =
   if shouldPaymentFail

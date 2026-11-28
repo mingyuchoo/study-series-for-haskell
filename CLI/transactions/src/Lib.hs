@@ -14,8 +14,6 @@ import           Data.Traversable            (for)
 
 import           System.Random.MWC           (createSystemRandom, uniformR)
 
--- |
---
 someFunc :: IO ()
 someFunc = do
   accountList <- for [1 .. 10] $ \_ -> atomically $ newTVar (100 :: Integer)
