@@ -1,6 +1,8 @@
 
-import Test.Hspec
 import Lib
+import System.Environment (withArgs)
+import System.Exit (ExitCode (ExitFailure))
+import Test.Hspec
 
 main :: IO ()
 main = hspec spec
@@ -14,6 +16,6 @@ spec = do
             it "should parse floating-point numbers" $ do
                 read "2.5" `shouldBe` (2.5 :: Float)
     describe "Given Lib" $ do
-        context "when use `someFunc` function" $ do
-            it "should be succeeded" $ do
-              someFunc
+        context "when no command is provided" $ do
+            it "exits with a failure" $ do
+                withArgs [] someFunc `shouldThrow` (== ExitFailure 1)

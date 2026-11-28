@@ -16,5 +16,5 @@ spec = do
     describe "Given Lib" $ do
       context "when use `isPalindrome` function" $ do
         it "should be succeeded" $ do
-          isPalindrome "bob" `shouldBe` True
-          isPalindrome "hello" `shouldBe` False
+          isPalindrome "bob" `shouldBe` Just True
+          isPalindrome "hello" `shouldBe` Just False

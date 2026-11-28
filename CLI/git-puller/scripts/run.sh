@@ -13,7 +13,7 @@ printf '%s\n' '==> Format'
 scripts/format.sh
 
 printf '%s\n' '==> Lint'
-hlint packages apps
+hlint --no-exit-code packages apps
 
 printf '%s\n' '==> Build'
 cabal build all

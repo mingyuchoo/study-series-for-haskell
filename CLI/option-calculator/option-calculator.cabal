@@ -44,6 +44,7 @@ library
   ghc-options: -Wall -O2 -haddock
   build-depends:
       base
+    , flow
     , statistics
   default-language: GHC2024
 
