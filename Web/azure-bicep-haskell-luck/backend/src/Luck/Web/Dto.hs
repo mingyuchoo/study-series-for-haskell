@@ -1,16 +1,16 @@
 module Luck.Web.Dto
-    ( checklistItemToAdmin
-    , checklistItemToCatalog
-    , recordToDTO
-    , userRowToDTO
-    ) where
+  ( checklistItemToAdmin
+  , checklistItemToCatalog
+  , recordToDTO
+  , userRowToDTO
+  ) where
 
-import           Luck.Domain.Checklist (ChecklistItem (..), sanitize, total)
-import           Luck.Domain.Record    (DailyRecord (..))
-import           Luck.Repository.User  (UserRow (..))
-import           Luck.Types.Checklist  (AdminCatalogItem (..), CatalogItem (..))
-import           Luck.Types.Record     (RecordDTO (..))
-import           Luck.Types.User       (UserDTO (..))
+import Luck.Domain.Checklist (ChecklistItem (..), sanitize, total)
+import Luck.Domain.Record (DailyRecord (..))
+import Luck.Repository.User (UserRow (..))
+import Luck.Types.Checklist (AdminCatalogItem (..), CatalogItem (..))
+import Luck.Types.Record (RecordDTO (..))
+import Luck.Types.User (UserDTO (..))
 
 userRowToDTO :: UserRow -> UserDTO
 userRowToDTO UserRow {..} =

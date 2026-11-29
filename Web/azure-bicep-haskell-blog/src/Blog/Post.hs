@@ -1,8 +1,8 @@
 module Blog.Post
-  ( Post (..)
-  , PostView (..)
-  , NewPost (..)
+  ( NewPost (..)
+  , Post (..)
   , PostStore (..)
+  , PostView (..)
   ) where
 
 import Data.Text (Text)

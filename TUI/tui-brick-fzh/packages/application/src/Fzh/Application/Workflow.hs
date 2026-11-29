@@ -1,24 +1,24 @@
 module Fzh.Application.Workflow
-    ( InputSource (..)
-    , Outcome (..)
-    , Workflow (..)
-    , WorkflowCommand (..)
-    , WorkflowEvent (..)
-    , transitionWorkflow
-    , workflowFinished
-    ) where
+  ( InputSource (..)
+  , Outcome (..)
+  , Workflow (..)
+  , WorkflowCommand (..)
+  , WorkflowEvent (..)
+  , transitionWorkflow
+  , workflowFinished
+  ) where
 
-import           Fzh.Domain.Config
-import qualified Fzh.Domain.Search  as Search
-import           Fzh.Domain.Session
+import Fzh.Domain.Config
+import Fzh.Domain.Search qualified as Search
+import Fzh.Domain.Session
 
 data InputSource = StandardInput
                  | FileSystem FilePath
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Outcome = NoInput
              | Selection (Maybe String)
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Workflow = Ready
               | DetectingSource
@@ -28,7 +28,7 @@ data Workflow = Ready
               | WritingOutput Outcome
               | WorkflowCompleted Outcome
               | WorkflowFailed String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data WorkflowEvent = Start
                    | SourceDetected InputSource
@@ -38,7 +38,7 @@ data WorkflowEvent = Start
                    | OutputWritten
                    | WarningReported
                    | OperationFailed String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data WorkflowCommand = DetectSource
                      | GatherInput InputSource
@@ -46,7 +46,7 @@ data WorkflowCommand = DetectSource
                      | LaunchSession [String] KeyBindingConfig
                      | WriteOutput Outcome
                      | ReportWarning String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 transitionWorkflow :: WorkflowEvent -> Workflow -> (Workflow, [WorkflowCommand])
 transitionWorkflow event workflow

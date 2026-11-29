@@ -2,11 +2,10 @@
 
 module Infrastructure.SQLiteDatabase
   ( SQLiteDatabase
-  , openSQLiteDatabase
   , closeSQLiteDatabase
+  , openSQLiteDatabase
   , withSQLiteConnection
-  )
-where
+  ) where
 
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (onException)

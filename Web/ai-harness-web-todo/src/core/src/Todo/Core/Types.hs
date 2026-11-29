@@ -1,56 +1,45 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE LambdaCase         #-}
+{-# LANGUAGE OverloadedStrings  #-}
 
-module Todo.Core.Types (
-  TodoId (..),
-  ListId (..),
-  defaultListId,
-
-  Title (..),
-  Tag (..),
-
-  Status (..),
-  Priority (..),
-  statusName,
-  statusFromName,
-  priorityName,
-  priorityFromName,
-
-  Todo (..),
-) where
+module Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  , defaultListId
+  , priorityFromName
+  , priorityName
+  , statusFromName
+  , statusName
+  ) where
 
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)
 
-newtype TodoId = TodoId {unTodoId :: Int}
+newtype TodoId = TodoId { unTodoId :: Int }
   deriving stock (Eq, Ord, Show)
 
-newtype ListId = ListId {unListId :: Text}
+newtype ListId = ListId { unListId :: Text }
   deriving stock (Eq, Ord, Show)
 
 defaultListId :: ListId
 defaultListId = ListId "inbox"
 
-newtype Title = Title {unTitle :: Text}
+newtype Title = Title { unTitle :: Text }
   deriving stock (Eq, Ord, Show)
 
-newtype Tag = Tag {unTag :: Text}
+newtype Tag = Tag { unTag :: Text }
   deriving stock (Eq, Ord, Show)
 
-data Status
-  = Pending
-  | InProgress
-  | Done
-  | Archived
+data Status = Pending | InProgress | Done | Archived
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
-data Priority
-  = Low
-  | Normal
-  | High
-  | Urgent
+data Priority = Low | Normal | High | Urgent
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 statusName :: Status -> Text
@@ -76,13 +65,13 @@ priorityFromName name =
   lookup name [(priorityName p, p) | p <- [minBound .. maxBound]]
 
 data Todo = Todo
-  { todoId :: TodoId
-  , todoTitle :: Title
-  , todoListId :: ListId
-  , todoStatus :: Status
-  , todoPriority :: Priority
-  , todoTags :: Set Tag
-  , todoDueOn :: Maybe Day
+  { todoId        :: TodoId
+  , todoTitle     :: Title
+  , todoListId    :: ListId
+  , todoStatus    :: Status
+  , todoPriority  :: Priority
+  , todoTags      :: Set Tag
+  , todoDueOn     :: Maybe Day
   , todoCreatedAt :: UTCTime
   , todoUpdatedAt :: UTCTime
   }

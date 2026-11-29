@@ -10,9 +10,8 @@ module Lib
 
 import Control.Monad.Free
 
-data AppF next
-  = LogMsg String next
-  | GetUser Int (String -> next)
+data AppF next = LogMsg String next
+               | GetUser Int (String -> next)
   deriving (Functor)
 
 type App = Free AppF

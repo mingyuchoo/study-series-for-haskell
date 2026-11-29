@@ -1,18 +1,22 @@
 {-# LANGUAGE GADTs #-}
 
 module Hfm.Application.Internal.Files
-  ( startPrompt, runFileOperation, deleteSelected, resumeFiles ) where
+  ( deleteSelected
+  , resumeFiles
+  , runFileOperation
+  , startPrompt
+  ) where
 
-import qualified Data.Text               as T
+import Data.Text qualified as T
 
-import           Hfm.Application.Internal.PanelRefresh (finish)
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Entry
-import           Hfm.Domain.PathPolicy
+import Hfm.Application.Internal.PanelRefresh (finish)
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Entry
+import Hfm.Domain.PathPolicy
 
-import           System.FilePath         ((</>))
+import System.FilePath ((</>))
 
 startPrompt :: Operation -> AppState -> AppState
 startPrompt operation state = case selectedEntry state of
@@ -35,7 +39,7 @@ runFileOperation operation raw state
       Move -> transfer MoveTransfer
       Rename -> case selectedPath state of
         Just source -> mutate state Moved (MoveEntry source (cwd </> input))
-        Nothing -> continue state
+        Nothing     -> continue state
   where
     input = T.unpack (T.strip raw)
     cwd = panelPath (activePanel state)
@@ -48,7 +52,7 @@ runFileOperation operation raw state
 
 deleteSelected :: AppState -> Program (AppState, Lifecycle)
 deleteSelected state = case selectedPath state of
-  Nothing -> continue (state { stMode = Browse })
+  Nothing   -> continue (state { stMode = Browse })
   Just path -> mutate state Deleted (DeleteEntry path)
 
 mutate :: AppState -> Status -> Request () -> Program (AppState, Lifecycle)

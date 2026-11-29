@@ -1,24 +1,26 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Hfm.Tui.UI (drawUI) where
+module Hfm.Tui.UI
+  ( drawUI
+  ) where
 
-import           Brick
-import           Brick.Widgets.Border  (border, borderWithLabel)
-import           Brick.Widgets.Center  (centerLayer)
-import           Brick.Widgets.List    (list, listMoveTo, renderList)
-import qualified Brick.Widgets.List
+import Brick
+import Brick.Widgets.Border (border, borderWithLabel)
+import Brick.Widgets.Center (centerLayer)
+import Brick.Widgets.List (list, listMoveTo, renderList)
+import Brick.Widgets.List qualified
 
-import qualified Data.Text             as T
-import qualified Data.Vector           as Vec
+import Data.Text qualified as T
+import Data.Vector qualified as Vec
 
-import           Hfm.Application.State
-import           Hfm.Domain.Entry      (Entry (..), EntryKind (..))
-import           Hfm.Domain.Selection
-import           Hfm.Domain.Theme      (themeName)
-import           Hfm.Tui.I18n          (renderStatus, translate)
-import           Hfm.Tui.Layout        (prepareLayout, viewerHelpLines)
-import           Hfm.Tui.Name
-import           Hfm.Tui.Text          (expandTabs)
+import Hfm.Application.State
+import Hfm.Domain.Entry (Entry (..), EntryKind (..))
+import Hfm.Domain.Selection
+import Hfm.Domain.Theme (themeName)
+import Hfm.Tui.I18n (renderStatus, translate)
+import Hfm.Tui.Layout (prepareLayout, viewerHelpLines)
+import Hfm.Tui.Name
+import Hfm.Tui.Text (expandTabs)
 
 drawUI :: AppState -> [Widget Name]
 drawUI state =

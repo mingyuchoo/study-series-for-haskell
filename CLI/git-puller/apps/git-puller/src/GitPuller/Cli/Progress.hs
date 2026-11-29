@@ -1,9 +1,9 @@
 module GitPuller.Cli.Progress
-  ( Progress (..)
-  , Output (..)
+  ( Output (..)
+  , Progress (..)
   , initial
-  , transition
   , observe
+  , transition
   ) where
 
 import GitPuller.Application.Event (Event (..))

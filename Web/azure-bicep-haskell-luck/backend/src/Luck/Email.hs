@@ -2,48 +2,47 @@
 {-# LANGUAGE RecordWildCards   #-}
 
 module Luck.Email
-    ( EmailSender
-    , newEmailSender
-    , sendVerificationCode
-    ) where
+  ( EmailSender
+  , newEmailSender
+  , sendVerificationCode
+  ) where
 
-import           Control.Exception         (SomeException, try)
-import           Crypto.Hash               (SHA256 (..), hashWith)
-import           Crypto.MAC.HMAC           (HMAC, hmac)
-import           Data.Aeson                (Value, encode, object, (.=))
-import qualified Data.ByteArray            as BA
-import           Data.ByteString           (ByteString)
-import qualified Data.ByteString           as BS
-import qualified Data.ByteString.Base64    as B64
-import qualified Data.ByteString.Char8     as BC
-import qualified Data.ByteString.Lazy      as BL
-import           Data.Text                 (Text)
-import qualified Data.Text                 as T
-import qualified Data.Text.Encoding        as TE
-import           Data.Time                 (getCurrentTime)
-import           Data.Time.Format          (defaultTimeLocale, formatTime)
-import           Network.HTTP.Client
-    ( Manager
-    , Request (..)
-    , RequestBody (RequestBodyBS)
-    , Response
-    , httpLbs
-    , parseRequest
-    , responseBody
-    , responseStatus
-    )
-import           Network.HTTP.Client.TLS   (newTlsManager)
-import           Network.HTTP.Types.Status (statusCode)
+import Control.Exception (SomeException, try)
+import Crypto.Hash (SHA256 (..), hashWith)
+import Crypto.MAC.HMAC (HMAC, hmac)
+import Data.Aeson (Value, encode, object, (.=))
+import Data.ByteArray qualified as BA
+import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
+import Data.ByteString.Base64 qualified as B64
+import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Lazy qualified as BL
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Time (getCurrentTime)
+import Data.Time.Format (defaultTimeLocale, formatTime)
+import Network.HTTP.Client
+  ( Manager
+  , Request (..)
+  , RequestBody (RequestBodyBS)
+  , Response
+  , httpLbs
+  , parseRequest
+  , responseBody
+  , responseStatus
+  )
+import Network.HTTP.Client.TLS (newTlsManager)
+import Network.HTTP.Types.Status (statusCode)
 
-data EmailSender
-  = EmailDisabled
-  | EmailAcs
-      { acsHost    :: ByteString
-      , acsBaseUrl :: String
-      , acsKey     :: ByteString
-      , acsSender  :: Text
-      , acsManager :: Manager
-      }
+data EmailSender = EmailDisabled
+                 | EmailAcs
+  { acsHost    :: ByteString
+  , acsBaseUrl :: String
+  , acsKey     :: ByteString
+  , acsSender  :: Text
+  , acsManager :: Manager
+  }
 
 newEmailSender :: ByteString -> Text -> IO EmailSender
 newEmailSender connStr sender

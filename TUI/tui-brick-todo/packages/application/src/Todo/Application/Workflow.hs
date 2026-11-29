@@ -1,9 +1,9 @@
 module Todo.Application.Workflow
   ( module Todo.Application.Types
+  , currentForm
   , emptyForm
   , initialWorkflow
   , transition
-  , currentForm
   , workflowError
   ) where
 
@@ -18,18 +18,18 @@ initialWorkflow :: Workflow
 initialWorkflow = Workflow [] Nothing NotStarted
 
 currentForm :: Phase -> Maybe Form
-currentForm (Creating form) = Just form
-currentForm (Editing _ form) = Just form
-currentForm (Awaiting (InsertingTodo form _)) = Just form
+currentForm (Creating form)                    = Just form
+currentForm (Editing _ form)                   = Just form
+currentForm (Awaiting (InsertingTodo form _))  = Just form
 currentForm (Awaiting (UpdatingTodo _ form _)) = Just form
-currentForm (Failed _ (RecoverCreating form)) = Just form
+currentForm (Failed _ (RecoverCreating form))  = Just form
 currentForm (Failed _ (RecoverEditing _ form)) = Just form
-currentForm _ = Nothing
+currentForm _                                  = Nothing
 
 workflowError :: Workflow -> Maybe WorkflowError
 workflowError workflow = case phase workflow of
   Failed problem _ -> Just problem
-  _ -> Nothing
+  _                -> Nothing
 
 transition :: Event -> Workflow -> (Workflow, [Command])
 transition event workflow = case phase workflow of
@@ -38,25 +38,25 @@ transition event workflow = case phase workflow of
   Awaiting pending -> case event of
     Succeeded result -> complete pending result workflow
     Rejected problem -> unchanged workflow {phase = Failed problem $ recovery pending}
-    _ -> unchanged workflow
+    _                -> unchanged workflow
   NotStarted -> case event of
     Start -> begin FetchingTodos workflow
-    _ -> unchanged workflow
+    _     -> unchanged workflow
   Browsing -> browse event workflow
   Creating form -> create event form workflow
   Editing todo form -> edit event todo form workflow
   Failed _ RecoverLoading -> case event of
-    Start -> begin FetchingTodos workflow
-    Retry -> begin FetchingTodos workflow
+    Start  -> begin FetchingTodos workflow
+    Retry  -> begin FetchingTodos workflow
     Cancel -> unchanged workflow {phase = Stopped}
-    _ -> unchanged workflow
+    _      -> unchanged workflow
   Failed _ recover -> case event of
-    Succeeded _ -> unchanged workflow
-    Rejected _ -> unchanged workflow
-    Cancel -> unchanged workflow {phase = Browsing}
+    Succeeded _  -> unchanged workflow
+    Rejected _   -> unchanged workflow
+    Cancel       -> unchanged workflow {phase = Browsing}
     DismissError -> unchanged workflow {phase = restore recover}
-    Retry -> retry recover workflow
-    _ -> transition event workflow {phase = restore recover}
+    Retry        -> retry recover workflow
+    _            -> transition event workflow {phase = restore recover}
 
 unchanged :: Workflow -> (Workflow, [Command])
 unchanged workflow = (workflow, [])
@@ -64,10 +64,10 @@ unchanged workflow = (workflow, [])
 browse :: Event -> Workflow -> (Workflow, [Command])
 browse BeginCreate workflow = unchanged workflow {phase = Creating emptyForm}
 browse BeginEdit workflow = case selectedTodo workflow of
-  Nothing -> unchanged workflow
+  Nothing   -> unchanged workflow
   Just todo -> unchanged workflow {phase = Editing todo $ formFromTodo todo}
 browse DeleteSelected workflow = case selectedTodo workflow of
-  Nothing -> unchanged workflow
+  Nothing   -> unchanged workflow
   Just todo -> begin (RemovingTodo $ identifier todo) workflow
 browse CycleSelected workflow = case selectedTodo workflow of
   Nothing -> unchanged workflow
@@ -99,24 +99,24 @@ begin :: Pending -> Workflow -> (Workflow, [Command])
 begin pending workflow = (workflow {phase = Awaiting pending}, [command pending])
 
 command :: Pending -> Command
-command FetchingTodos = LoadTodos
-command (InsertingTodo _ value) = InsertTodo value
-command (UpdatingTodo todo _ value) = UpdateFields (identifier todo) value
-command (RemovingTodo target) = RemoveTodo target
+command FetchingTodos                       = LoadTodos
+command (InsertingTodo _ value)             = InsertTodo value
+command (UpdatingTodo todo _ value)         = UpdateFields (identifier todo) value
+command (RemovingTodo target)               = RemoveTodo target
 command (AdvancingTodo target before after) = SetStatus target before after
 
 recovery :: Pending -> Recovery
-recovery FetchingTodos = RecoverLoading
-recovery (InsertingTodo form _) = RecoverCreating form
-recovery (UpdatingTodo todo form _) = RecoverEditing todo form
-recovery (RemovingTodo target) = RecoverDeleting target
+recovery FetchingTodos                       = RecoverLoading
+recovery (InsertingTodo form _)              = RecoverCreating form
+recovery (UpdatingTodo todo form _)          = RecoverEditing todo form
+recovery (RemovingTodo target)               = RecoverDeleting target
 recovery (AdvancingTodo target before after) = RecoverAdvancing target before after
 
 restore :: Recovery -> Phase
-restore RecoverLoading = NotStarted
-restore (RecoverDeleting _) = Browsing
-restore RecoverAdvancing {} = Browsing
-restore (RecoverCreating form) = Creating form
+restore RecoverLoading             = NotStarted
+restore (RecoverDeleting _)        = Browsing
+restore RecoverAdvancing {}        = Browsing
+restore (RecoverCreating form)     = Creating form
 restore (RecoverEditing todo form) = Editing todo form
 
 retry :: Recovery -> Workflow -> (Workflow, [Command])

@@ -1,7 +1,10 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Presentation.Web.WebAPI (WebAPI, webServer) where
+module Presentation.Web.WebAPI
+  ( WebAPI
+  , webServer
+  ) where
 
 import Lucid (Html)
 import Network.Wai.Application.Static (defaultWebAppSettings)

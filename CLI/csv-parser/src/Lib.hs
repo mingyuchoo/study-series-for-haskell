@@ -1,26 +1,27 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Exception    (IOException, tryJust)
-import           Control.Monad        (unless)
+import Control.Exception (IOException, tryJust)
+import Control.Monad (unless)
 
-import qualified Data.ByteString.Lazy as B
-import           Data.Csv
-import           Data.Kind            (Type)
-import qualified Data.Vector          as V
+import Data.ByteString.Lazy qualified as B
+import Data.Csv
+import Data.Kind (Type)
+import Data.Vector qualified as V
 
-import           System.Directory     (doesFileExist)
-import           System.IO.Error
+import System.Directory (doesFileExist)
+import System.IO.Error
 
 type Person :: Type
-data Person = Person { name :: String
-                     , age  :: Int
-                     , city :: String
-                     }
-     deriving (Show)
+data Person = Person
+  { name :: String
+  , age  :: Int
+  , city :: String
+  }
+  deriving (Show)
 
 instance FromNamedRecord Person where
   parseNamedRecord m =

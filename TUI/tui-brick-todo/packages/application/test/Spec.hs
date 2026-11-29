@@ -1,4 +1,6 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Test.Hspec hiding (pending)
 import Todo.Application.Workflow
@@ -51,7 +53,7 @@ main = hspec $ do
       let draft = apply (ChangeField FocusAction "  new   task ") $ apply BeginCreate loaded
       case snd (transition Submit draft) of
         [InsertTodo value] -> action value `shouldBe` "new task"
-        actual -> expectationFailure $ show actual
+        actual             -> expectationFailure $ show actual
     it "retains failed edits and retries the same target" $ do
       let draft = apply (ChangeField FocusAction "changed") $ apply BeginEdit loaded
           pending = apply Submit draft
@@ -116,7 +118,7 @@ main = hspec $ do
       selectedId moved `shouldBe` Just 12
       case phase (apply BeginEdit moved) of
         Editing target _ -> identifier target `shouldBe` 12
-        actual -> expectationFailure $ show actual
+        actual           -> expectationFailure $ show actual
     it "ignores all events after quitting" $ do
       let stopped = apply Quit loaded
       phase stopped `shouldBe` Stopped

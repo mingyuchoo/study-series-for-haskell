@@ -1,9 +1,9 @@
 module GitPuller.Application.Roles
-  ( Surveyor (..)
+  ( Cast (..)
   , Inspector (..)
-  , Updater (..)
   , Observer (..)
-  , Cast (..)
+  , Surveyor (..)
+  , Updater (..)
   ) where
 
 import GitPuller.Application.Event (Event)

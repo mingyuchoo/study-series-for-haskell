@@ -1,10 +1,10 @@
 {-# LANGUAGE RankNTypes #-}
 
 module Domain.Repositories.UserRepository
-    ( UserRepository (..)
-    ) where
+  ( UserRepository (..)
+  ) where
 
-import           Domain.Entities.User
+import Domain.Entities.User
 
 class (Monad m) => UserRepository m where
   findUserById :: UserId -> m (Maybe User)

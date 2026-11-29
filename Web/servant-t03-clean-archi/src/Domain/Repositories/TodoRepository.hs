@@ -1,8 +1,6 @@
 module Domain.Repositories.TodoRepository
-  (
-    TodoRepository (..)
-
-  , module Domain.Repositories.Entities.Todo
+  ( module Domain.Repositories.Entities.Todo
+  , TodoRepository (..)
   ) where
 
 

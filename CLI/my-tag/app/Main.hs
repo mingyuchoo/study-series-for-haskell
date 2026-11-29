@@ -1,8 +1,8 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Lib
+import Lib
 
 main :: IO ()
 main = someFunc

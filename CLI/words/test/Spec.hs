@@ -1,13 +1,6 @@
-import           Data(grid, languages)
-import           Lib ( cell2char
-                     , findWord
-                     , findWords
-                     , formatGrid
-                     , gridWithCoords
-                     , Cell
-                     , Grid
-                     )
-import           Test.Hspec (hspec, describe, it, shouldBe)
+import Data (grid, languages)
+import Lib (Cell, Grid, cell2char, findWord, findWords, formatGrid, gridWithCoords)
+import Test.Hspec (describe, hspec, it, shouldBe)
 
 gwc :: Grid Cell
 gwc = gridWithCoords grid

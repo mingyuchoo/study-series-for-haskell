@@ -1,24 +1,24 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Todo.Interface.HTTP.API (
-    TodoAPI,
-    todoApiProxy,
-) where
+module Todo.Interface.HTTP.API
+  ( TodoAPI
+  , todoApiProxy
+  ) where
 
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
-import Servant (
-    Capture,
-    DeleteNoContent,
-    Get,
-    JSON,
-    Post,
-    PostCreated,
-    ReqBody,
-    (:<|>),
-    (:>),
- )
+import Servant
+  ( Capture
+  , DeleteNoContent
+  , Get
+  , JSON
+  , Post
+  , PostCreated
+  , ReqBody
+  , (:<|>)
+  , (:>)
+  )
 import Todo.Interface.HTTP.DTO (CreateTodoRequest, TodoListResponse, TodoResponse)
 
 type TodoAPI =

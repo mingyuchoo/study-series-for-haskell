@@ -39,13 +39,13 @@ import TodoStatus qualified
 type TodoId = Int
 
 data TodoRow = TodoRow
-  { todoId :: !TodoId
-  , todoAction :: !String
-  , todoStatus :: !String
-  , todoCreatedAt :: !String
-  , todoSubject :: !(Maybe String)
-  , todoIndirectObject :: !(Maybe String)
-  , todoDirectObject :: !(Maybe String)
+  { todoId              :: !TodoId
+  , todoAction          :: !String
+  , todoStatus          :: !String
+  , todoCreatedAt       :: !String
+  , todoSubject         :: !(Maybe String)
+  , todoIndirectObject  :: !(Maybe String)
+  , todoDirectObject    :: !(Maybe String)
   , todoStatusChangedAt :: !(Maybe String)
   }
   deriving (Eq, Show)
@@ -92,7 +92,7 @@ initDBWithMessages conn msgs = do
       count <- query_ conn "SELECT COUNT(*) FROM todos" :: IO [Only Int]
       case count of
         [Only 0] -> insertSampleTodos
-        _ -> pure ()
+        _        -> pure ()
 
     insertSampleTodos = do
       timestamp <- getCurrentTime

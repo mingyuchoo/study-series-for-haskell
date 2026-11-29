@@ -1,16 +1,20 @@
-module Hfm.Application.Internal.Settings ( persistSettings, resumeSettings, themePickerEvent
-  , startEditorPrompt, confirmEditor
+module Hfm.Application.Internal.Settings
+  ( confirmEditor
+  , persistSettings
+  , resumeSettings
+  , startEditorPrompt
+  , themePickerEvent
   ) where
 
-import qualified Data.Text              as T
+import Data.Text qualified as T
 
-import           Hfm.Application.Error (FileError)
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Config      (Settings (..), validEditor)
-import           Hfm.Domain.Input
-import           Hfm.Domain.Selection   (selectAt, selectStep, selectedElement)
+import Hfm.Application.Error (FileError)
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Config (Settings (..), validEditor)
+import Hfm.Domain.Input
+import Hfm.Domain.Selection (selectAt, selectStep, selectedElement)
 
 persistSettings :: AppState -> AppState -> Program (AppState, Lifecycle)
 persistSettings previous updated = Await (SaveSettings (currentSettings updated))

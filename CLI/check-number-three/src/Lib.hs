@@ -1,7 +1,7 @@
 module Lib
-    where
+  where
 
-import           Flow ((<|))
+import Flow ((<|))
 
 someFunc :: IO ()
 someFunc = do

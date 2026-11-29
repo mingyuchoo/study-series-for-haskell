@@ -1,24 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Core.Gen (
-  fixedNow,
-  fixedToday,
-  sampleTodo,
-  arbitraryStatus,
-  arbitraryPriority,
-) where
+module Todo.Core.Gen
+  ( arbitraryPriority
+  , arbitraryStatus
+  , fixedNow
+  , fixedToday
+  , sampleTodo
+  ) where
 
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Time (Day, UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.QuickCheck (Gen, elements)
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  )
 
 fixedNow :: UTCTime
 fixedNow = UTCTime (fromGregorian 2026 8 22) (secondsToDiffTime 0)

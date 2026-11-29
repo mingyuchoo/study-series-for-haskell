@@ -1,69 +1,63 @@
 module Saju.Domain.Decision
-  ( Strategy (..)
+  ( ApprovedDecision (..)
   , Conflict (..)
-  , StrategySignals (..)
+  , DecisionOutcome (..)
   , InvestmentRule (..)
   , Opportunity (..)
-  , RejectionReason (..)
-  , ApprovedDecision (..)
   , RejectedDecision (..)
-  , DecisionOutcome (..)
+  , RejectionReason (..)
+  , Strategy (..)
+  , StrategySignals (..)
   , defaultRules
   , resolveStrategyConflict
-  )
-where
+  ) where
 
-data Strategy
-  = Defensive
-  | Aggressive
+data Strategy = Defensive | Aggressive
   deriving (Show, Eq, Ord)
 
-data Conflict a
-  = Agreement a
-  | Conflict a a
+data Conflict a = Agreement a
+                | Conflict a a
   deriving (Show, Eq)
 
 data StrategySignals = StrategySignals
-  { riskViewStrategy :: Strategy
+  { riskViewStrategy        :: Strategy
   , opportunityViewStrategy :: Strategy
   }
   deriving (Show, Eq)
 
 data InvestmentRule = InvestmentRule
   { maxPositionSize :: Double
-  , maxLeverage :: Double
+  , maxLeverage     :: Double
   , minMarginSafety :: Double
   }
   deriving (Show, Eq)
 
 data Opportunity = Opportunity
   { expectedReturn :: Double
-  , downsideRisk :: Double
-  , positionSize :: Double
+  , downsideRisk   :: Double
+  , positionSize   :: Double
   }
   deriving (Show, Eq)
 
-data RejectionReason
-  = ExceedsMaxPositionSize Double Double
-  | ExceedsRiskTolerance Double Double
+data RejectionReason = ExceedsMaxPositionSize Double Double
+                     | ExceedsRiskTolerance Double Double
   deriving (Show, Eq)
 
 data ApprovedDecision = ApprovedDecision
   { approvedConflictResolution :: Conflict Strategy
-  , approvedOpportunity :: Opportunity
+  , approvedOpportunity        :: Opportunity
   }
   deriving (Show, Eq)
 
 data RejectedDecision = RejectedDecision
   { rejectedConflictResolution :: Conflict Strategy
-  , rejectedOpportunity :: Opportunity
-  , rejectionReasons :: [RejectionReason]
+  , rejectedOpportunity        :: Opportunity
+  , rejectionReasons           :: [RejectionReason]
   }
   deriving (Show, Eq)
 
-data DecisionOutcome
-  = DecisionApproved ApprovedDecision
-  | DecisionRejected RejectedDecision
+data DecisionOutcome = DecisionApproved ApprovedDecision
+                     | DecisionRejected RejectedDecision
   deriving (Show, Eq)
 
 defaultRules :: InvestmentRule

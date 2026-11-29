@@ -3,37 +3,37 @@
 {-# LANGUAGE TypeOperators     #-}
 
 module Infrastructure.Web.Server
-    ( FullAPI
-    , runBasicServer
-    , runCachedServer
-    , runEsqueletoServer
-    ) where
+  ( FullAPI
+  , runBasicServer
+  , runCachedServer
+  , runEsqueletoServer
+  ) where
 
-import           Application.UserService
+import Application.UserService
 
-import           Control.Monad.Error.Class                                (throwError)
-import           Control.Monad.IO.Class                                   (liftIO)
+import Control.Monad.Error.Class (throwError)
+import Control.Monad.IO.Class (liftIO)
 
-import qualified Data.ByteString.Lazy                                     as LBS
-import           Data.Char                                                (ord)
-import           Data.Int                                                 (Int64)
-import           Data.Proxy                                               (Proxy (..))
-import           Data.Text                                                (Text)
-import qualified Data.Text                                                as T
+import Data.ByteString.Lazy qualified as LBS
+import Data.Char (ord)
+import Data.Int (Int64)
+import Data.Proxy (Proxy (..))
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import qualified Domain.Entities.User                                     as DU
-import           Domain.Repositories.UserRepository
+import Domain.Entities.User qualified as DU
+import Domain.Repositories.UserRepository
 
-import           Infrastructure.Cache.Redis.CacheServiceImpl
-import           Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
+import Infrastructure.Cache.Redis.CacheServiceImpl
+import Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
 
-import           Interface.Web.Controllers.UserController
-import           Interface.Web.DTOs.UserDTO
+import Interface.Web.Controllers.UserController
+import Interface.Web.DTOs.UserDTO
 
-import           Network.Wai.Handler.Warp                                 (run)
+import Network.Wai.Handler.Warp (run)
 
-import           Servant.API
-import           Servant.Server
+import Servant.API
+import Servant.Server
 
 type FullAPI =
   Get '[JSON] [Text]
@@ -74,7 +74,7 @@ basicServer = rootHandler :<|> basicUserAPI
           Nothing -> Left "User not found"
           Just u  -> Right (userToResponseDTO u)
       case result of
-        Left err -> throwError $ err404 {errBody = fromString (T.unpack err)}
+        Left err      -> throwError $ err404 {errBody = fromString (T.unpack err)}
         Right userDto -> return userDto
 
     createUserHandler :: CreateUserRequestDTO -> Handler CreateUserResponseDTO
@@ -90,7 +90,7 @@ basicServer = rootHandler :<|> basicUserAPI
                 userId <- saveUser user
                 return $ Right $ CreateUserResponseDTO (let DU.UserId uid = userId in uid)
       case result of
-        Left err -> throwError $ err400 {errBody = fromString (T.unpack err)}
+        Left err       -> throwError $ err400 {errBody = fromString (T.unpack err)}
         Right response -> return response
 
     listUsersHandler :: Handler [UserResponseDTO]

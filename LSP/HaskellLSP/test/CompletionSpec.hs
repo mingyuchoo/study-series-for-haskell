@@ -1,21 +1,21 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module CompletionSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
 import Flow ((<|))
 
-import           Control.Lens                ((^.))
+import Control.Lens ((^.))
 
-import qualified Data.Text                   as T
+import Data.Text qualified as T
 
-import           Handlers.Completion
+import Handlers.Completion
 
-import qualified Language.LSP.Protocol.Lens  as L
-import           Language.LSP.Protocol.Types
+import Language.LSP.Protocol.Lens qualified as L
+import Language.LSP.Protocol.Types
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = describe "Completion Handler" <| do

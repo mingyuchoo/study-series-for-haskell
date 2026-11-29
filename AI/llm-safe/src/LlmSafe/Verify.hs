@@ -1,15 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LlmSafe.Verify
-  (
-    verify
-  , verifyConfidence
-
-  , verifyWith
-
+  ( parseIntFromText
+  , verify
   , verifyByConsensus
-
-  , parseIntFromText
+  , verifyConfidence
+  , verifyWith
   ) where
 
 import Data.List (group, maximumBy, sort)
@@ -90,4 +86,4 @@ parseIntFromText :: String -> Either String Int
 parseIntFromText s =
   case reads (filter (`elem` ['0' .. '9']) s) of
     [(n, "")] -> Right n
-    _ -> Left $ "정수를 파싱할 수 없음: " <> s
+    _         -> Left $ "정수를 파싱할 수 없음: " <> s

@@ -1,45 +1,45 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Luck.Handler.Auth
-    ( loginH
-    , logoutH
-    , signupRequestH
-    , signupVerifyH
-    ) where
+  ( loginH
+  , logoutH
+  , signupRequestH
+  , signupVerifyH
+  ) where
 
-import           Control.Monad                 (when)
-import           Control.Monad.Except          (throwError)
-import           Control.Monad.IO.Class        (liftIO)
-import           Control.Monad.Reader          (ask)
-import qualified Data.Text                     as T
-import           Data.Time                     (addUTCTime, getCurrentTime)
-import           Data.UUID.V4                  (nextRandom)
-import           Luck.App                      (AppEnv (..), AppM)
-import           Luck.Auth                     (genVerificationCode, hashPassword, issueToken, verifyPassword)
-import           Luck.Config                   (Config (..))
-import           Luck.Domain.Admin             (AdminGrant (..), adminGrant)
-import           Luck.Email                    (sendVerificationCode)
-import           Luck.Domain.Validation        (validateSignup)
-import           Luck.Error                    (DomainError (..))
-import           Luck.Handler.Util             (liftEither, runDB)
-import           Luck.Repository.User          (UserRow (..), getUserByEmail, insertUser)
-import           Luck.Repository.Verification
-    ( VerificationRow (..)
-    , consumeVerificationAttempt
-    , deleteVerification
-    , getVerification
-    , upsertVerification
-    )
-import           Luck.Types.Auth
-    ( AuthResp (..)
-    , AuthUser (..)
-    , LoginReq (..)
-    , SignupReq (..)
-    , VerifyReq (..)
-    )
-import           Luck.Types.Common             (MessageResp (..))
-import           Luck.Web.Dto                  (userRowToDTO)
-import           Luck.Web.Error                (toServerError)
+import Control.Monad (when)
+import Control.Monad.Except (throwError)
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Reader (ask)
+import Data.Text qualified as T
+import Data.Time (addUTCTime, getCurrentTime)
+import Data.UUID.V4 (nextRandom)
+import Luck.App (AppEnv (..), AppM)
+import Luck.Auth (genVerificationCode, hashPassword, issueToken, verifyPassword)
+import Luck.Config (Config (..))
+import Luck.Domain.Admin (AdminGrant (..), adminGrant)
+import Luck.Domain.Validation (validateSignup)
+import Luck.Email (sendVerificationCode)
+import Luck.Error (DomainError (..))
+import Luck.Handler.Util (liftEither, runDB)
+import Luck.Repository.User (UserRow (..), getUserByEmail, insertUser)
+import Luck.Repository.Verification
+  ( VerificationRow (..)
+  , consumeVerificationAttempt
+  , deleteVerification
+  , getVerification
+  , upsertVerification
+  )
+import Luck.Types.Auth
+  ( AuthResp (..)
+  , AuthUser (..)
+  , LoginReq (..)
+  , SignupReq (..)
+  , VerifyReq (..)
+  )
+import Luck.Types.Common (MessageResp (..))
+import Luck.Web.Dto (userRowToDTO)
+import Luck.Web.Error (toServerError)
 
 verificationTtlSeconds :: Num a => a
 verificationTtlSeconds = 15 * 60

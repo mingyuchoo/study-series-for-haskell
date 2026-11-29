@@ -1,6 +1,6 @@
 module Blog.App
-  ( application
-  , Env (..)
+  ( Env (..)
+  , application
   ) where
 
 import Data.Text (Text)

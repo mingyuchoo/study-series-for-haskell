@@ -17,7 +17,7 @@ import Data.Aeson
 import Data.Text qualified as T
 
 data User = User
-  { userId :: Maybe Int
+  { userId   :: Maybe Int
   , userName :: T.Text
   }
   deriving (Show)

@@ -1,17 +1,17 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Monad.Reader
+import Control.Monad.Reader
 
 data AppEnv = AppEnv
   { dbConnString :: String
   , logLevel     :: Int
   }
 
-newtype App a = App {unApp :: ReaderT AppEnv IO a}
+newtype App a = App { unApp :: ReaderT AppEnv IO a }
   deriving (Applicative, Functor, Monad, MonadIO, MonadReader AppEnv)
 
 logMessage :: String -> App ()

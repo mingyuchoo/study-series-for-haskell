@@ -2,23 +2,22 @@
 
 module Application.AuthService
   ( Session (..)
-  , signUp
-  , login
   , currentUser
-  , updateProfile
+  , login
   , logout
-  )
-where
+  , signUp
+  , updateProfile
+  ) where
 
 import Application.Port.UserRepository (UserRepository)
-import qualified Application.Port.UserRepository as Repository
+import Application.Port.UserRepository qualified as Repository
 import Crypto.BCrypt
   ( hashPasswordUsingPolicy
   , slowerBcryptHashingPolicy
   , validatePassword
   )
 import Data.Text (Text)
-import qualified Data.Text.Encoding as Text
+import Data.Text.Encoding qualified as Text
 import Domain.User
   ( AuthError (..)
   , ProfileUpdate
@@ -33,7 +32,7 @@ import Domain.User
 
 data Session = Session
   { sessionToken :: Text
-  , sessionUser :: UserProfile
+  , sessionUser  :: UserProfile
   }
   deriving (Eq, Show)
 
@@ -97,4 +96,4 @@ hashSecret secret = do
   hashed <- hashPasswordUsingPolicy slowerBcryptHashingPolicy (Text.encodeUtf8 secret)
   case hashed of
     Just value -> pure (Text.decodeUtf8 value)
-    Nothing -> fail "bcrypt could not generate a hash"
+    Nothing    -> fail "bcrypt could not generate a hash"

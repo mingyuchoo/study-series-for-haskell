@@ -1,24 +1,20 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE LambdaCase      #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.InvestmentDecision
-  (
-    InvestmentDecisionContext (..)
-  , mkInvestmentDecisionContext
-
+  ( DecisionCommand (..)
+  , DecisionError (..)
+  , DecisionEvent (..)
   , DecisionStage (..)
   , DecisionState (..)
-  , DecisionCommand (..)
-  , DecisionEvent (..)
-  , DecisionError (..)
-
+  , InvestmentDecisionContext (..)
   , decisionStageOf
-  , transitionDecision
   , investmentDecisionMachine
-  , standardDecisionCommands
+  , mkInvestmentDecisionContext
   , runInvestmentDecision
-  )
-where
+  , standardDecisionCommands
+  , transitionDecision
+  ) where
 
 import Saju.DCI.Roles
   ( InvestmentArbiter (..)
@@ -48,9 +44,9 @@ import Saju.StateMachine.Core
   )
 
 data InvestmentDecisionContext = InvestmentDecisionContext
-  { riskStrategistRole :: RiskSentinel
+  { riskStrategistRole        :: RiskSentinel
   , opportunityStrategistRole :: OpportunityScout
-  , arbiterRole :: RuleArbiter
+  , arbiterRole               :: RuleArbiter
   }
   deriving (Show, Eq)
 
@@ -66,49 +62,40 @@ mkInvestmentDecisionContext mind prod rule =
     , arbiterRole = RuleArbiter rule
     }
 
-data DecisionStage
-  = StageAwaitingSignals
-  | StageSignalsCollected
-  | StageConsensusReached
-  | StageConflictDetected
-  | StageOpportunityApproved
-  | StageOpportunityRejected
+data DecisionStage = StageAwaitingSignals | StageSignalsCollected | StageConsensusReached | StageConflictDetected | StageOpportunityApproved | StageOpportunityRejected
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data DecisionState
-  = AwaitingStrategySignals
-  | SignalsCollected StrategySignals
-  | ConsensusReached Strategy
-  | ConflictDetected Strategy Strategy
-  | OpportunityApproved ApprovedDecision
-  | OpportunityRejected RejectedDecision
+data DecisionState = AwaitingStrategySignals
+                   | SignalsCollected StrategySignals
+                   | ConsensusReached Strategy
+                   | ConflictDetected Strategy Strategy
+                   | OpportunityApproved ApprovedDecision
+                   | OpportunityRejected RejectedDecision
   deriving (Show, Eq)
 
-data DecisionCommand
-  = CollectSignals
-  | ResolveConflict
-  | EvaluateOpportunity Opportunity
+data DecisionCommand = CollectSignals
+                     | ResolveConflict
+                     | EvaluateOpportunity Opportunity
   deriving (Show, Eq)
 
-data DecisionEvent
-  = SignalsEvaluated StrategySignals
-  | StrategyAgreed Strategy
-  | StrategyConflictDetected Strategy Strategy
-  | InvestmentApproved ApprovedDecision
-  | InvestmentRejected RejectedDecision
+data DecisionEvent = SignalsEvaluated StrategySignals
+                   | StrategyAgreed Strategy
+                   | StrategyConflictDetected Strategy Strategy
+                   | InvestmentApproved ApprovedDecision
+                   | InvestmentRejected RejectedDecision
   deriving (Show, Eq)
 
 data DecisionError = InvalidDecisionTransition
-  { decErrStage :: DecisionStage
+  { decErrStage   :: DecisionStage
   , decErrCommand :: DecisionCommand
   }
   deriving (Show, Eq)
 
 decisionStageOf :: DecisionState -> DecisionStage
 decisionStageOf AwaitingStrategySignals = StageAwaitingSignals
-decisionStageOf (SignalsCollected _) = StageSignalsCollected
-decisionStageOf (ConsensusReached _) = StageConsensusReached
-decisionStageOf (ConflictDetected _ _) = StageConflictDetected
+decisionStageOf (SignalsCollected _)    = StageSignalsCollected
+decisionStageOf (ConsensusReached _)    = StageConsensusReached
+decisionStageOf (ConflictDetected _ _)  = StageConflictDetected
 decisionStageOf (OpportunityApproved _) = StageOpportunityApproved
 decisionStageOf (OpportunityRejected _) = StageOpportunityRejected
 

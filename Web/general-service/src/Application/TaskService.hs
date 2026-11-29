@@ -1,18 +1,17 @@
 module Application.TaskService
-  ( createTask
+  ( approveTaskResult
   , createOutcome
+  , createTask
   , deleteTask
-  , listTasks
   , listOutcomes
-  , submitTaskResult
-  , approveTaskResult
+  , listTasks
   , requestTaskRevision
+  , submitTaskResult
   , updateTask
-  )
-where
+  ) where
 
 import Application.Port.TaskRepository (TaskRepository)
-import qualified Application.Port.TaskRepository as Repository
+import Application.Port.TaskRepository qualified as Repository
 import Data.Text (Text)
 import Domain.Task
   ( Outcome
@@ -24,7 +23,7 @@ import Domain.Task
   , TaskOwner
   , validateTaskInput
   )
-import qualified Domain.Task as Domain
+import Domain.Task qualified as Domain
 
 listTasks :: TaskRepository m -> m [TaskItem]
 listTasks = Repository.listTasks
@@ -36,7 +35,7 @@ createTask
   :: (Applicative m) => TaskRepository m -> TaskInput -> m (Either TaskError TaskItem)
 createTask repository input =
   case validateTaskInput input of
-    Left err -> pure (Left err)
+    Left err         -> pure (Left err)
     Right validInput -> Right <$> Repository.createStoredTask repository validInput
 
 updateTask

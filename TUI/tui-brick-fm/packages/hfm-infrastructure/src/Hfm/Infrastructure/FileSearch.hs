@@ -1,15 +1,15 @@
 module Hfm.Infrastructure.FileSearch
-    ( listFilesRecursive
-    , shouldExclude
-    ) where
+  ( listFilesRecursive
+  , shouldExclude
+  ) where
 
-import           Control.Exception       (SomeException, catch)
-import           Control.Monad           (forM)
+import Control.Exception (SomeException, catch)
+import Control.Monad (forM)
 
-import           Hfm.Domain.SearchPolicy (shouldExclude)
+import Hfm.Domain.SearchPolicy (shouldExclude)
 
-import           System.Directory        (doesDirectoryExist, listDirectory)
-import           System.FilePath         ((</>))
+import System.Directory (doesDirectoryExist, listDirectory)
+import System.FilePath ((</>))
 
 listFilesRecursive :: FilePath -> IO [FilePath]
 listFilesRecursive dir = do

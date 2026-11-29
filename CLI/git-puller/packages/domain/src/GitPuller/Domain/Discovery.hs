@@ -1,12 +1,12 @@
 module GitPuller.Domain.Discovery
-  ( EntryKind (..)
-  , Entry (..)
-  , Candidate (..)
-  , Listing (..)
+  ( Candidate (..)
   , Discovery (..)
-  , start
-  , location
+  , Entry (..)
+  , EntryKind (..)
+  , Listing (..)
   , afterListings
+  , location
+  , start
   ) where
 
 import Data.List (sortOn)

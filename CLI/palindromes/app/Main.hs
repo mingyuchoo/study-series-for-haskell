@@ -1,13 +1,13 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Data.String (String)
+import Data.String (String)
 
-import           Lib         (isPalindrome)
+import Lib (isPalindrome)
 
-import           System.IO
-import           System.IO   (BufferMode (NoBuffering), hSetBuffering, stdout)
+import System.IO
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
 main :: IO ()
 main = do

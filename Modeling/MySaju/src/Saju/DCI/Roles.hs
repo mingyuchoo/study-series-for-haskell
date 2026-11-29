@@ -1,33 +1,28 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.DCI.Roles
-  (
-    InformationInterpreter (..)
-  , DecisionMaker (..)
-  , ValueProducer (..)
-  , AssetMonetizer (..)
-  , SystemGovernor (..)
-  , InputActor (..)
-  , SelfActor (..)
-  , OutputActor (..)
-  , ValueActor (..)
-  , ControlActor (..)
-
-  , StrengthAssessor (..)
-  , RiskAssessor (..)
-  , ProfileAuditor (..)
-
-  , RiskStrategist (..)
-  , OpportunityStrategist (..)
-  , InvestmentArbiter (..)
-  , RiskSentinel (..)
-  , OpportunityScout (..)
-  , RuleArbiter (..)
-
-  , WealthCompounder (..)
+  ( AssetMonetizer (..)
   , CompoundingEngine (..)
-  )
-where
+  , ControlActor (..)
+  , DecisionMaker (..)
+  , InformationInterpreter (..)
+  , InputActor (..)
+  , InvestmentArbiter (..)
+  , OpportunityScout (..)
+  , OpportunityStrategist (..)
+  , OutputActor (..)
+  , ProfileAuditor (..)
+  , RiskAssessor (..)
+  , RiskSentinel (..)
+  , RiskStrategist (..)
+  , RuleArbiter (..)
+  , SelfActor (..)
+  , StrengthAssessor (..)
+  , SystemGovernor (..)
+  , ValueActor (..)
+  , ValueProducer (..)
+  , WealthCompounder (..)
+  ) where
 
 import Saju.Domain.Core (Person (..), averageStrength)
 import Saju.Domain.Decision
@@ -63,29 +58,19 @@ class AssetMonetizer actor where
 class SystemGovernor actor where
   governAsset :: actor -> Asset -> Governance
 
-newtype InputActor = InputActor
-  { unInputActor :: Person
-  }
+newtype InputActor = InputActor { unInputActor :: Person }
   deriving (Show, Eq)
 
-newtype SelfActor = SelfActor
-  { unSelfActor :: Person
-  }
+newtype SelfActor = SelfActor { unSelfActor :: Person }
   deriving (Show, Eq)
 
-newtype OutputActor = OutputActor
-  { unOutputActor :: Person
-  }
+newtype OutputActor = OutputActor { unOutputActor :: Person }
   deriving (Show, Eq)
 
-newtype ValueActor = ValueActor
-  { unValueActor :: Person
-  }
+newtype ValueActor = ValueActor { unValueActor :: Person }
   deriving (Show, Eq)
 
-newtype ControlActor = ControlActor
-  { unControlActor :: Person
-  }
+newtype ControlActor = ControlActor { unControlActor :: Person }
   deriving (Show, Eq)
 
 instance InformationInterpreter InputActor where
@@ -131,9 +116,7 @@ class StrengthAssessor actor where
 class RiskAssessor actor where
   assessRisks :: actor -> [Risk]
 
-newtype ProfileAuditor = ProfileAuditor
-  { unProfileAuditor :: Person
-  }
+newtype ProfileAuditor = ProfileAuditor { unProfileAuditor :: Person }
   deriving (Show, Eq)
 
 instance StrengthAssessor ProfileAuditor where
@@ -164,19 +147,13 @@ class OpportunityStrategist actor where
 class InvestmentArbiter actor where
   arbitrateOpportunity :: actor -> Opportunity -> Either [RejectionReason] Opportunity
 
-newtype RiskSentinel = RiskSentinel
-  { unRiskSentinel :: Mind
-  }
+newtype RiskSentinel = RiskSentinel { unRiskSentinel :: Mind }
   deriving (Show, Eq)
 
-newtype OpportunityScout = OpportunityScout
-  { unOpportunityScout :: Product
-  }
+newtype OpportunityScout = OpportunityScout { unOpportunityScout :: Product }
   deriving (Show, Eq)
 
-newtype RuleArbiter = RuleArbiter
-  { unRuleArbiter :: InvestmentRule
-  }
+newtype RuleArbiter = RuleArbiter { unRuleArbiter :: InvestmentRule }
   deriving (Show, Eq)
 
 instance RiskStrategist RiskSentinel where
@@ -203,9 +180,7 @@ instance InvestmentArbiter RuleArbiter where
 class WealthCompounder actor where
   compoundCycle :: actor -> WealthSystem -> WealthSystem
 
-newtype CompoundingEngine = CompoundingEngine
-  { unCompoundingEngine :: GrowthPolicy
-  }
+newtype CompoundingEngine = CompoundingEngine { unCompoundingEngine :: GrowthPolicy }
   deriving (Show, Eq)
 
 instance WealthCompounder CompoundingEngine where

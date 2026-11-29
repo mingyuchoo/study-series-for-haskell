@@ -1,6 +1,8 @@
-module Hfm.Application.Status (Status (..)) where
+module Hfm.Application.Status
+  ( Status (..)
+  ) where
 
-import           Hfm.Application.Error (FileError)
+import Hfm.Application.Error (FileError)
 
 data Status = Ready
             | UnknownCommand
@@ -21,4 +23,4 @@ data Status = Ready
             | SettingsSaveFailed FileError
             | CurrentDirectory FilePath
             | Failed FileError
-     deriving (Eq, Show)
+  deriving (Eq, Show)

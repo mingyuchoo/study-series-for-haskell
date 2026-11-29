@@ -4,33 +4,33 @@
 {-# LANGUAGE LambdaCase         #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Kind              (Type)
-import qualified Data.Map.Strict        as Map
+import Data.Kind (Type)
+import Data.Map.Strict qualified as Map
 
-import           Flow                   ((<|))
+import Flow ((<|))
 
-import           GHC.Generics           (Generic)
+import GHC.Generics (Generic)
 
-import           Generics.Deriving.Enum (GEnum (genum))
+import Generics.Deriving.Enum (GEnum (genum))
 
 
 type Product :: Type
 data Product = Basic | Standard | Pro
-     deriving stock (Generic, Show)
-     deriving anyclass (GEnum)
+  deriving stock (Generic, Show)
+  deriving anyclass (GEnum)
 
 type Frequency :: Type
 data Frequency = Monthly | Annual
-     deriving stock (Generic, Show)
-     deriving anyclass (GEnum)
+  deriving stock (Generic, Show)
+  deriving anyclass (GEnum)
 
 type Bill :: Type
 data Bill = Bill Product Frequency
-     deriving stock (Generic, Show)
-     deriving anyclass (GEnum)
+  deriving stock (Generic, Show)
+  deriving anyclass (GEnum)
 
 encodeProduct :: Product -> String
 encodeProduct = \case

@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 toNum :: String -> Maybe Int
 toNum s = case reads s of

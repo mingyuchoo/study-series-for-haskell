@@ -1,8 +1,8 @@
 module GitPuller.Infrastructure.Filesystem
   ( PathKind (..)
-  , pathKind
   , listDirectory
   , normalizeRoot
+  , pathKind
   ) where
 
 import Control.Exception (IOException, try)

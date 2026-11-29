@@ -1,39 +1,48 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import           Control.Exception             (bracket)
+import Control.Exception (bracket)
 
-import qualified Hfm.Application.Effects.Ports as Ports
-import           Hfm.Domain.Config
-import           Hfm.Domain.Language           (Language (..))
-import           Hfm.Domain.Theme              (Theme (Monokai), themes)
-import           Hfm.Infrastructure.Config     (decodeKeyBindingConfig,
-                                                decodeSettings, getSettingsPath,
-                                                loadSettings, loadSettingsFrom,
-                                                saveSettings, saveSettingsTo)
-import           Hfm.Infrastructure.FileSystem
-import           Hfm.Infrastructure.Ports      (ioProcesses)
-import qualified Hfm.Infrastructure.Process    as Process
+import Hfm.Application.Effects.Ports qualified as Ports
+import Hfm.Domain.Config
+import Hfm.Domain.Language (Language (..))
+import Hfm.Domain.Theme (Theme (Monokai), themes)
+import Hfm.Infrastructure.Config
+  ( decodeKeyBindingConfig
+  , decodeSettings
+  , getSettingsPath
+  , loadSettings
+  , loadSettingsFrom
+  , saveSettings
+  , saveSettingsTo
+  )
+import Hfm.Infrastructure.FileSystem
+import Hfm.Infrastructure.Ports (ioProcesses)
+import Hfm.Infrastructure.Process qualified as Process
 
-import           System.Directory              (createDirectory,
-                                                createDirectoryIfMissing,
-                                                createDirectoryLink,
-                                                createFileLink,
-                                                doesDirectoryExist,
-                                                doesFileExist,
-                                                getCurrentDirectory,
-                                                getSymbolicLinkTarget,
-                                                getTemporaryDirectory,
-                                                listDirectory, removeFile,
-                                                removePathForcibly,
-                                                withCurrentDirectory)
-import           System.Environment            (getArgs, getExecutablePath,
-                                                lookupEnv, setEnv, unsetEnv)
-import           System.Exit                   (ExitCode (..), exitWith)
-import           System.FilePath               ((</>))
-import           System.Info                   (os)
-import           System.IO                     (hClose, openTempFile)
+import System.Directory
+  ( createDirectory
+  , createDirectoryIfMissing
+  , createDirectoryLink
+  , createFileLink
+  , doesDirectoryExist
+  , doesFileExist
+  , getCurrentDirectory
+  , getSymbolicLinkTarget
+  , getTemporaryDirectory
+  , listDirectory
+  , removeFile
+  , removePathForcibly
+  , withCurrentDirectory
+  )
+import System.Environment (getArgs, getExecutablePath, lookupEnv, setEnv, unsetEnv)
+import System.Exit (ExitCode (..), exitWith)
+import System.FilePath ((</>))
+import System.Info (os)
+import System.IO (hClose, openTempFile)
 
-import           Test.Hspec
+import Test.Hspec
 
 main :: IO ()
 main = do

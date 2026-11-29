@@ -85,8 +85,8 @@ isComplete result = result == Right ["Kim", "Lee"] || result == Right ["Lee", "K
 
 isPersistenceFailure :: Either ContactError AddressBookState -> Bool
 isPersistenceFailure (Left (PersistenceFailure _)) = True
-isPersistenceFailure _ = False
+isPersistenceFailure _                             = False
 
 isValidationFailure :: Either ContactError AddressBookState -> Bool
 isValidationFailure (Left (ValidationFailure _)) = True
-isValidationFailure _ = False
+isValidationFailure _                            = False

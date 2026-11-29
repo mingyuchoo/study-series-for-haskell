@@ -1,10 +1,10 @@
 module GitPuller.Domain.Repository
   ( Branch (..)
-  , Operation (..)
-  , State (..)
-  , SkipReason (..)
   , Eligibility (..)
   , Inspection (..)
+  , Operation (..)
+  , SkipReason (..)
+  , State (..)
   , classify
   ) where
 

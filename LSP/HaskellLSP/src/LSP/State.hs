@@ -1,14 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LSP.State
-    ( getDocumentContent
-    ) where
+  ( getDocumentContent
+  ) where
 
-import           Data.Text                   (Text)
+import Data.Text (Text)
 
-import           Language.LSP.Protocol.Types (Uri, toNormalizedUri)
-import           Language.LSP.Server         (LspM, getVirtualFile)
-import           Language.LSP.VFS            (virtualFileText)
+import Language.LSP.Protocol.Types (Uri, toNormalizedUri)
+import Language.LSP.Server (LspM, getVirtualFile)
+import Language.LSP.VFS (virtualFileText)
 
 getDocumentContent :: Uri -> LspM config (Maybe Text)
 getDocumentContent uri = do

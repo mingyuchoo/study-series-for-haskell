@@ -4,24 +4,32 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Exception  (bracketOnError)
-import           Control.Monad      (mapM, mapM_, (>>))
+import Control.Exception (bracketOnError)
+import Control.Monad (mapM, mapM_, (>>))
 
-import           Data.Kind          (Type)
-import           Data.List          (delete, head, lines, lookup, tail, unlines,
-                                     zipWith)
+import Data.Kind (Type)
+import Data.List (delete, head, lines, lookup, tail, unlines, zipWith)
 
-import           Prelude            (IO (..), Maybe (..), String (..), read,
-                                     return, show, (!!), ($), (++))
+import Prelude (IO (..), Maybe (..), String (..), read, return, show, (!!), ($), (++))
 
-import           System.Directory   (removeFile, renameFile)
-import           System.Environment (getArgs, getProgName)
-import           System.IO          (IOMode (..), appendFile, getLine, hClose,
-                                     hGetContents, hPutStr, openFile,
-                                     openTempFile, putStr, putStrLn, readFile)
+import System.Directory (removeFile, renameFile)
+import System.Environment (getArgs, getProgName)
+import System.IO
+  ( IOMode (..)
+  , appendFile
+  , getLine
+  , hClose
+  , hGetContents
+  , hPutStr
+  , openFile
+  , openTempFile
+  , putStr
+  , putStrLn
+  , readFile
+  )
 
 someFunc :: IO ()
 someFunc = do
@@ -50,7 +58,7 @@ dispatch = [ ("add", add)
 
 add :: [String] -> IO ()
 add [fileName, todoItem] = appendFile fileName (todoItem ++ "\n")
-add _ = putStrLn "The add command takes exactly two arguments."
+add _                    = putStrLn "The add command takes exactly two arguments."
 
 
 view :: [String] -> IO ()

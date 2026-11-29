@@ -1,18 +1,24 @@
 {-# LANGUAGE GADTs #-}
 
 module Hfm.Application.Internal.Navigation
-  ( enterSelected, goToParent, previewSelected, changeDir, openView, resumeNavigation ) where
+  ( changeDir
+  , enterSelected
+  , goToParent
+  , openView
+  , previewSelected
+  , resumeNavigation
+  ) where
 
-import qualified Data.ByteString          as BS
-import           Data.Text.Encoding       (decodeUtf8With)
-import           Data.Text.Encoding.Error (lenientDecode)
+import Data.ByteString qualified as BS
+import Data.Text.Encoding (decodeUtf8With)
+import Data.Text.Encoding.Error (lenientDecode)
 
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Entry
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Entry
 
-import           System.FilePath         (takeDirectory, takeFileName, (</>))
+import System.FilePath (takeDirectory, takeFileName, (</>))
 
 enterSelected :: AppState -> Program (AppState, Lifecycle)
 enterSelected state = case selectedEntry state of

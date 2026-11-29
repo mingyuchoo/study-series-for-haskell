@@ -1,9 +1,9 @@
 module Lib
-    where
+  where
 
-import           Data.List (sort, transpose)
+import Data.List (sort, transpose)
 
-import           Flow      ((|>))
+import Flow ((|>))
 
 someFunc :: IO ()
 someFunc = do

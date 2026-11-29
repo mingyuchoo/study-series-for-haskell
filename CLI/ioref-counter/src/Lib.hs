@@ -1,9 +1,9 @@
 module Lib
-    where
+  where
 
-import           Data.Functor ((<&>))
-import           Data.IORef   (IORef, modifyIORef, newIORef, readIORef)
-import           Data.Kind    (Constraint, Type)
+import Data.Functor ((<&>))
+import Data.IORef (IORef, modifyIORef, newIORef, readIORef)
+import Data.Kind (Constraint, Type)
 
 type Counter :: Type -> Type
 newtype Counter a = Counter { counter :: IORef a }

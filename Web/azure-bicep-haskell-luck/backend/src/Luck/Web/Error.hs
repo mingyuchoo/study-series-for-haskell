@@ -1,15 +1,15 @@
 {-# LANGUAGE LambdaCase #-}
 
 module Luck.Web.Error
-    ( jsonErr
-    , toServerError
-    ) where
+  ( jsonErr
+  , toServerError
+  ) where
 
-import           Data.Aeson        (encode)
-import           Data.Text         (Text)
-import           Luck.Error        (DomainError (..))
-import           Luck.Types.Common (MessageResp (..))
-import           Servant
+import Data.Aeson (encode)
+import Data.Text (Text)
+import Luck.Error (DomainError (..))
+import Luck.Types.Common (MessageResp (..))
+import Servant
 
 toServerError :: DomainError -> ServerError
 toServerError = \case

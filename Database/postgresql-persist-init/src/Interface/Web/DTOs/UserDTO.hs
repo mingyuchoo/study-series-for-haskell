@@ -2,33 +2,34 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Interface.Web.DTOs.UserDTO
-    ( CreateUserRequestDTO (..)
-    , CreateUserResponseDTO (..)
-    , UpdateUserRequestDTO (..)
-    , UserResponseDTO (..)
-    , createUserRequestToUseCase
-    , updateUserRequestToUseCase
-    , userToResponseDTO
-    ) where
+  ( CreateUserRequestDTO (..)
+  , CreateUserResponseDTO (..)
+  , UpdateUserRequestDTO (..)
+  , UserResponseDTO (..)
+  , createUserRequestToUseCase
+  , updateUserRequestToUseCase
+  , userToResponseDTO
+  ) where
 
-import           Data.Aeson
-import           Data.Int                 (Int64)
-import           Data.Text                (Text)
+import Data.Aeson
+import Data.Int (Int64)
+import Data.Text (Text)
 
-import           Domain.Entities.User
+import Domain.Entities.User
 
-import           GHC.Generics             (Generic)
+import GHC.Generics (Generic)
 
-import qualified UseCases.User.CreateUser as UC
-import qualified UseCases.User.UpdateUser as UU
+import UseCases.User.CreateUser qualified as UC
+import UseCases.User.UpdateUser qualified as UU
 
-data UserResponseDTO = UserResponseDTO { userId         :: Int64
-                                       , userName       :: Text
-                                       , userEmail      :: Text
-                                       , userAge        :: Int
-                                       , userOccupation :: Text
-                                       }
-     deriving (Eq, Generic, Show)
+data UserResponseDTO = UserResponseDTO
+  { userId         :: Int64
+  , userName       :: Text
+  , userEmail      :: Text
+  , userAge        :: Int
+  , userOccupation :: Text
+  }
+  deriving (Eq, Generic, Show)
 
 instance ToJSON UserResponseDTO where
   toJSON (UserResponseDTO uid name email age occupation) =
@@ -49,12 +50,13 @@ instance FromJSON UserResponseDTO where
       <*> o .: "age"
       <*> o .: "occupation"
 
-data CreateUserRequestDTO = CreateUserRequestDTO { crName       :: Text
-                                                 , crEmail      :: Text
-                                                 , crAge        :: Int
-                                                 , crOccupation :: Text
-                                                 }
-     deriving (Eq, Generic, Show)
+data CreateUserRequestDTO = CreateUserRequestDTO
+  { crName       :: Text
+  , crEmail      :: Text
+  , crAge        :: Int
+  , crOccupation :: Text
+  }
+  deriving (Eq, Generic, Show)
 
 instance ToJSON CreateUserRequestDTO where
   toJSON (CreateUserRequestDTO name email age occupation) =
@@ -73,9 +75,10 @@ instance FromJSON CreateUserRequestDTO where
       <*> o .: "age"
       <*> o .: "occupation"
 
-data CreateUserResponseDTO = CreateUserResponseDTO { crUserId :: Int64
-                                                   }
-     deriving (Eq, Generic, Show)
+data CreateUserResponseDTO = CreateUserResponseDTO
+  { crUserId :: Int64
+  }
+  deriving (Eq, Generic, Show)
 
 instance ToJSON CreateUserResponseDTO where
   toJSON (CreateUserResponseDTO uid) = object ["id" .= uid]
@@ -85,12 +88,13 @@ instance FromJSON CreateUserResponseDTO where
     CreateUserResponseDTO
       <$> o .: "id"
 
-data UpdateUserRequestDTO = UpdateUserRequestDTO { urName       :: Maybe Text
-                                                 , urEmail      :: Maybe Text
-                                                 , urAge        :: Maybe Int
-                                                 , urOccupation :: Maybe Text
-                                                 }
-     deriving (Eq, Generic, Show)
+data UpdateUserRequestDTO = UpdateUserRequestDTO
+  { urName       :: Maybe Text
+  , urEmail      :: Maybe Text
+  , urAge        :: Maybe Int
+  , urOccupation :: Maybe Text
+  }
+  deriving (Eq, Generic, Show)
 
 instance ToJSON UpdateUserRequestDTO where
   toJSON (UpdateUserRequestDTO name email age occupation) =

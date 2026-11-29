@@ -1,10 +1,13 @@
 {-# LANGUAGE GADTs #-}
 
-module Hfm.Application.Startup (planStartup, resumeStartup) where
+module Hfm.Application.Startup
+  ( planStartup
+  , resumeStartup
+  ) where
 
-import           Hfm.Application.Error   (FileError)
-import           Hfm.Application.Program
-import           Hfm.Application.State
+import Hfm.Application.Error (FileError)
+import Hfm.Application.Program
+import Hfm.Application.State
 
 planStartup :: FilePath -> FilePath -> AppConfig -> (Int, Int) -> Program (Either FileError AppState)
 planStartup left right config size = Await (CanonicalizePath left)

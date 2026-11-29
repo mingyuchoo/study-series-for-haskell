@@ -1,12 +1,16 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Hfm.Tui.I18n (translate, renderStatus, renderFileError) where
+module Hfm.Tui.I18n
+  ( renderFileError
+  , renderStatus
+  , translate
+  ) where
 
-import qualified Data.Text              as T
+import Data.Text qualified as T
 
-import           Hfm.Application.Error  (FileError (..))
-import           Hfm.Application.Status (Status (..))
-import           Hfm.Domain.Language    (Language (..))
+import Hfm.Application.Error (FileError (..))
+import Hfm.Application.Status (Status (..))
+import Hfm.Domain.Language (Language (..))
 
 translate :: Language -> T.Text -> T.Text
 translate Korean value = value

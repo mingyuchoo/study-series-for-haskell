@@ -1,6 +1,6 @@
 module GitPuller.Infrastructure.Git
-  ( childEnvironment
-  , check
+  ( check
+  , childEnvironment
   , inspectRepository
   , pull
   ) where

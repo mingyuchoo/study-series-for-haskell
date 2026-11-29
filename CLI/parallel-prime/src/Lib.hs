@@ -1,10 +1,10 @@
 module Lib
-    where
+  where
 
-import           Control.Parallel
-import           Control.Parallel.Strategies
+import Control.Parallel
+import Control.Parallel.Strategies
 
-import           Data.Int
+import Data.Int
 
 
 isPrime :: Int32 -> Bool

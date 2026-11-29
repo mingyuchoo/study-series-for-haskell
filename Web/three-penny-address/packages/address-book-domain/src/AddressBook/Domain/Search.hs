@@ -1,11 +1,11 @@
 module AddressBook.Domain.Search
-    ( searchContacts
-    ) where
+  ( searchContacts
+  ) where
 
-import           Data.Text      (Text)
-import qualified Data.Text      as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           AddressBook.Domain.Contact (Contact (..))
+import AddressBook.Domain.Contact (Contact (..))
 
 searchContacts :: Text -> [Contact] -> [Contact]
 searchContacts searchTerm contacts =

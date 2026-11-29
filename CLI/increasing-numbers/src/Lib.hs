@@ -1,29 +1,29 @@
 module Lib
-    where
+  where
 
-import           Data.Kind (Constraint, Type)
+import Data.Kind (Constraint, Type)
 
 type TypeA :: Type
 data TypeA = DataA0
-     deriving (Show)
+  deriving (Show)
 
 type TypeB :: Type -> Type
 data TypeB a = DataB0
              | DataB1 a
-     deriving (Show)
+  deriving (Show)
 
 type TypeC :: Type -> Type
 data TypeC a = DataC0
              | DataC1 a
              | DataC2 a a
-     deriving (Show)
+  deriving (Show)
 
 type TypeD :: Type -> Type
 data TypeD a = DataD0
              | DataD1 a
              | DataD2 a a
              | DataD3 a a a
-     deriving (Show)
+  deriving (Show)
 
 type TypeClassA :: Type -> Constraint
 class TypeClassA a where
@@ -105,18 +105,20 @@ myFunctionD (DataD2 _ _)   = "TypeD - DataD2"
 myFunctionD (DataD3 _ _ _) = "TypeD - DataD3"
 
 type Car :: Type
-data Car = Car { company :: String
-               , model   :: String
-               , year    :: Int
-               }
-     deriving (Show)
+data Car = Car
+  { company :: String
+  , model   :: String
+  , year    :: Int
+  }
+  deriving (Show)
 
 type Passenger :: Type -> Type -> Type -> Type
-data Passenger a b c = Passenger { name   :: a
-                                 , gender :: b
-                                 , age    :: c
-                                 }
-     deriving (Show)
+data Passenger a b c = Passenger
+  { name   :: a
+  , gender :: b
+  , age    :: c
+  }
+  deriving (Show)
 
 tellCar :: Car -> String
 tellCar Car {company = c, model = m, year = y} =

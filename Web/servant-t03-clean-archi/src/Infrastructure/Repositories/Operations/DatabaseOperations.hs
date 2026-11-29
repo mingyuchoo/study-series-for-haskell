@@ -1,6 +1,5 @@
 module Infrastructure.Repositories.Operations.DatabaseOperations
-  (
-    initializeDatabase
+  ( initializeDatabase
   ) where
 
 

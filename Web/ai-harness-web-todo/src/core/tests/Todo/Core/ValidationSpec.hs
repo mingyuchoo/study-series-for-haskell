@@ -1,23 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Core.ValidationSpec (spec) where
+module Todo.Core.ValidationSpec
+  ( spec
+  ) where
 
-import qualified Data.Set as Set
-import qualified Data.Text as T
+import Data.Set qualified as Set
+import Data.Text qualified as T
 import Data.Time (addDays)
 import Test.Hspec (Spec, describe, it, shouldBe)
 import Todo.Core.Gen (fixedToday)
 import Todo.Core.Types (ListId (..), Tag (..), Title (..))
-import Todo.Core.Validation (
-  ValidationError (..),
-  maxTagLength,
-  maxTitleLength,
-  mkListId,
-  mkTag,
-  mkTags,
-  mkTitle,
-  validateDueOn,
- )
+import Todo.Core.Validation
+  ( ValidationError (..)
+  , maxTagLength
+  , maxTitleLength
+  , mkListId
+  , mkTag
+  , mkTags
+  , mkTitle
+  , validateDueOn
+  )
 
 spec :: Spec
 spec = describe "Todo.Core.Validation" $ do

@@ -1,16 +1,15 @@
 module Blog.Auth
-  (
-    hashPassword
-  , verifyPassword
-  , AuthUser
+  ( AuthUser
   , authedUser
+  , hashPassword
+  , hmacHex
   , makeSessionValue
+  , renderClearSetCookie
+  , renderSessionSetCookie
   , resolveSession
   , sessionCookieName
-  , renderSessionSetCookie
-  , renderClearSetCookie
   , sessionTtlSeconds
-  , hmacHex
+  , verifyPassword
   ) where
 
 import Crypto.Hash.Algorithms (SHA256)

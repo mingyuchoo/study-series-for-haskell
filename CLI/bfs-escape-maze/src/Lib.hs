@@ -1,12 +1,12 @@
 module Lib
-    where
+  where
 
-import           Control.Lens (element, (&), (.~))
+import Control.Lens (element, (&), (.~))
 
-import           Data.Kind    (Type)
-import           Data.Maybe   (mapMaybe)
+import Data.Kind (Type)
+import Data.Maybe (mapMaybe)
 
-import           Flow         ((<|))
+import Flow ((<|))
 
 someFunc :: IO ()
 someFunc = putStrLn "someFunc"

@@ -1,28 +1,30 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Core.FilterSpec (spec) where
+module Todo.Core.FilterSpec
+  ( spec
+  ) where
 
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Time (addDays)
 import Test.Hspec (Spec, describe, it, shouldBe)
-import Todo.Core.Filter (
-  SortOrder (..),
-  StatusFilter (..),
-  TodoFilter (..),
-  applyFilter,
-  emptyFilter,
-  matches,
-  resolveStatusFilter,
- )
+import Todo.Core.Filter
+  ( SortOrder (..)
+  , StatusFilter (..)
+  , TodoFilter (..)
+  , applyFilter
+  , emptyFilter
+  , matches
+  , resolveStatusFilter
+  )
 import Todo.Core.Gen (fixedToday, sampleTodo)
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Tag (..),
-  Todo (..),
-  TodoId (..),
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Todo (..)
+  , TodoId (..)
+  )
 
 pending1 :: Todo
 pending1 = (sampleTodo 1){todoTags = Set.fromList [Tag "work"]}

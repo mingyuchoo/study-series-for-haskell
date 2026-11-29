@@ -1,18 +1,18 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LibSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
-import qualified Data.Text        as T
+import Data.Text qualified as T
 
-import           Lib
+import Lib
 
-import           System.Directory (doesFileExist, removeFile)
+import System.Directory (doesFileExist, removeFile)
 
-import           Test.Hspec
+import Test.Hspec
 
-import           Text.XML
+import Text.XML
 
 spec :: Spec
 spec = do

@@ -3,41 +3,43 @@
 {-# LANGUAGE OverloadedStrings  #-}
 
 module LSP.Diagnostics
-    (
-      DiagnosticInfo (..)
-    , DiagnosticSeverity (..)
-    , analyzeDiagnostics
-    , detectSyntaxErrors
-    , publishDiagnostics
-    , toLspDiagnostic
-    , classifySyntaxError
-    ) where
+  ( DiagnosticInfo (..)
+  , DiagnosticSeverity (..)
+  , analyzeDiagnostics
+  , classifySyntaxError
+  , detectSyntaxErrors
+  , publishDiagnostics
+  , toLspDiagnostic
+  ) where
 
-import           Analysis.Parser               (ParseError (..),
-                                                ParsedModule (..), parseModule)
+import Analysis.Parser (ParseError (..), ParsedModule (..), parseModule)
 
-import           Data.Text                     (Text)
-import qualified Data.Text                     as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Flow                          ((<|))
+import Flow ((<|))
 
-import           GHC.Generics                  (Generic)
+import GHC.Generics (Generic)
 
-import           Language.LSP.Protocol.Message (SMethod (SMethod_TextDocumentPublishDiagnostics))
-import           Language.LSP.Protocol.Types   (Diagnostic (..),
-                                                DiagnosticSeverity (..),
-                                                Position (..),
-                                                PublishDiagnosticsParams (..),
-                                                Range (..), Uri)
-import           Language.LSP.Server           (LspM, sendNotification)
+import Language.LSP.Protocol.Message (SMethod (SMethod_TextDocumentPublishDiagnostics))
+import Language.LSP.Protocol.Types
+  ( Diagnostic (..)
+  , DiagnosticSeverity (..)
+  , Position (..)
+  , PublishDiagnosticsParams (..)
+  , Range (..)
+  , Uri
+  )
+import Language.LSP.Server (LspM, sendNotification)
 
-data DiagnosticInfo = DiagnosticInfo { diagRange    :: Range
-                                     , diagSeverity :: DiagnosticSeverity
-                                     , diagMessage  :: Text
-                                     , diagCode     :: Maybe Text
-                                     , diagSource   :: Text
-                                     }
-     deriving (Eq, Generic, Show)
+data DiagnosticInfo = DiagnosticInfo
+  { diagRange    :: Range
+  , diagSeverity :: DiagnosticSeverity
+  , diagMessage  :: Text
+  , diagCode     :: Maybe Text
+  , diagSource   :: Text
+  }
+  deriving (Eq, Generic, Show)
 
 analyzeDiagnostics :: ParsedModule -> [DiagnosticInfo]
 analyzeDiagnostics parsedModule =

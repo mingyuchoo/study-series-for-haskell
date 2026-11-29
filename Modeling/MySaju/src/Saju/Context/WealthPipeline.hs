@@ -1,30 +1,25 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE LambdaCase      #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.WealthPipeline
-  (
-    WealthPipelineContext (..)
-  , mkWealthPipelineContext
-
-  , MindStage (..)
+  ( AssetStage (..)
   , DecisionStage (..)
-  , ProductStage (..)
-  , AssetStage (..)
   , GovernanceStage (..)
-
+  , MindStage (..)
+  , PipelineCommand (..)
+  , PipelineError (..)
+  , PipelineEvent (..)
   , PipelineStage (..)
   , PipelineState (..)
-  , PipelineCommand (..)
-  , PipelineEvent (..)
-  , PipelineError (..)
-
+  , ProductStage (..)
+  , WealthPipelineContext (..)
+  , mkWealthPipelineContext
   , pipelineStageOf
+  , runWealthPipeline
+  , standardPipelineCommands
   , transitionPipeline
   , wealthPipelineMachine
-  , standardPipelineCommands
-  , runWealthPipeline
-  )
-where
+  ) where
 
 import Saju.DCI.Roles
   ( AssetMonetizer (..)
@@ -39,14 +34,7 @@ import Saju.DCI.Roles
   , ValueProducer (..)
   )
 import Saju.Domain.Core (Person)
-import Saju.Domain.ValueFlow
-  ( Asset
-  , Decision
-  , Governance
-  , Information
-  , Mind
-  , Product
-  )
+import Saju.Domain.ValueFlow (Asset, Decision, Governance, Information, Mind, Product)
 import Saju.StateMachine.Core
   ( ExecutionFailure
   , ExecutionTrace
@@ -56,10 +44,10 @@ import Saju.StateMachine.Core
   )
 
 data WealthPipelineContext = WealthPipelineContext
-  { inputRole :: InputActor
-  , selfRole :: SelfActor
-  , outputRole :: OutputActor
-  , valueRole :: ValueActor
+  { inputRole   :: InputActor
+  , selfRole    :: SelfActor
+  , outputRole  :: OutputActor
+  , valueRole   :: ValueActor
   , controlRole :: ControlActor
   }
   deriving (Show, Eq)
@@ -81,85 +69,72 @@ data MindStage = MindStage
   deriving (Show, Eq)
 
 data DecisionStage = DecisionStage
-  { dsInfo :: Information
-  , dsMind :: Mind
+  { dsInfo     :: Information
+  , dsMind     :: Mind
   , dsDecision :: Decision
   }
   deriving (Show, Eq)
 
 data ProductStage = ProductStage
-  { psInfo :: Information
-  , psMind :: Mind
+  { psInfo     :: Information
+  , psMind     :: Mind
   , psDecision :: Decision
-  , psProduct :: Product
+  , psProduct  :: Product
   }
   deriving (Show, Eq)
 
 data AssetStage = AssetStage
-  { asInfo :: Information
-  , asMind :: Mind
+  { asInfo     :: Information
+  , asMind     :: Mind
   , asDecision :: Decision
-  , asProduct :: Product
-  , asAsset :: Asset
+  , asProduct  :: Product
+  , asAsset    :: Asset
   }
   deriving (Show, Eq)
 
 data GovernanceStage = GovernanceStage
-  { gsInfo :: Information
-  , gsMind :: Mind
-  , gsDecision :: Decision
-  , gsProduct :: Product
-  , gsAsset :: Asset
+  { gsInfo       :: Information
+  , gsMind       :: Mind
+  , gsDecision   :: Decision
+  , gsProduct    :: Product
+  , gsAsset      :: Asset
   , gsGovernance :: Governance
   }
   deriving (Show, Eq)
 
-data PipelineStage
-  = StageAwaitingInformation
-  | StageMindFormed
-  | StageDecisionMade
-  | StageProductCreated
-  | StageAssetMonetized
-  | StageGovernanceEstablished
+data PipelineStage = StageAwaitingInformation | StageMindFormed | StageDecisionMade | StageProductCreated | StageAssetMonetized | StageGovernanceEstablished
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data PipelineState
-  = AwaitingInformation Information
-  | MindFormed MindStage
-  | DecisionMade DecisionStage
-  | ProductCreated ProductStage
-  | AssetMonetized AssetStage
-  | GovernanceEstablished GovernanceStage
+data PipelineState = AwaitingInformation Information
+                   | MindFormed MindStage
+                   | DecisionMade DecisionStage
+                   | ProductCreated ProductStage
+                   | AssetMonetized AssetStage
+                   | GovernanceEstablished GovernanceStage
   deriving (Show, Eq)
 
-data PipelineCommand
-  = InterpretInformation
-  | ProcessDecision
-  | ProduceOutput
-  | MonetizeProduct
-  | EstablishGovernance
+data PipelineCommand = InterpretInformation | ProcessDecision | ProduceOutput | MonetizeProduct | EstablishGovernance
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data PipelineEvent
-  = InformationInterpreted Mind
-  | DecisionProcessed Decision
-  | OutputProduced Product
-  | ProductMonetized Asset
-  | GovernanceCompleted Governance
+data PipelineEvent = InformationInterpreted Mind
+                   | DecisionProcessed Decision
+                   | OutputProduced Product
+                   | ProductMonetized Asset
+                   | GovernanceCompleted Governance
   deriving (Show, Eq)
 
 data PipelineError = InvalidPipelineTransition
-  { errCurrentStage :: PipelineStage
+  { errCurrentStage     :: PipelineStage
   , errAttemptedCommand :: PipelineCommand
   }
   deriving (Show, Eq)
 
 pipelineStageOf :: PipelineState -> PipelineStage
-pipelineStageOf (AwaitingInformation _) = StageAwaitingInformation
-pipelineStageOf (MindFormed _) = StageMindFormed
-pipelineStageOf (DecisionMade _) = StageDecisionMade
-pipelineStageOf (ProductCreated _) = StageProductCreated
-pipelineStageOf (AssetMonetized _) = StageAssetMonetized
+pipelineStageOf (AwaitingInformation _)   = StageAwaitingInformation
+pipelineStageOf (MindFormed _)            = StageMindFormed
+pipelineStageOf (DecisionMade _)          = StageDecisionMade
+pipelineStageOf (ProductCreated _)        = StageProductCreated
+pipelineStageOf (AssetMonetized _)        = StageAssetMonetized
 pipelineStageOf (GovernanceEstablished _) = StageGovernanceEstablished
 
 transitionPipeline

@@ -1,21 +1,22 @@
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Crypto.Hash            (Digest, MD5, hash)
+import Crypto.Hash (Digest, MD5, hash)
 
-import           Data.ByteArray         (convert)
-import           Data.ByteString        (ByteString)
-import qualified Data.ByteString.Base16 as B16
-import qualified Data.ByteString.Char8  as BS
-import           Data.Kind              (Type)
-import           Data.Text              (Text)
-import qualified Data.Text.Encoding     as TE
+import Data.ByteArray (convert)
+import Data.ByteString (ByteString)
+import Data.ByteString.Base16 qualified as B16
+import Data.ByteString.Char8 qualified as BS
+import Data.Kind (Type)
+import Data.Text (Text)
+import Data.Text.Encoding qualified as TE
 
 
 type Image :: Type
-data Image = Image { hex :: String
-                   }
+data Image = Image
+  { hex :: String
+  }
 
 someFunc :: IO ()
 someFunc = do

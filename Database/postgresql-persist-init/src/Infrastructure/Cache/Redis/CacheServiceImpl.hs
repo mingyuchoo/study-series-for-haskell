@@ -3,24 +3,24 @@
 {-# LANGUAGE OverloadedStrings     #-}
 
 module Infrastructure.Cache.Redis.CacheServiceImpl
-    ( RedisCacheService (..)
-    , RedisInfo
-    , localRedisInfo
-    , runRedisCacheService
-    ) where
+  ( RedisCacheService (..)
+  , RedisInfo
+  , localRedisInfo
+  , runRedisCacheService
+  ) where
 
-import           Control.Exception            (SomeException, try)
-import           Control.Monad.IO.Class       (MonadIO, liftIO)
-import           Control.Monad.Reader         (ReaderT, ask, runReaderT)
+import Control.Exception (SomeException, try)
+import Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Monad.Reader (ReaderT, ask, runReaderT)
 
-import           Data.ByteString              (ByteString)
-import           Data.ByteString.Char8        (pack, unpack)
-import           Data.Int                     (Int64)
+import Data.ByteString (ByteString)
+import Data.ByteString.Char8 (pack, unpack)
+import Data.Int (Int64)
 
-import           Database.Redis
+import Database.Redis
 
-import           Domain.Entities.User
-import           Domain.Services.CacheService
+import Domain.Entities.User
+import Domain.Services.CacheService
 
 type RedisInfo = ConnectInfo
 
@@ -28,7 +28,7 @@ localRedisInfo :: RedisInfo
 localRedisInfo = defaultConnectInfo
 
 newtype RedisCacheService a = RedisCacheService (ReaderT RedisInfo IO a)
-     deriving (Applicative, Functor, Monad, MonadIO)
+  deriving (Applicative, Functor, Monad, MonadIO)
 
 runRedisCacheService :: RedisInfo -> RedisCacheService a -> IO a
 runRedisCacheService redisInfo (RedisCacheService action) = runReaderT action redisInfo

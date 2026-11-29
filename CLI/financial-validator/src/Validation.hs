@@ -1,17 +1,17 @@
 module Validation
-    ( approveTransaction
-    , processTransaction
-    , rejectTransaction
-    , updateAccountBalance
-    , validateAccountStatus
-    , validateAmount
-    , validateBalance
-    , validateDailyLimit
-    , validateTransaction
-    , withValidation
-    ) where
+  ( approveTransaction
+  , processTransaction
+  , rejectTransaction
+  , updateAccountBalance
+  , validateAccountStatus
+  , validateAmount
+  , validateBalance
+  , validateDailyLimit
+  , validateTransaction
+  , withValidation
+  ) where
 
-import           Types
+import Types
 
 validateTransaction :: Account -> Transaction -> ValidationResult
 validateTransaction account tx =

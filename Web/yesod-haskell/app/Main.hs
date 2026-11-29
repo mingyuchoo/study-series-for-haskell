@@ -1,5 +1,5 @@
 module Main
-where
+  where
 
 import Application (appMain)
 import System.IO (hSetEncoding, stderr, stdout, utf8)

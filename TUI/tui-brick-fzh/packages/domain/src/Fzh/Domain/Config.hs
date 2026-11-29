@@ -1,24 +1,24 @@
 module Fzh.Domain.Config
-    ( ConfigResult (..)
-    , KeyBindingConfig (..)
-    , KeyBindingStyle (..)
-    , defaultKeyBindingConfig
-    , parseBindingStyle
-    , resolvedConfig
-    ) where
+  ( ConfigResult (..)
+  , KeyBindingConfig (..)
+  , KeyBindingStyle (..)
+  , defaultKeyBindingConfig
+  , parseBindingStyle
+  , resolvedConfig
+  ) where
 
-import           Fzh.Domain.Unicode (lowercase)
+import Fzh.Domain.Unicode (lowercase)
 
 data KeyBindingStyle = Emacs | Vim
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 newtype KeyBindingConfig = KeyBindingConfig { bindingStyle :: KeyBindingStyle }
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data ConfigResult = ConfigLoaded KeyBindingConfig
                   | ConfigMissing
                   | ConfigInvalid String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 defaultKeyBindingConfig :: KeyBindingConfig
 defaultKeyBindingConfig = KeyBindingConfig Emacs

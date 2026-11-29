@@ -1,6 +1,8 @@
-module Hfm.Domain.SearchPolicy (shouldExclude) where
+module Hfm.Domain.SearchPolicy
+  ( shouldExclude
+  ) where
 
-import           System.FilePath (takeFileName)
+import System.FilePath (takeFileName)
 
 excludePatterns :: [String]
 excludePatterns =

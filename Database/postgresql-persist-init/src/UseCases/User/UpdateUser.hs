@@ -1,31 +1,33 @@
 {-# LANGUAGE FlexibleContexts #-}
 
 module UseCases.User.UpdateUser
-    ( UpdateUserRequest (..)
-    , UpdateUserResponse (..)
-    , UpdateUserUseCase (..)
-    , updateUserUseCase
-    , updateUserWithCacheUseCase
-    ) where
+  ( UpdateUserRequest (..)
+  , UpdateUserResponse (..)
+  , UpdateUserUseCase (..)
+  , updateUserUseCase
+  , updateUserWithCacheUseCase
+  ) where
 
-import           Data.Text                          (Text)
+import Data.Text (Text)
 
-import           Domain.Entities.User
-import           Domain.Repositories.UserRepository
-import qualified Domain.Repositories.UserRepository as Repo
-import           Domain.Services.CacheService
+import Domain.Entities.User
+import Domain.Repositories.UserRepository
+import Domain.Repositories.UserRepository qualified as Repo
+import Domain.Services.CacheService
 
-data UpdateUserRequest = UpdateUserRequest { urUserId     :: UserId
-                                           , urName       :: Maybe Text
-                                           , urEmail      :: Maybe Text
-                                           , urAge        :: Maybe Int
-                                           , urOccupation :: Maybe Text
-                                           }
-     deriving (Eq, Show)
+data UpdateUserRequest = UpdateUserRequest
+  { urUserId     :: UserId
+  , urName       :: Maybe Text
+  , urEmail      :: Maybe Text
+  , urAge        :: Maybe Int
+  , urOccupation :: Maybe Text
+  }
+  deriving (Eq, Show)
 
-data UpdateUserResponse = UpdateUserResponse { urSuccess :: Bool
-                                             }
-     deriving (Eq, Show)
+data UpdateUserResponse = UpdateUserResponse
+  { urSuccess :: Bool
+  }
+  deriving (Eq, Show)
 
 class (Monad m) => UpdateUserUseCase m where
   executeUpdateUser :: UpdateUserRequest -> m (Either Text UpdateUserResponse)

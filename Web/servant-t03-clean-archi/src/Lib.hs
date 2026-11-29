@@ -1,9 +1,8 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Lib
-  (
-    appRunner
+  ( appRunner
   ) where
 
 

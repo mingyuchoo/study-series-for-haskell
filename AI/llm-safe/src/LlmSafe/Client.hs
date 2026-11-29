@@ -1,11 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LlmSafe.Client
-  (
-    callLlm
+  ( callLlm
   , callLlmN
   , callLlmWithRetry
-
   , mockCallLlm
   ) where
 

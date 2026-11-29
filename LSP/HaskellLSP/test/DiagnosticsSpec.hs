@@ -1,17 +1,17 @@
 module DiagnosticsSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
+import Analysis.Parser
 import Flow ((<|))
-import           Analysis.Parser
 
-import qualified Data.Text                   as T
+import Data.Text qualified as T
 
-import           LSP.Diagnostics
+import LSP.Diagnostics
 
-import           Language.LSP.Protocol.Types (Position (..), Range (..))
+import Language.LSP.Protocol.Types (Position (..), Range (..))
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = describe "Diagnostics Engine" <| do

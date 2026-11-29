@@ -1,8 +1,10 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Test.Hspec (hspec)
-import qualified Todo.Cli.OptionsSpec
-import qualified Todo.Cli.RenderSpec
+import Todo.Cli.OptionsSpec qualified
+import Todo.Cli.RenderSpec qualified
 
 main :: IO ()
 main = hspec $ do

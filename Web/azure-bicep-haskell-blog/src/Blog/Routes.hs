@@ -1,36 +1,35 @@
 module Blog.Routes
-  (
-    home
-  , health
-  , signup
+  ( health
+  , home
   , login
   , logout
-  , signupVerify
-  , signupResend
+  , postByIdPattern
+  , postDeletePath
+  , postDeletePattern
+  , postDraftPath
+  , postDraftPattern
+  , postEditPath
+  , postEditPattern
+  , postPath
+  , postPreviewPath
+  , postPreviewPattern
+  , postsCollection
+  , postsDraft
+  , postsNew
+  , postsPreview
+  , previewFragment
   , profile
   , profilePassword
   , profileTheme
-  , postsNew
-  , postsCollection
-  , postsPreview
-  , postsDraft
-  , previewFragment
+  , signup
+  , signupResend
+  , signupVerify
   , staticAppCss
   , staticAuthCss
-  , staticThemeToggle
   , staticOrgEditor
+  , staticThemeToggle
   , userByIdPattern
-  , postByIdPattern
-  , postEditPattern
-  , postPreviewPattern
-  , postDraftPattern
-  , postDeletePattern
   , userPath
-  , postPath
-  , postEditPath
-  , postPreviewPath
-  , postDraftPath
-  , postDeletePath
   ) where
 
 import Data.String (IsString, fromString)

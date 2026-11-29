@@ -1,11 +1,15 @@
 {-# LANGUAGE GADTs #-}
 
 module Hfm.Application.Internal.PanelRefresh
-  ( refreshAll, toggleHidden, finish, resumeRefresh ) where
+  ( finish
+  , refreshAll
+  , resumeRefresh
+  , toggleHidden
+  ) where
 
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status (Status)
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status (Status)
 
 refreshAll :: AppState -> Program (AppState, Lifecycle)
 refreshAll state = refreshWith (stShowHidden state) state

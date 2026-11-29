@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Server
-  ( server
-  , api
+  ( api
+  , server
   ) where
 
 import Order

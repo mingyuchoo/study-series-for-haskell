@@ -1,12 +1,12 @@
 module Hfm.DevTools.Architecture
   ( Workspace
-  , workspaceFolders
   , checkWorkspace
+  , workspaceFolders
   ) where
 
-import           Data.Char  (isAlphaNum, isLower, isSpace, isUpper)
-import           Data.List  (intercalate, isPrefixOf, nub, sort, (\\))
-import           Data.Maybe (isJust)
+import Data.Char (isAlphaNum, isLower, isSpace, isUpper)
+import Data.List (intercalate, isPrefixOf, nub, sort, (\\))
+import Data.Maybe (isJust)
 
 type Workspace = [(FilePath, String)]
 
@@ -44,7 +44,7 @@ checkWorkspace workspace = concatMap checkRegistration ["stack.yaml", "cabal.pro
           sourceRoot = folder ++ if name == "hfm" then "/app/" else "/src/"
           sources = [(path, contents) | (path, contents) <- workspace, sourceRoot `isPrefixOf` path]
           checkManifest = case lookup manifestPath workspace of
-            Nothing -> [manifestPath ++ " missing"]
+            Nothing       -> [manifestPath ++ " missing"]
             Just contents -> checkDependencies name allowed (dependencies contents)
       in checkManifest ++ concat [checkSource name layers (moduleName (drop (length sourceRoot) path)) path contents | (path, contents) <- sources]
 

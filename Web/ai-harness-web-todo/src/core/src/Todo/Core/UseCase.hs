@@ -1,38 +1,33 @@
 {-# LANGUAGE DerivingStrategies #-}
 
-module Todo.Core.UseCase (
-  UseCaseError (..),
-  StatusChange (..),
-  addTodo,
-  listTodos,
-  getTodo,
-  changeStatus,
-  startTodo,
-  completeTodo,
-  reopenTodo,
-  archiveTodo,
-  updateTodo,
-  deleteTodo,
-) where
+module Todo.Core.UseCase
+  ( StatusChange (..)
+  , UseCaseError (..)
+  , addTodo
+  , archiveTodo
+  , changeStatus
+  , completeTodo
+  , deleteTodo
+  , getTodo
+  , listTodos
+  , reopenTodo
+  , startTodo
+  , updateTodo
+  ) where
 
 import Data.Maybe (fromMaybe)
 import Data.Time (UTCTime)
 import Todo.Core.Filter (SortOrder, TodoFilter, applyFilter)
-import Todo.Core.Repository (
-  NewTodo,
-  TodoPatch (..),
-  TodoRepository (..),
- )
+import Todo.Core.Repository (NewTodo, TodoPatch (..), TodoRepository (..))
 import Todo.Core.Status (TransitionError (..), transition)
 import Todo.Core.Types (Status (..), Todo (..), TodoId)
 
-data UseCaseError
-  = TodoNotFound TodoId
-  | InvalidTransition TodoId TransitionError
+data UseCaseError = TodoNotFound TodoId
+                  | InvalidTransition TodoId TransitionError
   deriving stock (Eq, Show)
 
 data StatusChange = StatusChange
-  { changedTodo :: Todo
+  { changedTodo      :: Todo
   , statusWasChanged :: Bool
   }
   deriving stock (Eq, Show)

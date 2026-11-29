@@ -1,27 +1,24 @@
 {-# LANGUAGE GADTs #-}
 
 module Hfm.Application.Machine
-  ( resume
-  , refreshAll
-  , changeDir
-  , openView
+  ( changeDir
   , finish
+  , openView
   , persistSettings
+  , refreshAll
+  , resume
   ) where
 
-import           Hfm.Application.Error                 (FileError)
-import           Hfm.Application.Internal.Files        (resumeFiles)
-import           Hfm.Application.Internal.Navigation   (changeDir, openView,
-                                                        resumeNavigation)
-import           Hfm.Application.Internal.PanelRefresh (finish, refreshAll,
-                                                        resumeRefresh)
-import           Hfm.Application.Internal.Process      (resumeProcess)
-import           Hfm.Application.Internal.Settings     (persistSettings,
-                                                        resumeSettings)
-import           Hfm.Application.Program
-import           Hfm.Application.Startup               (resumeStartup)
-import           Hfm.Application.State
-import           Hfm.Application.Status                (Status (Failed))
+import Hfm.Application.Error (FileError)
+import Hfm.Application.Internal.Files (resumeFiles)
+import Hfm.Application.Internal.Navigation (changeDir, openView, resumeNavigation)
+import Hfm.Application.Internal.PanelRefresh (finish, refreshAll, resumeRefresh)
+import Hfm.Application.Internal.Process (resumeProcess)
+import Hfm.Application.Internal.Settings (persistSettings, resumeSettings)
+import Hfm.Application.Program
+import Hfm.Application.Startup (resumeStartup)
+import Hfm.Application.State
+import Hfm.Application.Status (Status (Failed))
 
 resume :: Phase response result -> Either FileError response -> Program result
 resume ReturningResponse result = Done result

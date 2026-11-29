@@ -1,17 +1,27 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.ViewSpec (spec) where
+module Todo.Web.ViewSpec
+  ( spec
+  ) where
 
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as Text
-import qualified Data.Text.Lazy as LazyText
+import Data.Text qualified as Text
+import Data.Text.Lazy qualified as LazyText
 import Data.Time (addDays)
 import Lucid (Html, renderText)
 import Test.Hspec
 import Todo.Core.Filter (SortOrder (..), applyFilter, emptyFilter)
 import Todo.Core.Status (allowedTransitions)
-import Todo.Core.Types (Priority (..), Status (..), Tag (..), Title (..), Todo (..), TodoId (..), statusName)
+import Todo.Core.Types
+  ( Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  , statusName
+  )
 import Todo.Web.Gen (fixedToday, sampleTodo)
 import Todo.Web.Route (emptyListQuery, listFilter)
 import Todo.Web.View

@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Data.Maybe (fromMaybe)
 import Network.Wai.Handler.Warp (defaultSettings, runSettings, setHost, setPort)

@@ -4,10 +4,7 @@ module Main
   ( main
   ) where
 
-import Data.Either
-  ( isLeft
-  , isRight
-  )
+import Data.Either (isLeft, isRight)
 import Data.Text (pack)
 import Flow ((<|))
 import Test.Hspec

@@ -1,11 +1,29 @@
-module AddressBook.Http (addressBookApplication) where
+module AddressBook.Http
+  ( addressBookApplication
+  ) where
 
 import AddressBook.Application
-  ( ContactError (..), ContactRepository (..), listContacts, removeContact, saveContact )
+  ( ContactError (..)
+  , ContactRepository (..)
+  , listContacts
+  , removeContact
+  , saveContact
+  )
 import AddressBook.Domain.Contact (Contact (..), ContactId (..))
 import AddressBook.Domain.Validation (ValidationError (..))
 import Control.Monad (join)
-import Data.Aeson (FromJSON (parseJSON), ToJSON, Value, eitherDecode, encode, object, withObject, (.:), (.:?), (.=))
+import Data.Aeson
+  ( FromJSON (parseJSON)
+  , ToJSON
+  , Value
+  , eitherDecode
+  , encode
+  , object
+  , withObject
+  , (.:)
+  , (.:?)
+  , (.=)
+  )
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8')
@@ -47,7 +65,7 @@ addressBookApplication staticDirectory repository request respond =
       | otherwise -> respond $ errorResponse status415 "Expected application/json."
     ("DELETE", ["api", "contacts", identifier]) ->
       case parseContactId identifier of
-        Nothing -> respond $ errorResponse status400 "Invalid contact identifier."
+        Nothing  -> respond $ errorResponse status400 "Invalid contact identifier."
         Just key -> removeContact repository key >>= respond . mutationResponse
     _ -> respond $ errorResponse status404 "Not found."
   where

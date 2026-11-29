@@ -1,16 +1,16 @@
 module Luck.Domain.Checklist
-    ( ChecklistItem (..)
-    , catalogKeys
-    , sanitize
-    , total
-    , validateChecklistLabel
-    ) where
+  ( ChecklistItem (..)
+  , catalogKeys
+  , sanitize
+  , total
+  , validateChecklistLabel
+  ) where
 
-import           Data.Char  (isSpace)
-import qualified Data.Set   as Set
-import           Data.Text  (Text)
-import qualified Data.Text  as T
-import           Luck.Error (DomainError (..))
+import Data.Char (isSpace)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Luck.Error (DomainError (..))
 
 data ChecklistItem = ChecklistItem
   { chKey    :: Text

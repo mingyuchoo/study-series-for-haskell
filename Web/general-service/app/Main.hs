@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Control.Exception (bracket)
 import Control.Monad (when)
@@ -13,14 +15,8 @@ import Domain.Task
   , TaskOwner (..)
   , Urgency (..)
   )
-import Infrastructure.SQLiteDatabase
-  ( closeSQLiteDatabase
-  , openSQLiteDatabase
-  )
-import Infrastructure.SQLiteTaskRepository
-  ( newSQLiteTaskRepository
-  , seedInitialTasks
-  )
+import Infrastructure.SQLiteDatabase (closeSQLiteDatabase, openSQLiteDatabase)
+import Infrastructure.SQLiteTaskRepository (newSQLiteTaskRepository, seedInitialTasks)
 import Infrastructure.SQLiteUserRepository (newSQLiteUserRepository)
 import Interface.Http.TaskRoutes (application)
 import Network.Wai.Handler.Warp (run)

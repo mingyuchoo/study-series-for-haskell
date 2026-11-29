@@ -1,59 +1,58 @@
-{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DerivingStrategies         #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE OverloadedStrings          #-}
 
-module Todo.Store.Sqlite (
-  SqliteT,
-  runSqlite,
-  openStore,
-  closeStore,
-  withStore,
-
-  StoreError (..),
-) where
+module Todo.Store.Sqlite
+  ( SqliteT
+  , StoreError (..)
+  , closeStore
+  , openStore
+  , runSqlite
+  , withStore
+  ) where
 
 import Control.Exception (Exception, throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
 import Control.Monad.Reader (ReaderT (..), ask)
 import Data.Int (Int64)
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
+import Data.Map.Strict qualified as Map
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time (Day, UTCTime, getCurrentTime)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
-import Database.SQLite.Simple (
-  Connection,
-  FromRow (..),
-  Only (..),
-  Query (..),
-  changes,
-  close,
-  execute,
-  executeMany,
-  field,
-  lastInsertRowId,
-  open,
-  query,
-  query_,
-  withTransaction,
- )
+import Database.SQLite.Simple
+  ( Connection
+  , FromRow (..)
+  , Only (..)
+  , Query (..)
+  , changes
+  , close
+  , execute
+  , executeMany
+  , field
+  , lastInsertRowId
+  , open
+  , query
+  , query_
+  , withTransaction
+  )
 import Todo.Core.Repository (NewTodo (..), TodoRepository (..))
-import Todo.Core.Types (
-  ListId (..),
-  Priority,
-  Status (..),
-  Tag (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
-  priorityFromName,
-  priorityName,
-  statusFromName,
-  statusName,
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  , priorityFromName
+  , priorityName
+  , statusFromName
+  , statusName
+  )
 import Todo.Store.Migration (applySchema, configureConnection, withBusyRetry)
 
 newtype StoreError = CorruptedRow Text
@@ -88,12 +87,12 @@ withStore path action = do
 
 
 data TodoRow = TodoRow
-  { rowId :: Int
-  , rowTitle :: Text
-  , rowListId :: Text
-  , rowStatus :: Text
-  , rowPriority :: Text
-  , rowDueOn :: Maybe Text
+  { rowId        :: Int
+  , rowTitle     :: Text
+  , rowListId    :: Text
+  , rowStatus    :: Text
+  , rowPriority  :: Text
+  , rowDueOn     :: Maybe Text
   , rowCreatedAt :: Text
   , rowUpdatedAt :: Text
   }
@@ -117,22 +116,22 @@ selectColumns = "id, title, list_id, status, priority, due_on, created_at, updat
 decodeStatus :: Int -> Text -> IO Status
 decodeStatus tid raw = case statusFromName raw of
   Just status -> pure status
-  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 상태: " <> raw))
+  Nothing     -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 상태: " <> raw))
 
 decodePriority :: Int -> Text -> IO Priority
 decodePriority tid raw = case priorityFromName raw of
   Just priority -> pure priority
-  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 우선순위: " <> raw))
+  Nothing       -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 우선순위: " <> raw))
 
 decodeDay :: Int -> Text -> IO Day
 decodeDay tid raw = case iso8601ParseM (T.unpack raw) of
   Just day -> pure day
-  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "날짜 형식 오류: " <> raw))
+  Nothing  -> throwIO (CorruptedRow (rowLabel tid <> "날짜 형식 오류: " <> raw))
 
 decodeTime :: Int -> Text -> IO UTCTime
 decodeTime tid raw = case iso8601ParseM (T.unpack raw) of
   Just time -> pure time
-  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "시각 형식 오류: " <> raw))
+  Nothing   -> throwIO (CorruptedRow (rowLabel tid <> "시각 형식 오류: " <> raw))
 
 rowLabel :: Int -> Text
 rowLabel tid = "todos.id=" <> T.pack (show tid) <> ": "

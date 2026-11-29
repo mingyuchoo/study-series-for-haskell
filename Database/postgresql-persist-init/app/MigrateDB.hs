@@ -1,14 +1,14 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl (localConnString,
-                                                                           migrateDB)
+import Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
+  ( localConnString
+  , migrateDB
+  )
 
-import           System.Environment                                       (getArgs)
-import           System.IO                                                (BufferMode (NoBuffering),
-                                                                           hSetBuffering,
-                                                                           stdout)
+import System.Environment (getArgs)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
 main :: IO ()
 main = do

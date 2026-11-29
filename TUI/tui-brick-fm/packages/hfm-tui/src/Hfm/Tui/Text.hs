@@ -1,8 +1,10 @@
-module Hfm.Tui.Text (expandTabs) where
+module Hfm.Tui.Text
+  ( expandTabs
+  ) where
 
-import           Brick     (textWidth)
+import Brick (textWidth)
 
-import qualified Data.Text as T
+import Data.Text qualified as T
 
 expandTabs :: T.Text -> T.Text
 expandTabs = T.concat . reverse . snd . T.foldl' expand (0, [])

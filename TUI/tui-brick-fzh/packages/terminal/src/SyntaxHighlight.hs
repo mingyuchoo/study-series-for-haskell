@@ -1,25 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module SyntaxHighlight
-    ( detectLanguage
-    , limitLines
-    , limitStringLines
-    , renderHighlightedContent
-    , renderPlainText
-    , renderPreviewContent
-    ) where
+  ( detectLanguage
+  , limitLines
+  , limitStringLines
+  , renderHighlightedContent
+  , renderPlainText
+  , renderPreviewContent
+  ) where
 
-import           Brick
+import Brick
 
-import qualified Data.Text       as T
+import Data.Text qualified as T
 
-import           Skylighting
+import Skylighting
 
-import           System.FilePath (takeExtension)
+import System.FilePath (takeExtension)
 
-import           Text.Printf     (printf)
+import Text.Printf (printf)
 
-import           Types           (Name, maxPreviewLines)
+import Types (Name, maxPreviewLines)
 
 detectLanguage :: FilePath -> Maybe Syntax
 detectLanguage path =

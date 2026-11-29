@@ -1,4 +1,6 @@
-module Infrastructure.Messages (loadMessages) where
+module Infrastructure.Messages
+  ( loadMessages
+  ) where
 
 import Data.ByteString qualified as BS
 import Data.Yaml qualified as Yaml
@@ -11,7 +13,7 @@ loadMessages :: FilePath -> Language -> IO I18nMessages
 loadMessages configDir lang = do
   let filename = case lang of
         English -> "messages-en.yaml"
-        Korean -> "messages-ko.yaml"
+        Korean  -> "messages-ko.yaml"
       path = configDir </> filename
   exists <- doesFileExist path
   if exists

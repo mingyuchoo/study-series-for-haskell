@@ -1,11 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Main
-  ( main,
-  )
-where
+  ( main
+  ) where
 
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time (UTCTime, getCurrentTime)
 import Settlement
 import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
@@ -73,10 +72,10 @@ printTransaction tx =
 
 statusToString :: TransactionStatus -> String
 statusToString status = case status of
-  Pending -> "대기 중"
-  Approved -> "✅ 승인됨"
+  Pending         -> "대기 중"
+  Approved        -> "✅ 승인됨"
   Rejected reason -> "❌ 거부됨: " ++ show reason
-  Settled -> "💎 정산 완료"
+  Settled         -> "💎 정산 완료"
 
 printSettlementReport :: SettlementReport -> IO ()
 printSettlementReport report =

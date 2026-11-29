@@ -1,34 +1,32 @@
 module Runtime
-    ( runTerminal
-    , workflowPorts
-    ) where
+  ( runTerminal
+  , workflowPorts
+  ) where
 
-import           Brick                    (customMain)
+import Brick (customMain)
 
-import           Config                   (loadConfiguration)
+import Config (loadConfiguration)
 
-import           Control.Exception        (IOException, bracket, try)
-import           Control.Monad            (void)
+import Control.Exception (IOException, bracket, try)
+import Control.Monad (void)
 
-import qualified Data.Text                as T
-import qualified Data.Text.IO             as TIO
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 
-import           FileSearch               (listFilesRecursive)
+import FileSearch (listFilesRecursive)
 
-import           Fzh.Application.Ports    (WorkflowPorts (..))
-import           Fzh.Application.Workflow (InputSource (..), Outcome (..))
-import           Fzh.Domain.Config        (KeyBindingConfig)
-import           Fzh.Domain.Session       (Session)
+import Fzh.Application.Ports (WorkflowPorts (..))
+import Fzh.Application.Workflow (InputSource (..), Outcome (..))
+import Fzh.Domain.Config (KeyBindingConfig)
+import Fzh.Domain.Session (Session)
 
-import qualified Graphics.Vty             as V
+import Graphics.Vty qualified as V
 
-import           Lib                      (app, buildVtyFromTty)
+import Lib (app, buildVtyFromTty)
 
-import           System.IO                (hIsTerminalDevice, hPutStrLn, stderr,
-                                           stdin)
+import System.IO (hIsTerminalDevice, hPutStrLn, stderr, stdin)
 
-import           Types                    (configWithKeyBinding, initialState,
-                                           stSession)
+import Types (configWithKeyBinding, initialState, stSession)
 
 workflowPorts :: WorkflowPorts IO
 workflowPorts =

@@ -1,11 +1,11 @@
 {-# LANGUAGE RankNTypes #-}
 
 module Domain.Repositories.ArticleRepository
-    ( ArticleRepository (..)
-    ) where
+  ( ArticleRepository (..)
+  ) where
 
-import           Domain.Entities.Article
-import           Domain.Entities.User    (User, UserId)
+import Domain.Entities.Article
+import Domain.Entities.User (User, UserId)
 
 class (Monad m) => ArticleRepository m where
   findArticleById :: ArticleId -> m (Maybe Article)

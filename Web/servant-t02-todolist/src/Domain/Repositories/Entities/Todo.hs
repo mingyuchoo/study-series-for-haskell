@@ -1,16 +1,14 @@
-{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DeriveGeneric     #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards   #-}
 
 module Domain.Repositories.Entities.Todo
-  (
-    NewTodo (..)
+  ( NewTodo (..)
   , Priority (..)
   , Status (TodoStatus, DoingStatus, DoneStatus)
   , Todo (..)
   , ValidationError (..)
-
   , mkNewTodo
   , mkTodo
   , validateTodoTitle
@@ -30,19 +28,13 @@ import Flow ((<|))
 import GHC.Generics (Generic)
 
 
-data Priority
-  =
-    Low
-  |
-    Medium
-  |
-    High
+data Priority = Low | Medium | High
   deriving (Bounded, Eq, Generic, Read)
 
 instance Enum Priority where
-  fromEnum Low = 0
+  fromEnum Low    = 0
   fromEnum Medium = 1
-  fromEnum High = 2
+  fromEnum High   = 2
 
   toEnum n = case n `mod` 3 of
     0 -> Low
@@ -50,45 +42,39 @@ instance Enum Priority where
     2 -> High
     _ -> error "Impossible case in Priority toEnum"
 
-  succ High = Low
+  succ High   = Low
   succ Medium = High
-  succ Low = Medium
+  succ Low    = Medium
 
-  pred Low = High
-  pred High = Medium
+  pred Low    = High
+  pred High   = Medium
   pred Medium = Low
 
 instance Show Priority where
-  show Low = "Low"
+  show Low    = "Low"
   show Medium = "Medium"
-  show High = "High"
+  show High   = "High"
 
 instance FromJSON Priority where
   parseJSON (String t) = case T.unpack t of
-    "Low" -> pure Low
+    "Low"    -> pure Low
     "Medium" -> pure Medium
-    "High" -> pure High
-    _ -> fail <| "Unknown priority: " ++ T.unpack t
+    "High"   -> pure High
+    _        -> fail <| "Unknown priority: " ++ T.unpack t
   parseJSON _ = fail "Expected String for Priority"
 
 instance ToJSON Priority where
-  toJSON Low = String "Low"
+  toJSON Low    = String "Low"
   toJSON Medium = String "Medium"
-  toJSON High = String "High"
+  toJSON High   = String "High"
 
-data Status
-  =
-    TodoStatus
-  |
-    DoingStatus
-  |
-    DoneStatus
+data Status = TodoStatus | DoingStatus | DoneStatus
   deriving (Bounded, Eq, Generic, Read)
 
 instance Enum Status where
-  fromEnum TodoStatus = 0
+  fromEnum TodoStatus  = 0
   fromEnum DoingStatus = 1
-  fromEnum DoneStatus = 2
+  fromEnum DoneStatus  = 2
 
   toEnum n = case n `mod` 3 of
     0 -> TodoStatus
@@ -96,38 +82,38 @@ instance Enum Status where
     2 -> DoneStatus
     _ -> error "Impossible case in Status toEnum"
 
-  succ DoneStatus = TodoStatus
+  succ DoneStatus  = TodoStatus
   succ DoingStatus = DoneStatus
-  succ TodoStatus = DoingStatus
+  succ TodoStatus  = DoingStatus
 
-  pred TodoStatus = DoneStatus
-  pred DoneStatus = DoingStatus
+  pred TodoStatus  = DoneStatus
+  pred DoneStatus  = DoingStatus
   pred DoingStatus = TodoStatus
 
 instance Show Status where
-  show TodoStatus = "Todo"
+  show TodoStatus  = "Todo"
   show DoingStatus = "Doing"
-  show DoneStatus = "Done"
+  show DoneStatus  = "Done"
 
 instance FromJSON Status where
   parseJSON (String t) = case T.unpack t of
-    "TodoStatus" -> pure TodoStatus
+    "TodoStatus"  -> pure TodoStatus
     "DoingStatus" -> pure DoingStatus
-    "DoneStatus" -> pure DoneStatus
-    _ -> fail <| "Unknown status: " ++ T.unpack t
+    "DoneStatus"  -> pure DoneStatus
+    _             -> fail <| "Unknown status: " ++ T.unpack t
   parseJSON _ = fail "Expected String for Status"
 
 instance ToJSON Status where
-  toJSON TodoStatus = String "Todo"
+  toJSON TodoStatus  = String "Todo"
   toJSON DoingStatus = String "Doing"
-  toJSON DoneStatus = String "Done"
+  toJSON DoneStatus  = String "Done"
 
 data Todo = Todo
-  { todoId :: !Int
+  { todoId    :: !Int
   , todoTitle :: !Text
   , createdAt :: !UTCTime
-  , priority :: !Priority
-  , status :: !Status
+  , priority  :: !Priority
+  , status    :: !Status
   }
   deriving (Eq, Generic, Show)
 
@@ -142,7 +128,7 @@ mkTodo todoId' title time prio stat =
     }
 
 data NewTodo = NewTodo
-  { newTodoTitle :: Text
+  { newTodoTitle    :: Text
   , newTodoPriority :: Priority
   }
   deriving (Eq, Generic, Show)
@@ -150,7 +136,7 @@ data NewTodo = NewTodo
 mkNewTodo :: Text -> NewTodo
 mkNewTodo title = NewTodo title Medium
 
-newtype ValidationError = ValidationError {errorMessage :: Text}
+newtype ValidationError = ValidationError { errorMessage :: Text }
   deriving (Eq, Generic, Show)
 
 instance FromJSON Todo
@@ -171,14 +157,14 @@ instance FromRow Todo where
     tPriorityStr <- field :: RowParser String
     tStatusStr <- field :: RowParser String
     let tPriority = case tPriorityStr of
-          "Low" -> Low
+          "Low"    -> Low
           "Medium" -> Medium
-          "High" -> High
-          _ -> Medium
+          "High"   -> High
+          _        -> Medium
     let tStatus = case tStatusStr of
-          "Done" -> DoneStatus
+          "Done"  -> DoneStatus
           "Doing" -> DoingStatus
-          _ -> TodoStatus
+          _       -> TodoStatus
     pure <| Todo tId tTitle tCreatedAt tPriority tStatus
 
 instance ToRow Todo where

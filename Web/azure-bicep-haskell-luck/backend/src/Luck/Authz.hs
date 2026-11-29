@@ -1,15 +1,15 @@
 module Luck.Authz
-    ( requireAdmin
-    ) where
+  ( requireAdmin
+  ) where
 
-import           Control.Monad          (unless)
-import           Control.Monad.Except   (throwError)
-import           Luck.App               (AppM)
-import           Luck.Error             (DomainError (..))
-import           Luck.Handler.Util      (runDB)
-import           Luck.Repository.User   (userIsAdmin)
-import           Luck.Types.Auth        (AuthUser (..))
-import           Luck.Web.Error         (toServerError)
+import Control.Monad (unless)
+import Control.Monad.Except (throwError)
+import Luck.App (AppM)
+import Luck.Error (DomainError (..))
+import Luck.Handler.Util (runDB)
+import Luck.Repository.User (userIsAdmin)
+import Luck.Types.Auth (AuthUser (..))
+import Luck.Web.Error (toServerError)
 
 requireAdmin :: AuthUser -> AppM ()
 requireAdmin u = do

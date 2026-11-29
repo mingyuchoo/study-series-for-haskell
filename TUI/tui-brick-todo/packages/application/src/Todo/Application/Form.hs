@@ -1,9 +1,9 @@
 module Todo.Application.Form
-  ( emptyForm
+  ( advanceFocus
+  , emptyForm
+  , formFields
   , formFromTodo
   , updateField
-  , advanceFocus
-  , formFields
   ) where
 
 import Data.Maybe (fromMaybe)
@@ -24,18 +24,18 @@ formFromTodo todo =
         FocusAction
 
 updateField :: FocusedField -> String -> Form -> Form
-updateField FocusAction value form = form {formAction = value}
-updateField FocusSubject value form = form {formSubject = value}
+updateField FocusAction value form         = form {formAction = value}
+updateField FocusSubject value form        = form {formSubject = value}
 updateField FocusIndirectObject value form = form {formIndirectObject = value}
-updateField FocusDirectObject value form = form {formDirectObject = value}
+updateField FocusDirectObject value form   = form {formDirectObject = value}
 
 advanceFocus :: Form -> Form
 advanceFocus form = form {formFocus = next $ formFocus form}
   where
-    next FocusAction = FocusSubject
-    next FocusSubject = FocusIndirectObject
+    next FocusAction         = FocusSubject
+    next FocusSubject        = FocusIndirectObject
     next FocusIndirectObject = FocusDirectObject
-    next FocusDirectObject = FocusAction
+    next FocusDirectObject   = FocusAction
 
 formFields :: Form -> Either Domain.ValidationError Domain.TodoFields
 formFields form =

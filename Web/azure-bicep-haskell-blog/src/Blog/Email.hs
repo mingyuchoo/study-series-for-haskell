@@ -1,8 +1,8 @@
 module Blog.Email
   ( Code (..)
-  , newCode
   , EmailSender (..)
   , logEmailSender
+  , newCode
   ) where
 
 import Crypto.Random (SystemDRG, getSystemDRG, randomBytesGenerate)

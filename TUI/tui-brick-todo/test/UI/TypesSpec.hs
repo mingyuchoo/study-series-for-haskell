@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module UI.TypesSpec (spec) where
+module UI.TypesSpec
+  ( spec
+  ) where
 
 import Flow ((<|))
 import Lens.Micro ((&), (.~), (^.))

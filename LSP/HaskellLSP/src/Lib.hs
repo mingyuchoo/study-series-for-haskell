@@ -1,10 +1,10 @@
 module Lib
-    ( cliMain
-    ) where
+  ( cliMain
+  ) where
 
-import           LSP.Server  (runLspServer)
+import LSP.Server (runLspServer)
 
-import           System.Exit (ExitCode (..), exitWith)
+import System.Exit (ExitCode (..), exitWith)
 
 cliMain :: IO ()
 cliMain = do

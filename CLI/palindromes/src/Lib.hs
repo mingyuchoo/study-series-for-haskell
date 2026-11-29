@@ -1,8 +1,8 @@
 module Lib
-    ( isPalindrome
-    ) where
+  ( isPalindrome
+  ) where
 
-import           Data.Char (isPunctuation, toLower)
+import Data.Char (isPunctuation, toLower)
 
 isPalindrome :: String -> Maybe Bool
 isPalindrome = isOwnReverseMaybe . rejectEmpty . normalize

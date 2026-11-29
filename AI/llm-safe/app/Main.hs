@@ -34,19 +34,17 @@ data Name = CityInputField | LogViewport
 data PipelineMode = SingleCall | ConsensusCall | DistributionAnalysis
   deriving (Eq, Show)
 
-data AppEvent
-  =
-    LogMsg String
-  | Done (Either LlmError String)
+data AppEvent = LogMsg String
+              | Done (Either LlmError String)
 
 data AppState = AppState
-  { _cityEdit :: Edit.Editor String Name
-  , _pipeMode :: PipelineMode
-  , _logs :: [String]
-  , _running :: Bool
+  { _cityEdit  :: Edit.Editor String Name
+  , _pipeMode  :: PipelineMode
+  , _logs      :: [String]
+  , _running   :: Bool
   , _llmConfig :: LlmConfig
   , _eventChan :: BChan.BChan AppEvent
-  , _focused :: Name
+  , _focused   :: Name
   }
 
 
@@ -164,7 +162,7 @@ handleEvent ev = case ev of
   B.AppEvent (Done result) -> do
     let line = case result of
           Right s -> "✓ 완료: " <> s
-          Left e -> "✗ 실패: " <> renderLlmError e
+          Left e  -> "✗ 실패: " <> renderLlmError e
     B.modify $ \st ->
       st
         { _running = False
@@ -187,8 +185,8 @@ handleEvent ev = case ev of
       B.modify $ \s ->
         s
           { _pipeMode = case _pipeMode s of
-              SingleCall -> ConsensusCall
-              ConsensusCall -> DistributionAnalysis
+              SingleCall           -> ConsensusCall
+              ConsensusCall        -> DistributionAnalysis
               DistributionAnalysis -> SingleCall
           }
 
@@ -237,8 +235,8 @@ runPipeline = do
     BChan.writeBChan ch (Done result)
 
 showMode :: LlmConfig -> PipelineMode -> String
-showMode _ SingleCall = "단일 호출(1회)"
-showMode cfg ConsensusCall = "합의 기반(" <> show (configConsensusCount cfg) <> "회)"
+showMode _ SingleCall             = "단일 호출(1회)"
+showMode cfg ConsensusCall        = "합의 기반(" <> show (configConsensusCount cfg) <> "회)"
 showMode cfg DistributionAnalysis = "분포 분석(" <> show (configConsensusCount cfg) <> "회)"
 
 

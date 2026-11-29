@@ -1,11 +1,11 @@
 module Lib
-    ( appRunner
-    ) where
+  ( appRunner
+  ) where
 
-import           Flow                           ((<|))
+import Flow ((<|))
 
-import           Statistics.Distribution
-import           Statistics.Distribution.Normal
+import Statistics.Distribution
+import Statistics.Distribution.Normal
 
 
 d1 :: (Floating a)

@@ -1,8 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Presentation.Web.Templates
-  (
-    baseTemplate
+  ( baseTemplate
   , indexTemplate
   ) where
 
@@ -97,9 +96,9 @@ formatPriority Medium = span_ [class_ "priority-medium", onclick_ "togglePriorit
 formatPriority High = span_ [class_ "priority-high", onclick_ "togglePriority(this)"] "High"
 
 priorityToString :: Priority -> Text
-priorityToString Low = "Low"
+priorityToString Low    = "Low"
 priorityToString Medium = "Medium"
-priorityToString High = "High"
+priorityToString High   = "High"
 
 formatStatus :: Status -> Html ()
 formatStatus DoneStatus =

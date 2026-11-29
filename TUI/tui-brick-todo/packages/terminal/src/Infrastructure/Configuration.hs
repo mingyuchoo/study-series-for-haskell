@@ -1,7 +1,7 @@
 module Infrastructure.Configuration
-  ( loadLanguage
-  , loadKeyBindings
+  ( loadKeyBindings
   , loadKeyBindingsWithMessages
+  , loadLanguage
   ) where
 
 import Config (KeyBindings, defaultKeyBindings)
@@ -45,7 +45,7 @@ loadLanguage configDir = do
       case Yaml.decodeEither' content :: Either Yaml.ParseException (Map.Map String String) of
         Right m -> case Map.lookup "language" m of
           Just lang -> pure <| I18n.stringToLanguage lang
-          Nothing -> pure I18n.Korean
+          Nothing   -> pure I18n.Korean
         Left problem -> do
           putStrLn $ "settings.yaml: " <> show problem
           pure I18n.Korean

@@ -1,10 +1,10 @@
 module Luck.Domain.Admin
-    ( AdminGrant (..)
-    , adminGrant
-    ) where
+  ( AdminGrant (..)
+  , adminGrant
+  ) where
 
-import           Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
 data AdminGrant = AdminGrant
   { agExplicit          :: Bool

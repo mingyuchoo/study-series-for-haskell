@@ -12,20 +12,17 @@ import AddressBook.Domain.Search (searchContacts)
 import AddressBook.Domain.State (AddressBookState (..), addressBookToContacts)
 import AddressBook.Domain.Validation (ValidationError)
 import Data.Bifunctor (first)
-import qualified Data.Map as Map
+import Data.Map qualified as Map
 import Data.Text (Text)
 
-data ContactError
-  = ValidationFailure [ValidationError]
-  | ContactNotFound ContactId
-  | PersistenceFailure String
+data ContactError = ValidationFailure [ValidationError]
+                  | ContactNotFound ContactId
+                  | PersistenceFailure String
   deriving (Eq, Show)
 
 data ContactRepository m = ContactRepository
   { loadAddressBook :: m (Either ContactError AddressBookState)
-  , modifyAddressBook
-      :: (AddressBookState -> Either ContactError AddressBookState)
-      -> m (Either ContactError AddressBookState)
+  , modifyAddressBook :: (AddressBookState -> Either ContactError AddressBookState) -> m (Either ContactError AddressBookState)
   }
 
 listContacts :: Text -> AddressBookState -> [Contact]

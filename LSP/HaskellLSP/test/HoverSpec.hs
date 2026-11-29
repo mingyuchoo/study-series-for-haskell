@@ -1,19 +1,19 @@
 {-# LANGUAGE LambdaCase #-}
 
 module HoverSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
+import Analysis.Parser
 import Flow ((<|))
-import           Analysis.Parser
 
-import qualified Data.Text                   as T
+import Data.Text qualified as T
 
-import           Handlers.Hover
+import Handlers.Hover
 
-import           Language.LSP.Protocol.Types
+import Language.LSP.Protocol.Types
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = describe "Hover Handler" <| do

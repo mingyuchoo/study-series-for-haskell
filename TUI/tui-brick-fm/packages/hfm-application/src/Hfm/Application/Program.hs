@@ -1,39 +1,39 @@
 {-# LANGUAGE GADTs #-}
 
 module Hfm.Application.Program
-  ( Request (..)
-  , Program (..)
+  ( FileStep (..)
+  , Lifecycle (..)
+  , NavigationStep (..)
   , Phase (..)
+  , ProcessKind (..)
+  , Program (..)
+  , RefreshStep (..)
+  , Request (..)
+  , RequestedDestination (..)
+  , SourceEntry (..)
   , StartupContext (..)
   , StartupStep (..)
   , TaskStep (..)
-  , NavigationStep (..)
-  , FileStep (..)
-  , RefreshStep (..)
   , Transfer (..)
   , TransferContext (..)
-  , SourceEntry (..)
-  , RequestedDestination (..)
-  , ProcessKind (..)
-  , Lifecycle (..)
-  , request
   , continue
+  , request
   ) where
 
-import qualified Data.ByteString        as BS
-import qualified Data.Text              as T
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
 
-import           Hfm.Application.Error  (FileError)
-import           Hfm.Application.State  (AppConfig, AppState)
-import           Hfm.Application.Status (Status)
-import           Hfm.Domain.Config      (Settings)
-import           Hfm.Domain.Entry       (Entry)
+import Hfm.Application.Error (FileError)
+import Hfm.Application.State (AppConfig, AppState)
+import Hfm.Application.Status (Status)
+import Hfm.Domain.Config (Settings)
+import Hfm.Domain.Entry (Entry)
 
 data Lifecycle = Continue | Quit
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Transfer = CopyTransfer | MoveTransfer
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 newtype SourceEntry = SourceEntry FilePath
 
@@ -42,7 +42,7 @@ newtype RequestedDestination = RequestedDestination FilePath
 data TransferContext = TransferContext Transfer SourceEntry RequestedDestination
 
 data ProcessKind = EditorProcess | ShellProcess
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Request a where ReadEntries :: Bool -> FilePath -> Request [Entry]
                      CanonicalizePath :: FilePath -> Request FilePath
@@ -63,26 +63,22 @@ data StartupStep response where ResolvingLeftPath :: StartupContext -> FilePath 
                                 LoadingLeftEntries :: StartupContext -> FilePath -> FilePath -> StartupStep [Entry]
                                 LoadingRightEntries :: StartupContext -> FilePath -> [Entry] -> FilePath -> StartupStep [Entry]
 
-data NavigationStep response where
-  ResolvingDirectory :: Maybe FilePath -> NavigationStep FilePath
-  LoadingDirectory :: FilePath -> Maybe FilePath -> NavigationStep [Entry]
-  InspectingLink :: FilePath -> NavigationStep Bool
-  LoadingPreview :: FilePath -> NavigationStep BS.ByteString
+data NavigationStep response where ResolvingDirectory :: Maybe FilePath -> NavigationStep FilePath
+                                   LoadingDirectory :: FilePath -> Maybe FilePath -> NavigationStep [Entry]
+                                   InspectingLink :: FilePath -> NavigationStep Bool
+                                   LoadingPreview :: FilePath -> NavigationStep BS.ByteString
 
-data FileStep response where
-  InspectingDestination :: TransferContext -> FileStep Bool
-  CompletingMutation :: Status -> FileStep ()
+data FileStep response where InspectingDestination :: TransferContext -> FileStep Bool
+                             CompletingMutation :: Status -> FileStep ()
 
-data RefreshStep response where
-  RefreshingLeftPanel :: RefreshStep [Entry]
-  RefreshingRightPanel :: [Entry] -> RefreshStep [Entry]
+data RefreshStep response where RefreshingLeftPanel :: RefreshStep [Entry]
+                                RefreshingRightPanel :: [Entry] -> RefreshStep [Entry]
 
-data TaskStep response where
-  Navigating :: NavigationStep response -> TaskStep response
-  ChangingFiles :: FileStep response -> TaskStep response
-  Refreshing :: Bool -> RefreshStep response -> TaskStep response
-  CompletingProcess :: ProcessKind -> TaskStep Int
-  PersistingSettings :: AppState -> TaskStep ()
+data TaskStep response where Navigating :: NavigationStep response -> TaskStep response
+                             ChangingFiles :: FileStep response -> TaskStep response
+                             Refreshing :: Bool -> RefreshStep response -> TaskStep response
+                             CompletingProcess :: ProcessKind -> TaskStep Int
+                             PersistingSettings :: AppState -> TaskStep ()
 
 data Phase response result where ReturningResponse :: Phase response (Either FileError response)
                                  Starting :: StartupStep response -> Phase response (Either FileError AppState)

@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Network.Wai.Handler.Warp (defaultSettings, runSettings, setHost, setPort)
 import System.Environment (lookupEnv)

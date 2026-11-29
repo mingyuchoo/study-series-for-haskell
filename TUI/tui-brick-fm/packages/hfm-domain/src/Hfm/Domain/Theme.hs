@@ -1,9 +1,13 @@
-module Hfm.Domain.Theme (Theme (..), themes, themeName) where
+module Hfm.Domain.Theme
+  ( Theme (..)
+  , themeName
+  , themes
+  ) where
 
-import           Data.Text (Text)
+import Data.Text (Text)
 
 data Theme = Light | Dark | Monokai | SolarizedLight | SolarizedDark | TomorrowNightBlue | GruvboxDark | GruvboxLight
-     deriving (Bounded, Enum, Eq, Show)
+  deriving (Bounded, Enum, Eq, Show)
 
 themes :: [Theme]
 themes = [minBound .. maxBound]

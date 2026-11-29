@@ -1,11 +1,11 @@
 module Blog.User
-  ( User (..)
-  , NewUser (..)
+  ( NewUser (..)
+  , Theme (..)
+  , User (..)
   , UserError (..)
   , UserStore (..)
-  , Theme (..)
-  , renderTheme
   , parseTheme
+  , renderTheme
   ) where
 
 import Data.Text (Text)
@@ -40,8 +40,7 @@ data NewUser = NewUser
   }
   deriving stock (Show, Eq)
 
-data UserError
-               = EmailTaken
+data UserError = EmailTaken
                | OtherUserError Text
   deriving stock (Show, Eq)
 

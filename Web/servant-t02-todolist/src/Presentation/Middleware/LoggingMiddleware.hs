@@ -1,6 +1,5 @@
 module Presentation.Middleware.LoggingMiddleware
-  (
-    loggingMiddleware
+  ( loggingMiddleware
   ) where
 
 
@@ -84,7 +83,7 @@ logBodyContent body = do
       result <- try (pure $! TE.decodeUtf8 body) :: IO (Either SomeException Text)
       case result of
         Right text -> logLine "Body" <| T.unpack text
-        Left _ -> logLine "Body" "<binary data>"
+        Left _     -> logLine "Body" "<binary data>"
 
 captureRequestBody :: Request -> IO (Request, ByteString)
 captureRequestBody req = do

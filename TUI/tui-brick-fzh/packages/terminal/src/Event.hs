@@ -1,30 +1,30 @@
 module Event
-    ( formatFileError
-    , formatPreviewError
-    , handleEvent
-    , loadFileContent
-    , loadSelectedFile
-    , toSessionEvent
-    ) where
+  ( formatFileError
+  , formatPreviewError
+  , handleEvent
+  , loadFileContent
+  , loadSelectedFile
+  , toSessionEvent
+  ) where
 
-import           Brick
+import Brick
 
-import           Config                 (KeyBindingStyle (..))
+import Config (KeyBindingStyle (..))
 
-import           Control.Exception      (IOException, try)
-import           Control.Monad.IO.Class (liftIO)
+import Control.Exception (IOException, try)
+import Control.Monad.IO.Class (liftIO)
 
-import qualified Data.Text              as T
-import qualified Data.Text.IO           as TIO
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 
-import qualified Fzh.Domain.Search      as Search
-import           Fzh.Domain.Session
+import Fzh.Domain.Search qualified as Search
+import Fzh.Domain.Session
 
-import qualified Graphics.Vty           as V
+import Graphics.Vty qualified as V
 
-import           System.IO.Error        (isDoesNotExistError, isPermissionError)
+import System.IO.Error (isDoesNotExistError, isPermissionError)
 
-import           Types
+import Types
 
 toSessionEvent :: KeyBindingStyle -> V.Event -> Maybe SessionEvent
 toSessionEvent binding event = case event of

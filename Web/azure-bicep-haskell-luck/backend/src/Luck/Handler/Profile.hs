@@ -1,16 +1,16 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Luck.Handler.Profile
-    ( meH
-    , updateMeH
-    ) where
+  ( meH
+  , updateMeH
+  ) where
 
-import           Luck.App             (AppM)
-import           Luck.Handler.Util    (note404, runDB)
-import           Luck.Repository.User (getUserById, updateProfile)
-import           Luck.Types.Auth      (AuthUser (..))
-import           Luck.Types.User      (ProfileUpdate (..), UserDTO)
-import           Luck.Web.Dto         (userRowToDTO)
+import Luck.App (AppM)
+import Luck.Handler.Util (note404, runDB)
+import Luck.Repository.User (getUserById, updateProfile)
+import Luck.Types.Auth (AuthUser (..))
+import Luck.Types.User (ProfileUpdate (..), UserDTO)
+import Luck.Web.Dto (userRowToDTO)
 
 meH :: AuthUser -> AppM UserDTO
 meH u = do

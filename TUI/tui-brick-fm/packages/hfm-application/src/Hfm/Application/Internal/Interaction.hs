@@ -1,20 +1,26 @@
 module Hfm.Application.Internal.Interaction
-  ( cancelMode, moveBoundary, switchPanel, movePage
-  , searchEvent, promptEvent, editorPromptEvent, confirmEvent, viewEvent
+  ( cancelMode
+  , confirmEvent
+  , editorPromptEvent
+  , moveBoundary
+  , movePage
+  , promptEvent
+  , searchEvent
+  , switchPanel
+  , viewEvent
   ) where
 
-import qualified Data.Text                        as T
+import Data.Text qualified as T
 
-import           Hfm.Application.Internal.Files   (deleteSelected,
-                                                   runFileOperation)
-import           Hfm.Application.Internal.Process (executeCommand)
-import           Hfm.Application.Internal.Settings (confirmEditor)
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Editor                (editText)
-import           Hfm.Domain.Input
-import           Hfm.Domain.Selection             (selectAt)
+import Hfm.Application.Internal.Files (deleteSelected, runFileOperation)
+import Hfm.Application.Internal.Process (executeCommand)
+import Hfm.Application.Internal.Settings (confirmEditor)
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Editor (editText)
+import Hfm.Domain.Input
+import Hfm.Domain.Selection (selectAt)
 
 cancelMode :: AppState -> AppState
 cancelMode state = case stThemePicker state of

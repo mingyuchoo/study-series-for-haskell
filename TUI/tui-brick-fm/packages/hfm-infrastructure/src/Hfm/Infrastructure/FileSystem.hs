@@ -3,45 +3,58 @@
 module Hfm.Infrastructure.FileSystem
   ( Entry (..)
   , EntryKind (..)
-  , readEntries
   , copyEntry
-  , moveEntry
   , deleteEntry
-  , makeDirectory
   , destinationFor
+  , makeDirectory
+  , moveEntry
   , pathExists
+  , readEntries
   ) where
 
-import           Control.Exception     (IOException, catch, onException,
-                                        throwIO)
-import           Control.Monad         (forM, unless, when)
+import Control.Exception (IOException, catch, onException, throwIO)
+import Control.Monad (forM, unless, when)
 
-import           Hfm.Domain.Entry
-import           Hfm.Domain.PathPolicy (destinationPath, isWithin,
-                                        requestedPath)
+import Hfm.Domain.Entry
+import Hfm.Domain.PathPolicy (destinationPath, isWithin, requestedPath)
 
-import           System.Directory      (canonicalizePath, copyFile,
-                                        createDirectory, doesDirectoryExist,
-                                        listDirectory, removeDirectory,
-                                        removeFile, renamePath)
-import           System.FilePath       (equalFilePath, isAbsolute, normalise,
-                                        takeDirectory, (</>))
-import           System.IO.Error       (isDoesNotExistError)
+import System.Directory
+  ( canonicalizePath
+  , copyFile
+  , createDirectory
+  , doesDirectoryExist
+  , listDirectory
+  , removeDirectory
+  , removeFile
+  , renamePath
+  )
+import System.FilePath (equalFilePath, isAbsolute, normalise, takeDirectory, (</>))
+import System.IO.Error (isDoesNotExistError)
 #if defined(mingw32_HOST_OS)
-import           Data.Bits             ((.&.))
-import           System.Directory      (createDirectoryLink, createFileLink,
-                                        getSymbolicLinkTarget,
-                                        removeDirectoryLink)
-import           System.Win32.File     (WIN32_FILE_ATTRIBUTE_DATA (..),
-                                        fILE_ATTRIBUTE_DIRECTORY,
-                                        fILE_ATTRIBUTE_REPARSE_POINT,
-                                        getFileAttributes,
-                                        getFileAttributesExStandard)
+import Data.Bits ((.&.))
+import System.Directory
+  ( createDirectoryLink
+  , createFileLink
+  , getSymbolicLinkTarget
+  , removeDirectoryLink
+  )
+import System.Win32.File
+  ( WIN32_FILE_ATTRIBUTE_DATA (..)
+  , fILE_ATTRIBUTE_DIRECTORY
+  , fILE_ATTRIBUTE_REPARSE_POINT
+  , getFileAttributes
+  , getFileAttributesExStandard
+  )
 #else
-import           System.Posix.Files    (createSymbolicLink, fileSize,
-                                        getSymbolicLinkStatus, isDirectory,
-                                        isRegularFile, isSymbolicLink,
-                                        readSymbolicLink)
+import System.Posix.Files
+  ( createSymbolicLink
+  , fileSize
+  , getSymbolicLinkStatus
+  , isDirectory
+  , isRegularFile
+  , isSymbolicLink
+  , readSymbolicLink
+  )
 #endif
 
 entryInfo :: FilePath -> IO (EntryKind, Integer)

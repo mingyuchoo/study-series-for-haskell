@@ -1,11 +1,11 @@
 {-# LANGUAGE TemplateHaskell #-}
 
 module Blog.View.Assets
-  ( pageCss
-  , authCss
+  ( authCss
+  , orgEditorScript
+  , pageCss
   , themeInitScript
   , themeToggleScript
-  , orgEditorScript
   ) where
 
 import Data.FileEmbed (embedFile)

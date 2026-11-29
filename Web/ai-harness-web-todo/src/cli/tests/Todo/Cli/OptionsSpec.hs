@@ -1,18 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Cli.OptionsSpec (spec) where
+module Todo.Cli.OptionsSpec
+  ( spec
+  ) where
 
 import Data.Time (fromGregorian)
 import Options.Applicative (defaultPrefs, execParserPure, getParseResult)
 import Test.Hspec (Spec, describe, it, shouldBe)
-import Todo.Cli.Options (
-  AddOptions (..),
-  Command (..),
-  EditOptions (..),
-  ListOptions (..),
-  Options (..),
-  optionsParserInfo,
- )
+import Todo.Cli.Options
+  ( AddOptions (..)
+  , Command (..)
+  , EditOptions (..)
+  , ListOptions (..)
+  , Options (..)
+  , optionsParserInfo
+  )
 import Todo.Core.Filter (SortOrder (..))
 import Todo.Core.Types (Priority (..), Status (..))
 

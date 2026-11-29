@@ -1,9 +1,11 @@
-module Hfm.Domain.Editor (editText) where
+module Hfm.Domain.Editor
+  ( editText
+  ) where
 
-import           Data.Char        (isAlphaNum)
-import qualified Data.Text        as T
+import Data.Char (isAlphaNum)
+import Data.Text qualified as T
 
-import           Hfm.Domain.Input
+import Hfm.Domain.Input
 
 editText :: Input -> T.Text -> Int -> Maybe (T.Text, Int)
 editText event value rawCursor = case normalizeMeta event of

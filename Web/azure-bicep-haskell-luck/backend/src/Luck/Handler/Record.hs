@@ -1,25 +1,25 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Luck.Handler.Record
-    ( putRecordH
-    , recordH
-    , recordsH
-    ) where
+  ( putRecordH
+  , recordH
+  , recordsH
+  ) where
 
-import           Control.Monad.Except      (throwError)
-import           Data.Maybe                (fromMaybe)
-import           Data.Time                 (Day)
-import           Luck.App                  (AppM)
-import           Luck.Domain.Checklist     (sanitize)
-import           Luck.Domain.Record        (DailyRecord (..))
-import           Luck.Error                (DomainError (..))
-import           Luck.Handler.Util         (runDB)
-import           Luck.Repository.Checklist (listItems)
-import           Luck.Repository.Record    (getRecord, getRecordsBetween, upsertRecord)
-import           Luck.Types.Auth           (AuthUser (..))
-import           Luck.Types.Record         (RecordDTO, RecordUpdate (..))
-import           Luck.Web.Dto              (recordToDTO)
-import           Luck.Web.Error            (toServerError)
+import Control.Monad.Except (throwError)
+import Data.Maybe (fromMaybe)
+import Data.Time (Day)
+import Luck.App (AppM)
+import Luck.Domain.Checklist (sanitize)
+import Luck.Domain.Record (DailyRecord (..))
+import Luck.Error (DomainError (..))
+import Luck.Handler.Util (runDB)
+import Luck.Repository.Checklist (listItems)
+import Luck.Repository.Record (getRecord, getRecordsBetween, upsertRecord)
+import Luck.Types.Auth (AuthUser (..))
+import Luck.Types.Record (RecordDTO, RecordUpdate (..))
+import Luck.Web.Dto (recordToDTO)
+import Luck.Web.Error (toServerError)
 
 recordsH :: AuthUser -> Maybe Day -> Maybe Day -> AppM [RecordDTO]
 recordsH u mFrom mTo =

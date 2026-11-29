@@ -1,19 +1,18 @@
 module Luck.Types.Auth
-    (
-      AuthUser (..)
-    , AuthResp (..)
-    , LoginReq (..)
-    , SignupReq (..)
-    , VerifyReq (..)
-    ) where
+  ( AuthResp (..)
+  , AuthUser (..)
+  , LoginReq (..)
+  , SignupReq (..)
+  , VerifyReq (..)
+  ) where
 
-import           Data.Aeson
-import           Data.Text         (Text)
-import           Data.UUID         (UUID)
-import           GHC.Generics      (Generic)
-import           Luck.Types.Common (jsonOpts)
-import           Luck.Types.User   (UserDTO)
-import           Servant.Auth.JWT  (FromJWT, ToJWT)
+import Data.Aeson
+import Data.Text (Text)
+import Data.UUID (UUID)
+import GHC.Generics (Generic)
+import Luck.Types.Common (jsonOpts)
+import Luck.Types.User (UserDTO)
+import Servant.Auth.JWT (FromJWT, ToJWT)
 
 data AuthUser = AuthUser
   { auId    :: UUID

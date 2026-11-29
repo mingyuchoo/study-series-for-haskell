@@ -1,25 +1,25 @@
 module Settlement
-    ( analyzeTransactionsByHour
-    , calculateTotalVolume
-    , countRejectionReasons
-    , detectSuspiciousPatterns
-    , generateSettlementReport
-    , isApproved
-    , isRapidTransaction
-    , isRejected
-    , monthlyTransactionSummary
-    , settlTransaction
-    , settleDailyAccount
-    , settleTransactions
-    , updateAccountAfterSettlement
-    ) where
+  ( analyzeTransactionsByHour
+  , calculateTotalVolume
+  , countRejectionReasons
+  , detectSuspiciousPatterns
+  , generateSettlementReport
+  , isApproved
+  , isRapidTransaction
+  , isRejected
+  , monthlyTransactionSummary
+  , settlTransaction
+  , settleDailyAccount
+  , settleTransactions
+  , updateAccountAfterSettlement
+  ) where
 
-import           Data.Function (on)
-import           Data.List     (groupBy, sortBy)
-import qualified Data.Map      as Map
-import           Data.Time     (UTCTime)
+import Data.Function (on)
+import Data.List (groupBy, sortBy)
+import Data.Map qualified as Map
+import Data.Time (UTCTime)
 
-import           Types
+import Types
 
 generateSettlementReport :: UTCTime -> [Transaction] -> SettlementReport
 generateSettlementReport date transactions =

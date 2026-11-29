@@ -1,56 +1,57 @@
 module Fzh.Domain.Session
-    ( Browser
-    , ExitReason (..)
-    , PreviewError (..)
-    , PreviewRequest (..)
-    , PreviewState (..)
-    , QueryEdit (..)
-    , Session (..)
-    , SessionCommand (..)
-    , SessionEvent (..)
-    , browserPreview
-    , browserSearch
-    , browserSize
-    , newSession
-    , sessionBrowser
-    , transitionSession
-    ) where
+  ( Browser
+  , ExitReason (..)
+  , PreviewError (..)
+  , PreviewRequest (..)
+  , PreviewState (..)
+  , QueryEdit (..)
+  , Session (..)
+  , SessionCommand (..)
+  , SessionEvent (..)
+  , browserPreview
+  , browserSearch
+  , browserSize
+  , newSession
+  , sessionBrowser
+  , transitionSession
+  ) where
 
-import           Fzh.Domain.Search (Direction, Search)
-import qualified Fzh.Domain.Search as Search
+import Fzh.Domain.Search (Direction, Search)
+import Fzh.Domain.Search qualified as Search
 
 data Session = Browsing Browser
              | Finished ExitReason Browser
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
-data Browser = Browser { browserSearch  :: Search
-                       , browserSize    :: (Int, Int)
-                       , browserPreview :: PreviewState
-                       , nextRequest    :: Integer
-                       }
-     deriving (Eq, Show)
+data Browser = Browser
+  { browserSearch  :: Search
+  , browserSize    :: (Int, Int)
+  , browserPreview :: PreviewState
+  , nextRequest    :: Integer
+  }
+  deriving (Eq, Show)
 
 data PreviewRequest = PreviewRequest Integer FilePath
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data PreviewError = MissingFile
                   | PermissionDenied
                   | ReadError String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data PreviewState = NoPreview
                   | Loading PreviewRequest
                   | Loaded FilePath String
                   | Failed FilePath PreviewError
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data ExitReason = Confirmed | Dismissed
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data QueryEdit = Append Char
                | Delete
                | Clear
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data SessionEvent = RequestPreview
                   | Navigate Direction
@@ -59,11 +60,11 @@ data SessionEvent = RequestPreview
                   | Confirm
                   | Dismiss
                   | PreviewCompleted PreviewRequest (Either PreviewError String)
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data SessionCommand = ReadPreview PreviewRequest
                     | StopSession
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 newSession :: [String] -> (Int, Int) -> Session
 newSession items size = Browsing (Browser (Search.newSearch items) size NoPreview 0)

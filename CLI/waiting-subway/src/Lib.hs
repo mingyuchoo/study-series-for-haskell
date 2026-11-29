@@ -13,11 +13,11 @@
 {-# LANGUAGE TypeApplications           #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Kind (Type)
-import           Data.List
+import Data.Kind (Type)
+import Data.List
 
 
 split :: String -> [String]

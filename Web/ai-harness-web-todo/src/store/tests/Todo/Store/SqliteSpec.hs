@@ -1,23 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Store.SqliteSpec (spec) where
+module Todo.Store.SqliteSpec
+  ( spec
+  ) where
 
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Time (UTCTime (..), addUTCTime, fromGregorian, secondsToDiffTime)
 import Database.SQLite.Simple (Connection)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Todo.Core.Repository (NewTodo (..), TodoRepository (..))
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Tag (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  )
 import Todo.Core.UseCase (StatusChange (..), completeTodo)
 import Todo.Store.Migration (currentSchemaVersion, readSchemaVersion)
 import Todo.Store.Sqlite (openStore, runSqlite, withStore)

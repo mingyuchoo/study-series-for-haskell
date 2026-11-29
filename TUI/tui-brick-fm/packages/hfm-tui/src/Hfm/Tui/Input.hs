@@ -1,8 +1,10 @@
-module Hfm.Tui.Input (fromVty) where
+module Hfm.Tui.Input
+  ( fromVty
+  ) where
 
-import qualified Graphics.Vty     as V
+import Graphics.Vty qualified as V
 
-import           Hfm.Domain.Input
+import Hfm.Domain.Input
 
 fromVty :: V.Event -> Input
 fromVty (V.EvResize w h) = Resize w h

@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -Wno-incomplete-patterns #-}
 
 module Lib
-    where
+  where
 
 calc :: (Integral a) => a -> [a]  -> a -> a
 calc 0 _  z = z + 0

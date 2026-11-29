@@ -1,26 +1,28 @@
 {-# LANGUAGE FlexibleContexts #-}
 
 module UseCases.User.GetUser
-    ( GetUserRequest (..)
-    , GetUserResponse (..)
-    , GetUserUseCase (..)
-    , getUser
-    , getUserWithCache
-    ) where
+  ( GetUserRequest (..)
+  , GetUserResponse (..)
+  , GetUserUseCase (..)
+  , getUser
+  , getUserWithCache
+  ) where
 
-import           Data.Text                          (Text)
+import Data.Text (Text)
 
-import           Domain.Entities.User
-import           Domain.Repositories.UserRepository
-import           Domain.Services.CacheService
+import Domain.Entities.User
+import Domain.Repositories.UserRepository
+import Domain.Services.CacheService
 
-data GetUserRequest = GetUserRequest { grUserId :: UserId
-                                     }
-     deriving (Eq, Show)
+data GetUserRequest = GetUserRequest
+  { grUserId :: UserId
+  }
+  deriving (Eq, Show)
 
-data GetUserResponse = GetUserResponse { grUser :: User
-                                       }
-     deriving (Eq, Show)
+data GetUserResponse = GetUserResponse
+  { grUser :: User
+  }
+  deriving (Eq, Show)
 
 class (Monad m) => GetUserUseCase m where
   executeGetUser :: GetUserRequest -> m (Either Text GetUserResponse)

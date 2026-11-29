@@ -1,11 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Support.Fixtures (
-    newInMemoryRepository,
-    fixedTodoId,
-    fixedTime,
-    laterTime,
-) where
+module Support.Fixtures
+  ( fixedTime
+  , fixedTodoId
+  , laterTime
+  , newInMemoryRepository
+  ) where
 
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.List (sortOn)
@@ -41,7 +41,7 @@ newInMemoryRepository = do
 fixedTodoId :: TodoId
 fixedTodoId =
     case parseTodoId "550e8400-e29b-41d4-a716-446655440000" of
-        Left err -> error (show err)
+        Left err    -> error (show err)
         Right value -> value
 
 fixedTime :: UTCTime

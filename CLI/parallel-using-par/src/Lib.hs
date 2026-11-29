@@ -1,7 +1,7 @@
 module Lib
-    where
+  where
 
-import           Control.Parallel
+import Control.Parallel
 
 fac :: (Eq p, Num p) => p -> p
 fac 0 = 1

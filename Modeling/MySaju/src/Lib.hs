@@ -5,8 +5,7 @@ module Lib
   , defaultWorkflowRequest
   , renderWorkflowTrace
   , runMySajuApp
-  )
-where
+  ) where
 
 import Saju.Context.SajuWorkflow
   ( SajuAnalysisReport (..)

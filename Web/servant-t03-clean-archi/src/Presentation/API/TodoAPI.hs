@@ -1,10 +1,8 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Presentation.API.TodoAPI
-  (
-    TodoAPI
-
+  ( TodoAPI
   , todoServer
   ) where
 

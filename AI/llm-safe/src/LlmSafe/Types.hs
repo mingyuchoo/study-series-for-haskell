@@ -1,20 +1,16 @@
-{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DerivingStrategies         #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 
 module LlmSafe.Types
-  (
-    Confidence (..)
-  , LlmResponse (..)
-
-  , Verified
-  , mkVerified
-  , unVerified
-
-  , LlmError (..)
-  , renderLlmError
-
+  ( Confidence (..)
   , LlmConfig (..)
+  , LlmError (..)
+  , LlmResponse (..)
+  , Verified
   , defaultConfig
+  , mkVerified
+  , renderLlmError
+  , unVerified
   ) where
 
 import Data.Maybe (fromMaybe)
@@ -23,18 +19,12 @@ import System.Environment (lookupEnv)
 data LlmResponse a = LlmResponse
   { rawContent :: a
   , confidence :: Confidence
-  , modelId :: String
+  , modelId    :: String
   , promptHash :: String
   }
   deriving stock (Eq, Show)
 
-data Confidence
-  =
-    Low
-  |
-    Medium
-  |
-    High
+data Confidence = Low | Medium | High
   deriving stock (Eq, Ord, Show)
 
 newtype Verified a = Verified a
@@ -47,33 +37,27 @@ unVerified (Verified a) = a
 mkVerified :: a -> Verified a
 mkVerified = Verified
 
-data LlmError
-  =
-    VerificationFailed String
-  |
-    ConsensusNotReached String
-  |
-    ParseError String
-  |
-    RetryExhausted Int
-  |
-    LowConfidence Confidence
+data LlmError = VerificationFailed String
+              | ConsensusNotReached String
+              | ParseError String
+              | RetryExhausted Int
+              | LowConfidence Confidence
   deriving stock (Eq, Show)
 
 renderLlmError :: LlmError -> String
-renderLlmError (VerificationFailed msg) = "검증 실패: " <> msg
+renderLlmError (VerificationFailed msg)  = "검증 실패: " <> msg
 renderLlmError (ConsensusNotReached msg) = "합의 실패: " <> msg
-renderLlmError (ParseError msg) = "파싱 오류: " <> msg
-renderLlmError (RetryExhausted n) = "재시도 초과: " <> show n <> "회"
-renderLlmError (LowConfidence c) = "신뢰도 부족: " <> show c
+renderLlmError (ParseError msg)          = "파싱 오류: " <> msg
+renderLlmError (RetryExhausted n)        = "재시도 초과: " <> show n <> "회"
+renderLlmError (LowConfidence c)         = "신뢰도 부족: " <> show c
 
 data LlmConfig = LlmConfig
-  { configModelId :: String
-  , configMaxRetries :: Int
-  , configMinConfidence :: Confidence
-  , configEndpoint :: String
-  , configApiKey :: String
-  , configApiVersion :: String
+  { configModelId        :: String
+  , configMaxRetries     :: Int
+  , configMinConfidence  :: Confidence
+  , configEndpoint       :: String
+  , configApiKey         :: String
+  , configApiVersion     :: String
   , configConsensusCount :: Int
   }
   deriving stock (Eq, Show)
@@ -99,7 +83,7 @@ defaultConfig = do
     require name = do
       mval <- lookupEnv name
       case mval of
-        Just v -> pure v
+        Just v  -> pure v
         Nothing -> ioError $ userError $ "환경 변수가 설정되지 않았습니다: " <> name
     getWithDefault name def = do
       mval <- lookupEnv name

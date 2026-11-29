@@ -1,21 +1,26 @@
-module Hfm.Application.Effects.Ports (FileSystem (..), Processes (..)) where
+module Hfm.Application.Effects.Ports
+  ( FileSystem (..)
+  , Processes (..)
+  ) where
 
-import qualified Data.ByteString       as BS
-import qualified Data.Text             as T
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
 
-import           Hfm.Application.Error (FileError)
-import           Hfm.Domain.Entry
+import Hfm.Application.Error (FileError)
+import Hfm.Domain.Entry
 
-data FileSystem m = FileSystem { readEntries :: Bool -> FilePath -> m (Either FileError [Entry])
-                               , canonicalizePath :: FilePath -> m (Either FileError FilePath)
-                               , doesDirectoryExist :: FilePath -> m (Either FileError Bool)
-                               , readPreview :: FilePath -> m (Either FileError BS.ByteString)
-                               , copyEntry :: FilePath -> FilePath -> m (Either FileError ())
-                               , moveEntry :: FilePath -> FilePath -> m (Either FileError ())
-                               , deleteEntry :: FilePath -> m (Either FileError ())
-                               , makeDirectory :: FilePath -> m (Either FileError ())
-                               }
+data FileSystem m = FileSystem
+  { readEntries        :: Bool -> FilePath -> m (Either FileError [Entry])
+  , canonicalizePath   :: FilePath -> m (Either FileError FilePath)
+  , doesDirectoryExist :: FilePath -> m (Either FileError Bool)
+  , readPreview        :: FilePath -> m (Either FileError BS.ByteString)
+  , copyEntry          :: FilePath -> FilePath -> m (Either FileError ())
+  , moveEntry          :: FilePath -> FilePath -> m (Either FileError ())
+  , deleteEntry        :: FilePath -> m (Either FileError ())
+  , makeDirectory      :: FilePath -> m (Either FileError ())
+  }
 
-data Processes m = Processes { editFile :: Maybe FilePath -> FilePath -> FilePath -> m (Either FileError Int)
-                             , runCommand :: FilePath -> T.Text -> m (Either FileError Int)
-                             }
+data Processes m = Processes
+  { editFile   :: Maybe FilePath -> FilePath -> FilePath -> m (Either FileError Int)
+  , runCommand :: FilePath -> T.Text -> m (Either FileError Int)
+  }

@@ -1,8 +1,8 @@
 {-# LANGUAGE GADTs #-}
 
 module GitPuller.Application.UpdateWorktrees
-  ( start
-  , perform
+  ( perform
+  , start
   ) where
 
 import Data.List (sortOn)

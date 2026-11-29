@@ -1,35 +1,36 @@
 module Fzh.Domain.Search
-    ( Direction (..)
-    , Search
-    , allItems
-    , filterItems
-    , fuzzyMatchScore
-    , moveSelection
-    , newSearch
-    , query
-    , results
-    , selectedIndex
-    , selectedItem
-    , updateQuery
-    ) where
+  ( Direction (..)
+  , Search
+  , allItems
+  , filterItems
+  , fuzzyMatchScore
+  , moveSelection
+  , newSearch
+  , query
+  , results
+  , selectedIndex
+  , selectedItem
+  , updateQuery
+  ) where
 
-import           Data.List          (sortOn)
+import Data.List (sortOn)
 
-import           Fzh.Domain.Unicode (lowercase)
+import Fzh.Domain.Unicode (lowercase)
 
-data Search = Search { allItems :: [String]
-                     , query    :: String
-                     , results  :: [String]
-                     , cursor   :: !Cursor
-                     }
-     deriving (Eq, Show)
+data Search = Search
+  { allItems :: [String]
+  , query    :: String
+  , results  :: [String]
+  , cursor   :: !Cursor
+  }
+  deriving (Eq, Show)
 
 data Direction = Previous | Next
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Cursor = EmptyCursor
             | Cursor !Int [String] String [String]
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 newSearch :: [String] -> Search
 newSearch items = Search items "" items (firstCursor items)

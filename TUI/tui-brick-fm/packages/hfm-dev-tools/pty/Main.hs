@@ -1,24 +1,32 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import           Control.Monad      (forM_, unless, void, when)
+import Control.Monad (forM_, unless, void, when)
 
-import qualified Data.ByteString    as Bytes
-import           Data.List          (isInfixOf)
-import qualified Data.Text          as Text
-import qualified Data.Text.Encoding as Text
-import qualified Data.Text.IO       as Text
+import Data.ByteString qualified as Bytes
+import Data.List (isInfixOf)
+import Data.Text qualified as Text
+import Data.Text.Encoding qualified as Text
+import Data.Text.IO qualified as Text
 
-import           System.Directory   (createDirectory, createDirectoryIfMissing,
-                                     doesDirectoryExist, doesFileExist,
-                                     getPermissions, makeAbsolute,
-                                     setOwnerExecutable, setPermissions)
-import           System.Environment (getArgs)
-import           System.FilePath    ((</>))
-import           System.IO.Temp     (withSystemTempDirectory)
+import System.Directory
+  ( createDirectory
+  , createDirectoryIfMissing
+  , doesDirectoryExist
+  , doesFileExist
+  , getPermissions
+  , makeAbsolute
+  , setOwnerExecutable
+  , setPermissions
+  )
+import System.Environment (getArgs)
+import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 
-import           Terminal
+import Terminal
 
-import           Text.Printf        (printf)
+import Text.Printf (printf)
 
 main :: IO ()
 main = do

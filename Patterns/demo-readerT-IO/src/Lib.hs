@@ -2,26 +2,28 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Monad.Reader
+import Control.Monad.Reader
 
-import           Data.IORef
-import           Data.Text            (Text)
+import Data.IORef
+import Data.Text (Text)
 
-import           GHC.Generics         (Generic)
+import GHC.Generics (Generic)
 
-data Todo = Todo { todoId :: Int
-                 , title  :: Text
-                 }
-     deriving (Generic, Show)
+data Todo = Todo
+  { todoId :: Int
+  , title  :: Text
+  }
+  deriving (Generic, Show)
 
-data Env = Env { db :: IORef [Todo]
-               }
+data Env = Env
+  { db :: IORef [Todo]
+  }
 
 newtype App a = App { runApp :: ReaderT Env IO a }
-     deriving (Applicative, Functor, Monad, MonadIO, MonadReader Env)
+  deriving (Applicative, Functor, Monad, MonadIO, MonadReader Env)
 
 addTodo :: Text -> App Todo
 addTodo t = do

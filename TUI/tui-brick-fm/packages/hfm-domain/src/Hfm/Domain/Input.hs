@@ -1,4 +1,9 @@
-module Hfm.Domain.Input (Input (..), Key (..), Modifier (..), normalizeMeta) where
+module Hfm.Domain.Input
+  ( Input (..)
+  , Key (..)
+  , Modifier (..)
+  , normalizeMeta
+  ) where
 
 data Key = KChar Char
          | KUp
@@ -14,13 +19,13 @@ data Key = KChar Char
          | KBS
          | KDel
          | KFun Int
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 data Modifier = MCtrl | MMeta | MAlt | MShift
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 data Input = KeyPress Key [Modifier]
            | Resize Int Int
            | Ignored
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 normalizeMeta :: Input -> Input
 normalizeMeta (KeyPress key modifiers) = KeyPress key (map normalize modifiers)

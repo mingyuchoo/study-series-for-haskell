@@ -1,63 +1,50 @@
 module SajuModel
-  (
-    Element (..)
-  , FunctionRole (..)
-  , TenGod (..)
-  , Person (..)
-  , mingyu
-
-  , Information (..)
-  , Mind (..)
-  , input
-  , Decision (..)
-  , process
-  , Product (..)
-  , output
-  , Asset (..)
-  , monetize
-  , Governance (..)
-  , govern
-  , wealthPipeline
-  , exampleInfo
-  , result
-  , f
-  , g
-  , h
-  , i
-  , j
-  , lifeFlow
-
-  , Strength (..)
-  , strengths
-  , Risk (..)
-  , risks
-
-  , Strategy (..)
-  , riskStrategy
-  , opportunityStrategy
+  ( Asset (..)
   , Conflict (..)
-  , resolve
+  , Decision (..)
+  , Element (..)
+  , FunctionRole (..)
+  , Governance (..)
+  , Information (..)
   , InvestmentRule (..)
-  , defaultRules
+  , Mind (..)
   , Opportunity (..)
-  , acceptable
-
+  , Person (..)
+  , Product (..)
+  , Risk (..)
+  , Strategy (..)
+  , Strength (..)
+  , TenGod (..)
   , Wealth
   , WealthSystem (..)
+  , acceptable
+  , defaultRules
+  , exampleInfo
+  , f
+  , g
+  , govern
   , growWealth
-  )
-where
+  , h
+  , i
+  , input
+  , j
+  , lifeFlow
+  , mingyu
+  , monetize
+  , opportunityStrategy
+  , output
+  , process
+  , resolve
+  , result
+  , riskStrategy
+  , risks
+  , strengths
+  , wealthPipeline
+  ) where
 
 import Data.Either (isRight)
-import Saju.Context.ProfileDiagnosis
-  ( DiagnosisState (..)
-  , runProfileDiagnosis
-  )
-import Saju.Context.WealthGrowth
-  ( GrowthProgress (..)
-  , GrowthState (..)
-  , runWealthGrowth
-  )
+import Saju.Context.ProfileDiagnosis (DiagnosisState (..), runProfileDiagnosis)
+import Saju.Context.WealthGrowth (GrowthProgress (..), GrowthState (..), runWealthGrowth)
 import Saju.Context.WealthPipeline
   ( GovernanceStage (..)
   , PipelineState (..)
@@ -101,11 +88,7 @@ import Saju.Domain.Decision
   , defaultRules
   , resolveStrategyConflict
   )
-import Saju.Domain.Diagnosis
-  ( DiagnosisReport (..)
-  , Risk (..)
-  , Strength (..)
-  )
+import Saju.Domain.Diagnosis (DiagnosisReport (..), Risk (..), Strength (..))
 import Saju.Domain.ValueFlow
   ( Asset (..)
   , Decision (..)
@@ -145,7 +128,7 @@ wealthPipeline person info =
     Right trace ->
       case finalState trace of
         GovernanceEstablished stage -> gsGovernance stage
-        _ -> fallbackGovernance
+        _                           -> fallbackGovernance
     Left _ -> fallbackGovernance
   where
     fallbackGovernance =
@@ -183,7 +166,7 @@ strengths person =
     Right trace ->
       case finalState trace of
         DiagnosisCompleted report -> diagnosedStrengths report
-        _ -> assessStrengths (ProfileAuditor person)
+        _                         -> assessStrengths (ProfileAuditor person)
     Left _ -> assessStrengths (ProfileAuditor person)
 
 risks :: Person -> [Risk]
@@ -192,7 +175,7 @@ risks person =
     Right trace ->
       case finalState trace of
         DiagnosisCompleted report -> diagnosedRisks report
-        _ -> assessRisks (ProfileAuditor person)
+        _                         -> assessRisks (ProfileAuditor person)
     Left _ -> assessRisks (ProfileAuditor person)
 
 riskStrategy :: Mind -> Strategy
@@ -212,7 +195,7 @@ growWealth ws =
   case runWealthGrowth defaultGrowthPolicy ws 1 of
     Right trace ->
       case finalState trace of
-        GrowthCompleted summary -> finalSystem summary
+        GrowthCompleted summary    -> finalSystem summary
         GrowthCompounding progress -> gpCurrentSystem progress
-        GrowthInitialized s -> s
+        GrowthInitialized s        -> s
     Left _ -> compoundCycle (CompoundingEngine defaultGrowthPolicy) ws

@@ -1,17 +1,19 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import qualified Data.Vector           as Vec
+import Data.Vector qualified as Vec
 
-import           Hfm.Domain.Editor
-import           Hfm.Domain.Fuzzy
-import           Hfm.Domain.Input
-import           Hfm.Domain.PathPolicy
-import           Hfm.Domain.Selection
+import Hfm.Domain.Editor
+import Hfm.Domain.Fuzzy
+import Hfm.Domain.Input
+import Hfm.Domain.PathPolicy
+import Hfm.Domain.Selection
 
-import           System.FilePath       (normalise, (</>))
-import           System.Info           (os)
+import System.FilePath (normalise, (</>))
+import System.Info (os)
 
-import           Test.Hspec
+import Test.Hspec
 
 main :: IO ()
 main = hspec spec

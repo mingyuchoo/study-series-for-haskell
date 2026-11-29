@@ -1,28 +1,29 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Lib
-    ( someFunc
-    , Options(..)
-    , findFiles
-    , listFilesFlat
-    , listFilesRecursive
-    , matchesExtension
-    , matchesSize
-    ) where
+  ( Options (..)
+  , findFiles
+  , listFilesFlat
+  , listFilesRecursive
+  , matchesExtension
+  , matchesSize
+  , someFunc
+  ) where
 
+import Control.Monad (filterM, forM_, when)
+import Data.List (isSuffixOf)
 import Options.Applicative
 import System.Directory hiding (findFiles)
 import System.FilePath
-import Control.Monad (filterM, forM_, when)
-import Data.List (isSuffixOf)
 
 data Options = Options
-  { directory   :: FilePath
-  , extension   :: Maybe String
-  , minSize     :: Maybe Integer
-  , recursive   :: Bool
-  , verbose     :: Bool
-  } deriving (Show)
+  { directory :: FilePath
+  , extension :: Maybe String
+  , minSize   :: Maybe Integer
+  , recursive :: Bool
+  , verbose   :: Bool
+  }
+  deriving (Show)
 
 optionsParser :: Parser Options
 optionsParser = Options
@@ -62,7 +63,7 @@ findFiles Options{..} = do
   files <- if recursive
     then listFilesRecursive directory
     else listFilesFlat directory
-  
+
   let filtered = filter (matchesExtension extension) files
   filterM (matchesSize minSize) filtered
 
@@ -82,7 +83,7 @@ listFilesRecursive dir = do
   return (files ++ subFiles)
 
 matchesExtension :: Maybe String -> FilePath -> Bool
-matchesExtension Nothing _ = True
+matchesExtension Nothing _       = True
 matchesExtension (Just ext) path = ext `isSuffixOf` path
 
 matchesSize :: Maybe Integer -> FilePath -> IO Bool
@@ -94,17 +95,17 @@ matchesSize (Just minBytes) path = do
 someFunc :: IO ()
 someFunc = do
   options <- execParser opts
-  
+
   when (verbose options) $ do
     putStrLn $ "검색 디렉토리: " ++ directory options
     putStrLn $ "옵션: " ++ show options
     putStrLn ""
-  
+
   files <- findFiles options
-  
+
   putStrLn $ "발견된 파일: " ++ show (length files) ++ "개"
   putStrLn ""
-  
+
   forM_ files $ \file -> do
     if verbose options
       then do

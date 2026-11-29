@@ -1,11 +1,11 @@
 module Lib
-    where
+  where
 
-import qualified Data.Map    as M
+import Data.Map qualified as M
 
-import           Debug.Trace ()
+import Debug.Trace ()
 
-import           System.IO   (BufferMode (NoBuffering), hSetBuffering, stdout)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
 someFunc :: IO ()
 someFunc = do

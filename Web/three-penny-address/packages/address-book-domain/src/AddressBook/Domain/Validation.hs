@@ -1,19 +1,19 @@
 module AddressBook.Domain.Validation
-    ( ValidationError (..)
-    , validateContactData
-    , validateEmail
-    , validatePhone
-    ) where
+  ( ValidationError (..)
+  , validateContactData
+  , validateEmail
+  , validatePhone
+  ) where
 
-import           Data.Text       (Text)
-import qualified Data.Text       as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           AddressBook.Domain.Contact  (Contact (..))
+import AddressBook.Domain.Contact (Contact (..))
 
-import           Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 
 data ValidationError = EmptyName | InvalidEmail | InvalidPhone
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 validateEmail :: Maybe Text -> Bool
 validateEmail = maybe True (any validEmail . T.splitOn "\n")

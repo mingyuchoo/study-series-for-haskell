@@ -1,9 +1,9 @@
 module Example
-    where
+  where
 
-import           Control.Lens (element, (&), (.~))
+import Control.Lens (element, (&), (.~))
 
-import           Data.List    ((\\))
+import Data.List ((\\))
 
 graph :: [[Int]]
 graph = [ []

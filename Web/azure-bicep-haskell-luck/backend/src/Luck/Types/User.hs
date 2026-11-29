@@ -1,14 +1,14 @@
 module Luck.Types.User
-    ( ProfileUpdate (..)
-    , UserDTO (..)
-    ) where
+  ( ProfileUpdate (..)
+  , UserDTO (..)
+  ) where
 
-import           Data.Aeson
-import           Data.Text         (Text)
-import           Data.Time         (UTCTime)
-import           Data.UUID         (UUID)
-import           GHC.Generics      (Generic)
-import           Luck.Types.Common (jsonOpts)
+import Data.Aeson
+import Data.Text (Text)
+import Data.Time (UTCTime)
+import Data.UUID (UUID)
+import GHC.Generics (Generic)
+import Luck.Types.Common (jsonOpts)
 
 data UserDTO = UserDTO
   { udId          :: UUID

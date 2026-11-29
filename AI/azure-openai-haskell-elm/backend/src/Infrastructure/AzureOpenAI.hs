@@ -64,8 +64,8 @@ toAzureMessage msg =
     }
 
 toAzureRole :: ChatRole -> Azure.Role
-toAzureRole SystemRole = Azure.System
-toAzureRole UserRole = Azure.User
+toAzureRole SystemRole    = Azure.System
+toAzureRole UserRole      = Azure.User
 toAzureRole AssistantRole = Azure.Assistant
 
 createSystemMessage :: Text -> Azure.Message

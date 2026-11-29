@@ -1,59 +1,55 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Cli.Run (
-  runCli,
-  resolveDatabasePath,
-  defaultDatabasePath,
-  databaseEnvVar,
-) where
+module Todo.Cli.Run
+  ( databaseEnvVar
+  , defaultDatabasePath
+  , resolveDatabasePath
+  , runCli
+  ) where
 
 import Control.Monad (unless)
 import Data.Maybe (fromMaybe)
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 import Data.Time (Day, UTCTime, getCurrentTime, utctDay)
 import Database.SQLite.Simple (Connection)
 import System.Environment (lookupEnv)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
-import Todo.Cli.Options (
-  AddOptions (..),
-  Command (..),
-  EditOptions (..),
-  ListOptions (..),
-  Options (..),
- )
+import Todo.Cli.Options
+  ( AddOptions (..)
+  , Command (..)
+  , EditOptions (..)
+  , ListOptions (..)
+  , Options (..)
+  )
 import Todo.Cli.Render (renderTodoList, renderUseCaseError)
-import Todo.Core.Filter (
-  TodoFilter (..),
-  emptyFilter,
-  resolveStatusFilter,
- )
+import Todo.Core.Filter (TodoFilter (..), emptyFilter, resolveStatusFilter)
 import Todo.Core.Repository (NewTodo (..), TodoPatch (..), emptyPatch)
 import Todo.Core.Types (ListId, Tag, Todo (..), TodoId (..), defaultListId)
-import Todo.Core.UseCase (
-  StatusChange (..),
-  UseCaseError,
-  addTodo,
-  archiveTodo,
-  completeTodo,
-  deleteTodo,
-  listTodos,
-  reopenTodo,
-  startTodo,
-  updateTodo,
- )
-import Todo.Core.Validation (
-  ValidationError,
-  mkListId,
-  mkTags,
-  mkTitle,
-  renderValidationError,
-  validateDueOn,
- )
+import Todo.Core.UseCase
+  ( StatusChange (..)
+  , UseCaseError
+  , addTodo
+  , archiveTodo
+  , completeTodo
+  , deleteTodo
+  , listTodos
+  , reopenTodo
+  , startTodo
+  , updateTodo
+  )
+import Todo.Core.Validation
+  ( ValidationError
+  , mkListId
+  , mkTags
+  , mkTitle
+  , renderValidationError
+  , validateDueOn
+  )
 import Todo.Store.Sqlite (SqliteT, openStore, runSqlite)
 
 databaseEnvVar :: String
@@ -77,13 +73,13 @@ runCli options = do
 
 dispatch :: Connection -> UTCTime -> Command -> IO ()
 dispatch conn now cmd = case cmd of
-  CmdAdd opts -> runAdd conn now opts
-  CmdList opts -> runList conn opts
-  CmdStart tid -> runStatus conn (startTodo now) tid
-  CmdDone tid -> runStatus conn (completeTodo now) tid
-  CmdReopen tid -> runStatus conn (reopenTodo now) tid
-  CmdArchive tid -> runStatus conn (archiveTodo now) tid
-  CmdRemove tid -> runRemove conn tid
+  CmdAdd opts      -> runAdd conn now opts
+  CmdList opts     -> runList conn opts
+  CmdStart tid     -> runStatus conn (startTodo now) tid
+  CmdDone tid      -> runStatus conn (completeTodo now) tid
+  CmdReopen tid    -> runStatus conn (reopenTodo now) tid
+  CmdArchive tid   -> runStatus conn (archiveTodo now) tid
+  CmdRemove tid    -> runRemove conn tid
   CmdEdit tid opts -> runEdit conn now tid opts
 
 
@@ -154,7 +150,7 @@ runEdit conn now rawId opts = do
   patch <- orAbort (buildPatch opts)
   result <- runSqlite conn (updateTodo now patch (TodoId rawId))
   case result of
-    Left err -> abort (renderUseCaseError err)
+    Left err   -> abort (renderUseCaseError err)
     Right todo -> TIO.putStrLn (renderTodoList [todo])
 
 buildPatch :: EditOptions -> Either ValidationError TodoPatch
@@ -183,13 +179,13 @@ duePatch opts
   | otherwise = fmap Just (editDue opts)
 
 resolveListId :: Maybe Text -> Either ValidationError ListId
-resolveListId Nothing = Right defaultListId
+resolveListId Nothing    = Right defaultListId
 resolveListId (Just raw) = mkListId raw
 
 
 orAbort :: Either ValidationError a -> IO a
 orAbort (Right value) = pure value
-orAbort (Left err) = abort (renderValidationError err)
+orAbort (Left err)    = abort (renderValidationError err)
 
 abort :: Text -> IO a
 abort message = do

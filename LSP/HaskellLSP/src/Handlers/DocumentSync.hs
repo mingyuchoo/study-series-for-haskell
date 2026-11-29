@@ -1,28 +1,28 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handlers.DocumentSync
-    ( handleDidChange
-    , handleDidClose
-    , handleDidOpen
-    ) where
+  ( handleDidChange
+  , handleDidClose
+  , handleDidOpen
+  ) where
 
-import           Analysis.Parser               (parseModule)
-import qualified Analysis.Parser
+import Analysis.Parser (parseModule)
+import Analysis.Parser qualified
 
-import           Control.Monad.IO.Class        (liftIO)
+import Control.Monad.IO.Class (liftIO)
 
-import           Data.Text                     (Text)
+import Data.Text (Text)
 
-import           Flow                          ((<|))
+import Flow ((<|))
 
-import           LSP.Diagnostics               (analyzeDiagnostics)
-import qualified LSP.Diagnostics               as Diag
-import           LSP.State                     (getDocumentContent)
-import           LSP.Types                     (ServerConfig)
+import LSP.Diagnostics (analyzeDiagnostics)
+import LSP.Diagnostics qualified as Diag
+import LSP.State (getDocumentContent)
+import LSP.Types (ServerConfig)
 
-import           Language.LSP.Protocol.Message
-import           Language.LSP.Protocol.Types
-import           Language.LSP.Server
+import Language.LSP.Protocol.Message
+import Language.LSP.Protocol.Types
+import Language.LSP.Server
 
 handleDidOpen :: DidOpenTextDocumentParams -> LspM ServerConfig ()
 handleDidOpen (DidOpenTextDocumentParams (TextDocumentItem uri _ _version content)) = do

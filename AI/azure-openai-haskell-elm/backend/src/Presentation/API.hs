@@ -1,8 +1,8 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE DeriveGeneric #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE DataKinds           #-}
+{-# LANGUAGE DeriveGeneric       #-}
+{-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
-{-# LANGUAGE TypeOperators #-}
+{-# LANGUAGE TypeOperators       #-}
 
 module Presentation.API
   ( API
@@ -44,7 +44,7 @@ data ChatRequest = ChatRequest
   deriving (Generic, Show)
 
 data ChatMessageDTO = ChatMessageDTO
-  { msgRole :: Text
+  { msgRole    :: Text
   , msgContent :: Text
   }
   deriving (Generic, Show)
@@ -114,10 +114,10 @@ fromDTO dto =
     }
 
 parseRole :: Text -> ChatRole
-parseRole "system" = SystemRole
-parseRole "user" = UserRole
+parseRole "system"    = SystemRole
+parseRole "user"      = UserRole
 parseRole "assistant" = AssistantRole
-parseRole _ = UserRole
+parseRole _           = UserRole
 
 swaggerDoc :: Swagger
 swaggerDoc =

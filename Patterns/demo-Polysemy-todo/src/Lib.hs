@@ -5,20 +5,21 @@
 {-# LANGUAGE TemplateHaskell   #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Text      (Text)
+import Data.Text (Text)
 
-import           GHC.Generics   (Generic)
+import GHC.Generics (Generic)
 
-import           Polysemy
-import           Polysemy.State
+import Polysemy
+import Polysemy.State
 
-data Todo = Todo { todoId :: Int
-                 , title  :: Text
-                 }
-     deriving (Generic, Show)
+data Todo = Todo
+  { todoId :: Int
+  , title  :: Text
+  }
+  deriving (Generic, Show)
 
 data TodoEffect m a where AddTodo :: Text -> TodoEffect m Todo
                           ListTodos :: TodoEffect m [Todo]

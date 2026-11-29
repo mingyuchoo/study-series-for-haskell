@@ -1,17 +1,17 @@
 {-# LANGUAGE PatternGuards #-}
 
 module Main
-    where
+  where
 
-import           Control.Monad                           (unless, when)
-import           Data.Maybe                              (isJust, isNothing)
-import           System.Exit                             (exitFailure)
-import           Application.UserService                 (UserService (..))
-import           Domain.UserModel                        (User (..))
-import           Database.SQLite.Simple                 (withConnection)
-import           Infrastructure.Database.Connection    (createTables)
-import           Infrastructure.Repository.UserRepository (UserRepository (..))
-import           System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
+import Application.UserService (UserService (..))
+import Control.Monad (unless, when)
+import Data.Maybe (isJust, isNothing)
+import Database.SQLite.Simple (withConnection)
+import Domain.UserModel (User (..))
+import Infrastructure.Database.Connection (createTables)
+import Infrastructure.Repository.UserRepository (UserRepository (..))
+import System.Exit (exitFailure)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
 main :: IO ()
 main = withConnection ":memory:" $ \conn -> do

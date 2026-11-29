@@ -1,7 +1,7 @@
 module Lib
-    where
+  where
 
-import           Text.Printf (printf)
+import Text.Printf (printf)
 
 
 
@@ -26,10 +26,11 @@ type Coordinate = (Double, Double)
 
 type Radian = Double
 
-data Config = Config { rotAt :: Coordinate
-                     , theta :: Radian
-                     , ofs   :: Coordinate
-                     }
+data Config = Config
+  { rotAt :: Coordinate
+  , theta :: Radian
+  , ofs   :: Coordinate
+  }
 
 
 trans :: Coordinate

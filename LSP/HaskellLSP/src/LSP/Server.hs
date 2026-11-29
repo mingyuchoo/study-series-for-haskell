@@ -1,29 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LSP.Server
-    ( runLspServer
-    ) where
+  ( runLspServer
+  ) where
 
-import           Control.Monad.IO.Class        (liftIO)
+import Control.Monad.IO.Class (liftIO)
 
-import           Flow                          ((<|))
+import Flow ((<|))
 
-import           Handlers.Completion           (handleCompletion)
-import           Handlers.Definition           (handleDefinition,
-                                                handleDocumentSymbol)
-import           Handlers.DocumentSync         (handleDidChange, handleDidClose,
-                                                handleDidOpen)
-import           Handlers.Hover                (handleHover)
+import Handlers.Completion (handleCompletion)
+import Handlers.Definition (handleDefinition, handleDocumentSymbol)
+import Handlers.DocumentSync (handleDidChange, handleDidClose, handleDidOpen)
+import Handlers.Hover (handleHover)
 
-import           LSP.Types                     (ServerConfig,
-                                                defaultServerConfig)
+import LSP.Types (ServerConfig, defaultServerConfig)
 
-import           Language.LSP.Protocol.Message
-import           Language.LSP.Protocol.Types
-import           Language.LSP.Server
+import Language.LSP.Protocol.Message
+import Language.LSP.Protocol.Types
+import Language.LSP.Server
 
-import           System.IO                     (BufferMode (..), hSetBuffering,
-                                                stdin, stdout)
+import System.IO (BufferMode (..), hSetBuffering, stdin, stdout)
 
 runLspServer :: IO Int
 runLspServer = do

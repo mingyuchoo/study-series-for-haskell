@@ -1,8 +1,8 @@
 module Fzh.Domain.Unicode
-    ( lowercase
-    ) where
+  ( lowercase
+  ) where
 
-import           Data.Char (toLower)
+import Data.Char (toLower)
 
 lowercase :: String -> String
 lowercase = concatMap lowerCharacter

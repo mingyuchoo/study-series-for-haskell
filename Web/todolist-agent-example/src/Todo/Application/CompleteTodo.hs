@@ -1,8 +1,8 @@
-module Todo.Application.CompleteTodo (
-    CompleteTodoError (..),
-    CompleteTodoDependencies (..),
-    execute,
-) where
+module Todo.Application.CompleteTodo
+  ( CompleteTodoDependencies (..)
+  , CompleteTodoError (..)
+  , execute
+  ) where
 
 import Data.Time (UTCTime)
 import Todo.Application.TodoRepository (TodoRepository (..))
@@ -10,12 +10,12 @@ import Todo.Domain.Todo (Todo, completeTodo)
 import Todo.Domain.TodoId (TodoId)
 
 data CompleteTodoError = CompleteTodoNotFound | CompleteTodoPersistenceFailure
-    deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data CompleteTodoDependencies m = CompleteTodoDependencies
-    { completeRepository :: TodoRepository m
-    , completionTime :: m UTCTime
-    }
+  { completeRepository :: TodoRepository m
+  , completionTime     :: m UTCTime
+  }
 
 execute :: (Monad m) => CompleteTodoDependencies m -> TodoId -> m (Either CompleteTodoError Todo)
 execute deps ident = do
@@ -28,5 +28,5 @@ execute deps ident = do
             let completed = completeTodo now existing
             saved <- saveTodo (completeRepository deps) completed
             pure $ case saved of
-                Left _ -> Left CompleteTodoPersistenceFailure
+                Left _   -> Left CompleteTodoPersistenceFailure
                 Right () -> Right completed

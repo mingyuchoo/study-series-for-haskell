@@ -1,11 +1,18 @@
 module Hfm.Domain.Selection
-  ( Selection, selection, selectionItems, selectionIndex, selectedElement, selectAt, selectStep ) where
+  ( Selection
+  , selectAt
+  , selectStep
+  , selectedElement
+  , selection
+  , selectionIndex
+  , selectionItems
+  ) where
 
-import           Data.Maybe  (fromMaybe)
-import qualified Data.Vector as Vec
+import Data.Maybe (fromMaybe)
+import Data.Vector qualified as Vec
 
 data Selection a = Selection (Vec.Vector a) (Maybe Int)
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 selection :: [a] -> Selection a
 selection xs = Selection (Vec.fromList xs) (if null xs then Nothing else Just 0)

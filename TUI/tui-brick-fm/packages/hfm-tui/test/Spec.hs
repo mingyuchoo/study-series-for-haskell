@@ -1,32 +1,31 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import           Brick                       (attrMapLookup, attrName)
-import           Brick.Main                  (renderWidget)
+import Brick (attrMapLookup, attrName)
+import Brick.Main (renderWidget)
 
-import qualified Data.Text                   as T
-import qualified Data.Text.Lazy              as TL
-import qualified Data.Vector                 as Vec
+import Data.Text qualified as T
+import Data.Text.Lazy qualified as TL
+import Data.Vector qualified as Vec
 
-import qualified Graphics.Vty                as V
-import           Graphics.Vty.PictureToSpans (displayOpsForPic)
-import           Graphics.Vty.Span           (SpanOp (..))
+import Graphics.Vty qualified as V
+import Graphics.Vty.PictureToSpans (displayOpsForPic)
+import Graphics.Vty.Span (SpanOp (..))
 
-import           Hfm.Application.Error       (FileError (..))
-import           Hfm.Application.State       hiding (initialState,
-                                              toggleLanguage)
-import qualified Hfm.Application.State       as State
-import           Hfm.Application.Status
-import           Hfm.Domain.Entry
-import           Hfm.Domain.Selection        (selectAt, selection)
-import           Hfm.Domain.Theme            (themeName, themes)
-import           Hfm.Tui.I18n                (renderStatus, translate)
-import           Hfm.Tui.Layout
-import           Hfm.Tui.Theme               (effectiveTheme, themeAttributes)
-import           Hfm.Tui.UI                  (drawUI)
+import Hfm.Application.Error (FileError (..))
+import Hfm.Application.State hiding (initialState, toggleLanguage)
+import Hfm.Application.State qualified as State
+import Hfm.Application.Status
+import Hfm.Domain.Entry
+import Hfm.Domain.Selection (selectAt, selection)
+import Hfm.Domain.Theme (themeName, themes)
+import Hfm.Tui.I18n (renderStatus, translate)
+import Hfm.Tui.Layout
+import Hfm.Tui.Theme (effectiveTheme, themeAttributes)
+import Hfm.Tui.UI (drawUI)
 
-import qualified SyntaxHighlightSpec
+import SyntaxHighlightSpec qualified
 
-import           Test.Hspec
+import Test.Hspec
 
 main :: IO ()
 main = hspec spec

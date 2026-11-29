@@ -1,27 +1,29 @@
 {-# LANGUAGE FlexibleContexts #-}
 
 module UseCases.User.CreateUser
-    ( CreateUserRequest (..)
-    , CreateUserResponse (..)
-    , CreateUserUseCase (..)
-    , createUser
-    ) where
+  ( CreateUserRequest (..)
+  , CreateUserResponse (..)
+  , CreateUserUseCase (..)
+  , createUser
+  ) where
 
-import           Data.Text                          (Text)
+import Data.Text (Text)
 
-import           Domain.Entities.User
-import           Domain.Repositories.UserRepository
+import Domain.Entities.User
+import Domain.Repositories.UserRepository
 
-data CreateUserRequest = CreateUserRequest { crName       :: Text
-                                           , crEmail      :: Text
-                                           , crAge        :: Int
-                                           , crOccupation :: Text
-                                           }
-     deriving (Eq, Show)
+data CreateUserRequest = CreateUserRequest
+  { crName       :: Text
+  , crEmail      :: Text
+  , crAge        :: Int
+  , crOccupation :: Text
+  }
+  deriving (Eq, Show)
 
-data CreateUserResponse = CreateUserResponse { crUserId :: UserId
-                                             }
-     deriving (Eq, Show)
+data CreateUserResponse = CreateUserResponse
+  { crUserId :: UserId
+  }
+  deriving (Eq, Show)
 
 class (Monad m) => CreateUserUseCase m where
   executeCreateUser :: CreateUserRequest -> m (Either Text CreateUserResponse)

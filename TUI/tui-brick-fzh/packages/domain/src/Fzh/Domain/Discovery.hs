@@ -1,33 +1,33 @@
 module Fzh.Domain.Discovery
-    ( Discovery
-    , DiscoveryCommand (..)
-    , DiscoveryEvent (..)
-    , DiscoveryIssue (..)
-    , EntryKind (..)
-    , discoveryResult
-    , shouldExclude
-    , startDiscovery
-    , transitionDiscovery
-    ) where
+  ( Discovery
+  , DiscoveryCommand (..)
+  , DiscoveryEvent (..)
+  , DiscoveryIssue (..)
+  , EntryKind (..)
+  , discoveryResult
+  , shouldExclude
+  , startDiscovery
+  , transitionDiscovery
+  ) where
 
 data Discovery = Inspecting FilePath [FilePath] [FilePath] [DiscoveryIssue]
                | Listing FilePath [FilePath] [FilePath] [DiscoveryIssue]
                | DiscoveryFinished [FilePath] [DiscoveryIssue]
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data EntryKind = RegularFile | Directory | SymbolicLink
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data DiscoveryIssue = DiscoveryIssue FilePath String
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data DiscoveryEvent = PathInspected FilePath (Either String EntryKind)
                     | DirectoryRead FilePath (Either String [(FilePath, String)])
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data DiscoveryCommand = InspectPath FilePath
                       | ReadDirectory FilePath
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
 startDiscovery :: FilePath -> (Discovery, [DiscoveryCommand])
 startDiscovery root = (Listing root [] [] [], [ReadDirectory root])
@@ -36,9 +36,9 @@ transitionDiscovery :: DiscoveryEvent -> Discovery -> (Discovery, [DiscoveryComm
 transitionDiscovery event state = case (event, state) of
   (PathInspected path result, Inspecting expected pending files issues)
     | path == expected -> case result of
-        Left problem -> advance pending files (DiscoveryIssue path problem : issues)
-        Right RegularFile -> advance pending (path : files) issues
-        Right Directory -> (Listing path pending files issues, [ReadDirectory path])
+        Left problem       -> advance pending files (DiscoveryIssue path problem : issues)
+        Right RegularFile  -> advance pending (path : files) issues
+        Right Directory    -> (Listing path pending files issues, [ReadDirectory path])
         Right SymbolicLink -> advance pending files issues
   (DirectoryRead path result, Listing expected pending files issues)
     | path == expected -> case result of

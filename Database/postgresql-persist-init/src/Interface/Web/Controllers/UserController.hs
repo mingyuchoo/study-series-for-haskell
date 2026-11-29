@@ -4,23 +4,23 @@
 {-# LANGUAGE TypeOperators     #-}
 
 module Interface.Web.Controllers.UserController
-    ( UserAPI
-    , UserController (..)
-    , userServer
-    ) where
+  ( UserAPI
+  , UserController (..)
+  , userServer
+  ) where
 
-import           Control.Monad.Error.Class  (throwError)
+import Control.Monad.Error.Class (throwError)
 
-import qualified Data.ByteString.Lazy       as LBS
-import           Data.Char                  (ord)
-import           Data.Int                   (Int64)
-import           Data.Text                  (Text)
-import qualified Data.Text                  as T
+import Data.ByteString.Lazy qualified as LBS
+import Data.Char (ord)
+import Data.Int (Int64)
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Interface.Web.DTOs.UserDTO
+import Interface.Web.DTOs.UserDTO
 
-import           Servant.API
-import           Servant.Server
+import Servant.API
+import Servant.Server
 
 type UserAPI =
   "users" :> Capture "userid" Int64 :> Get '[JSON] UserResponseDTO

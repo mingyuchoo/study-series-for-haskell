@@ -1,10 +1,10 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Todo.Api.Routes (
-  TodoApi,
-  todoApi,
-) where
+module Todo.Api.Routes
+  ( TodoApi
+  , todoApi
+  ) where
 
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)

@@ -1,25 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Hfm.Tui.SyntaxHighlight
-    ( detectLanguage
-    , limitLines
-    , renderHighlightedContent
-    , renderPlainText
-    ) where
+  ( detectLanguage
+  , limitLines
+  , renderHighlightedContent
+  , renderPlainText
+  ) where
 
-import           Brick
+import Brick
 
-import qualified Data.Text             as T
+import Data.Text qualified as T
 
-import           Hfm.Application.State (maxPreviewLines)
-import           Hfm.Tui.Name          (Name)
-import           Hfm.Tui.Text          (expandTabs)
+import Hfm.Application.State (maxPreviewLines)
+import Hfm.Tui.Name (Name)
+import Hfm.Tui.Text (expandTabs)
 
-import           Skylighting
+import Skylighting
 
-import           System.FilePath       (takeExtension)
+import System.FilePath (takeExtension)
 
-import           Text.Printf           (printf)
+import Text.Printf (printf)
 
 detectLanguage :: FilePath -> Maybe Syntax
 detectLanguage path =

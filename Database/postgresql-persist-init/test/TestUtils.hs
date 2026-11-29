@@ -1,39 +1,30 @@
 module TestUtils
-    where
+  where
 
-import           Control.Concurrent                                       (ThreadId,
-                                                                           forkIO,
-                                                                           threadDelay)
-import           Control.Monad.Logger                                     (runStdoutLoggingT)
-import           Control.Monad.Reader                                     (runReaderT)
+import Control.Concurrent (ThreadId, forkIO, threadDelay)
+import Control.Monad.Logger (runStdoutLoggingT)
+import Control.Monad.Reader (runReaderT)
 
-import           Data.Text                                                (Text)
+import Data.Text (Text)
 
-import           Database.Persist                                         (Filter,
-                                                                           deleteWhere)
-import           Database.Persist.Postgresql                              (runMigrationSilent,
-                                                                           withPostgresqlConn)
-import           Database.Redis                                           (connect,
-                                                                           flushall,
-                                                                           runRedis)
+import Database.Persist (Filter, deleteWhere)
+import Database.Persist.Postgresql (runMigrationSilent, withPostgresqlConn)
+import Database.Redis (connect, flushall, runRedis)
 
-import           Domain.Entities.User                                     (User (..),
-                                                                           UserId (..))
+import Domain.Entities.User (User (..), UserId (..))
 
-import           Infrastructure.Cache.Redis.CacheServiceImpl              (RedisInfo,
-                                                                           localRedisInfo)
-import           Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl (PGInfo,
-                                                                           localConnString,
-                                                                           migrateAll)
-import           Infrastructure.Web.Server                                (runCachedServer)
+import Infrastructure.Cache.Redis.CacheServiceImpl (RedisInfo, localRedisInfo)
+import Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
+  ( PGInfo
+  , localConnString
+  , migrateAll
+  )
+import Infrastructure.Web.Server (runCachedServer)
 
-import           Network.HTTP.Client                                      (newManager)
-import           Network.HTTP.Client.TLS                                  (tlsManagerSettings)
+import Network.HTTP.Client (newManager)
+import Network.HTTP.Client.TLS (tlsManagerSettings)
 
-import           Servant.Client                                           (ClientEnv,
-                                                                           mkClientEnv,
-                                                                           parseBaseUrl,
-                                                                           runClientM)
+import Servant.Client (ClientEnv, mkClientEnv, parseBaseUrl, runClientM)
 
 rootApiListClient :: ClientEnv -> IO (Either Text [Text])
 rootApiListClient clientEnv = do

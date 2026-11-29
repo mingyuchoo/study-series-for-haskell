@@ -1,17 +1,17 @@
 module Luck.Repository.Verification
-    ( VerificationRow (..)
-    , consumeVerificationAttempt
-    , deleteVerification
-    , getVerification
-    , upsertVerification
-    ) where
+  ( VerificationRow (..)
+  , consumeVerificationAttempt
+  , deleteVerification
+  , getVerification
+  , upsertVerification
+  ) where
 
-import           Data.Pool                          (Pool)
-import           Data.Text                          (Text)
-import           Data.Time                          (UTCTime)
-import           Database.PostgreSQL.Simple
-import           Database.PostgreSQL.Simple.FromRow (FromRow (..), field)
-import           Luck.DB                            (withConn)
+import Data.Pool (Pool)
+import Data.Text (Text)
+import Data.Time (UTCTime)
+import Database.PostgreSQL.Simple
+import Database.PostgreSQL.Simple.FromRow (FromRow (..), field)
+import Luck.DB (withConn)
 
 data VerificationRow = VerificationRow
   { vrEmail        :: Text

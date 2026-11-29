@@ -1,14 +1,14 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Fzh.Application.Ports    (runWorkflow)
-import           Fzh.Application.Workflow (Workflow (..))
+import Fzh.Application.Ports (runWorkflow)
+import Fzh.Application.Workflow (Workflow (..))
 
-import           Runtime                  (workflowPorts)
+import Runtime (workflowPorts)
 
-import           System.Exit              (exitFailure)
-import           System.IO                (hPutStrLn, stderr)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
 
 main :: IO ()
 main = do

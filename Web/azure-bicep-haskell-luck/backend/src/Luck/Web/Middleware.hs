@@ -1,33 +1,28 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Luck.Web.Middleware
-    ( RateLimiter
-    , corsMiddleware
-    , newRateLimiter
-    , rateLimit
-    , securityHeaders
-    ) where
+  ( RateLimiter
+  , corsMiddleware
+  , newRateLimiter
+  , rateLimit
+  , securityHeaders
+  ) where
 
-import           Data.Aeson                  (encode, object, (.=))
-import           Data.ByteString             (ByteString)
-import qualified Data.ByteString.Char8       as BS
-import           Data.IORef                  (IORef, atomicModifyIORef', newIORef)
-import qualified Data.Map.Strict             as Map
-import           Data.Text                   (Text)
-import           Data.Time.Clock
-    ( NominalDiffTime
-    , UTCTime
-    , diffUTCTime
-    , getCurrentTime
-    )
-import           Network.HTTP.Types          (hContentType, status429)
-import           Network.HTTP.Types.Header    (Header)
-import           Network.Wai
-import           Network.Wai.Middleware.Cors
-    ( CorsResourcePolicy (..)
-    , cors
-    , simpleCorsResourcePolicy
-    )
+import Data.Aeson (encode, object, (.=))
+import Data.ByteString (ByteString)
+import Data.ByteString.Char8 qualified as BS
+import Data.IORef (IORef, atomicModifyIORef', newIORef)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Time.Clock (NominalDiffTime, UTCTime, diffUTCTime, getCurrentTime)
+import Network.HTTP.Types (hContentType, status429)
+import Network.HTTP.Types.Header (Header)
+import Network.Wai
+import Network.Wai.Middleware.Cors
+  ( CorsResourcePolicy (..)
+  , cors
+  , simpleCorsResourcePolicy
+  )
 
 
 securityHeaders :: Bool -> Middleware

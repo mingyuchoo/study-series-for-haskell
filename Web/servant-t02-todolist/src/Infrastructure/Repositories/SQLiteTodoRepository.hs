@@ -1,21 +1,17 @@
-{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE FlexibleInstances          #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE OverloadedStrings          #-}
+{-# LANGUAGE RecordWildCards            #-}
 
 module Infrastructure.Repositories.SQLiteTodoRepository
-  (
-    SQLiteRepo (..)
-
-  , migrate
-  , withConn
-
-
+  ( SQLiteRepo (..)
   , deleteTodoById
   , insertTodo
+  , migrate
   , selectAllTodos
   , selectTodoById
   , updateTodoById
+  , withConn
   ) where
 
 
@@ -48,7 +44,7 @@ import Domain.Repositories.TodoRepository
 import Flow ((<|))
 
 
-newtype SQLiteRepo a = SQLiteRepo {runSQLiteRepo :: IO a}
+newtype SQLiteRepo a = SQLiteRepo { runSQLiteRepo :: IO a }
   deriving (Applicative, Functor, Monad)
 
 instance TodoRepository SQLiteRepo where

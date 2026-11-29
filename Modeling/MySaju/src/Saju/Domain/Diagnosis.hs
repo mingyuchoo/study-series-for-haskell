@@ -1,41 +1,28 @@
 module Saju.Domain.Diagnosis
-  ( Strength (..)
-  , Risk (..)
-  , BalanceStatus (..)
+  ( BalanceStatus (..)
   , DiagnosisReport (..)
+  , Risk (..)
+  , Strength (..)
   , classifyBalance
-  )
-where
+  ) where
 
-data Strength
-  = InformationInterpretation
-  | Execution
-  | Monetization
-  | Governance
-  | SystemThinking
+data Strength = InformationInterpretation | Execution | Monetization | Governance | SystemThinking
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data Risk
-  = OverExpansion
-  | ResourceOverload
-  | DecisionConflict
-  | ControlPressure
+data Risk = OverExpansion | ResourceOverload | DecisionConflict | ControlPressure
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data BalanceStatus
-  = Balanced
-  | ModerateImbalance
-  | HighImbalance
+data BalanceStatus = Balanced | ModerateImbalance | HighImbalance
   deriving (Show, Eq, Ord)
 
 data DiagnosisReport = DiagnosisReport
   { diagnosedStrengths :: [Strength]
-  , diagnosedRisks :: [Risk]
-  , balanceStatus :: BalanceStatus
+  , diagnosedRisks     :: [Risk]
+  , balanceStatus      :: BalanceStatus
   }
   deriving (Show, Eq)
 
 classifyBalance :: [Risk] -> BalanceStatus
-classifyBalance [] = Balanced
+classifyBalance []  = Balanced
 classifyBalance [_] = ModerateImbalance
-classifyBalance _ = HighImbalance
+classifyBalance _   = HighImbalance

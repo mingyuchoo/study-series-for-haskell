@@ -1,50 +1,26 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Luck.Api                 (api)
-import           Luck.App                 (AppEnv (..), runAppM)
-import           Luck.Auth                (jwtSettingsFromSecret)
-import           Luck.Config              (Config (..), loadConfig)
-import           Luck.DB                  (initSchema, newConnPool)
-import           Luck.Email               (newEmailSender)
-import           Luck.Repository.User     (promoteAdmins)
-import           Luck.Server              (server)
-import           Luck.Web.Middleware
-    ( corsMiddleware
-    , newRateLimiter
-    , rateLimit
-    , securityHeaders
-    )
-import           Network.HTTP.Types       (status200)
-import           Network.Wai
-    ( pathInfo
-    , responseFile
-    )
-import           Network.Wai.Application.Static
-    ( defaultFileServerSettings
-    , staticApp
-    )
-import           Network.Wai.Handler.Warp (run)
-import           Servant
-import           System.Environment       (lookupEnv)
-import           System.FilePath          ((</>))
-import           System.IO
-    ( BufferMode (LineBuffering)
-    , hSetBuffering
-    , stderr
-    , stdout
-    )
-import           WaiAppStatic.Types
-    ( ss404Handler
-    , ssIndices
-    , unsafeToPiece
-    )
-import           Servant.Auth.Server
-    ( CookieSettings
-    , JWTSettings
-    , defaultCookieSettings
-    )
+import Luck.Api (api)
+import Luck.App (AppEnv (..), runAppM)
+import Luck.Auth (jwtSettingsFromSecret)
+import Luck.Config (Config (..), loadConfig)
+import Luck.DB (initSchema, newConnPool)
+import Luck.Email (newEmailSender)
+import Luck.Repository.User (promoteAdmins)
+import Luck.Server (server)
+import Luck.Web.Middleware (corsMiddleware, newRateLimiter, rateLimit, securityHeaders)
+import Network.HTTP.Types (status200)
+import Network.Wai (pathInfo, responseFile)
+import Network.Wai.Application.Static (defaultFileServerSettings, staticApp)
+import Network.Wai.Handler.Warp (run)
+import Servant
+import Servant.Auth.Server (CookieSettings, JWTSettings, defaultCookieSettings)
+import System.Environment (lookupEnv)
+import System.FilePath ((</>))
+import System.IO (BufferMode (LineBuffering), hSetBuffering, stderr, stdout)
+import WaiAppStatic.Types (ss404Handler, ssIndices, unsafeToPiece)
 
 type Ctx = '[CookieSettings, JWTSettings]
 

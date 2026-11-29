@@ -1,7 +1,7 @@
 module Main
-    where
+  where
 
-import           Lib
+import Lib
 
 main :: IO ()
 main = print equation1

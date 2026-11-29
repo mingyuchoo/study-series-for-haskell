@@ -1,13 +1,13 @@
 module Luck.Types.Record
-    ( RecordDTO (..)
-    , RecordUpdate (..)
-    ) where
+  ( RecordDTO (..)
+  , RecordUpdate (..)
+  ) where
 
-import           Data.Aeson
-import           Data.Text         (Text)
-import           Data.Time         (Day)
-import           GHC.Generics      (Generic)
-import           Luck.Types.Common (jsonOpts)
+import Data.Aeson
+import Data.Text (Text)
+import Data.Time (Day)
+import GHC.Generics (Generic)
+import Luck.Types.Common (jsonOpts)
 
 data RecordDTO = RecordDTO
   { rdDate      :: Day

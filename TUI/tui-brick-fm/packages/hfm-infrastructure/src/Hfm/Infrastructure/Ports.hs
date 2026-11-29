@@ -1,20 +1,23 @@
-module Hfm.Infrastructure.Ports (ioFileSystem, ioProcesses, capture, formatFileError) where
+module Hfm.Infrastructure.Ports
+  ( capture
+  , formatFileError
+  , ioFileSystem
+  , ioProcesses
+  ) where
 
-import           Control.Exception             (IOException, try)
+import Control.Exception (IOException, try)
 
-import qualified Data.ByteString               as BS
-import qualified Data.Text
+import Data.ByteString qualified as BS
+import Data.Text qualified
 
-import           Hfm.Application.Effects.Ports
-import           Hfm.Application.Error
-import qualified Hfm.Infrastructure.FileSystem as FS
-import qualified Hfm.Infrastructure.Process    as Process
+import Hfm.Application.Effects.Ports
+import Hfm.Application.Error
+import Hfm.Infrastructure.FileSystem qualified as FS
+import Hfm.Infrastructure.Process qualified as Process
 
-import qualified System.Directory              as Directory
-import           System.IO                     (IOMode (ReadMode),
-                                                withBinaryFile)
-import           System.IO.Error               (isDoesNotExistError,
-                                                isPermissionError)
+import System.Directory qualified as Directory
+import System.IO (IOMode (ReadMode), withBinaryFile)
+import System.IO.Error (isDoesNotExistError, isPermissionError)
 
 formatFileError :: IOException -> FileError
 formatFileError e

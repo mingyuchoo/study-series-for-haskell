@@ -2,37 +2,38 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Domain.Entities.Article
-    ( Article (..)
-    , ArticleBody (..)
-    , ArticleId
-    , ArticleTitle (..)
-    , mkArticle
-    , validateArticle
-    ) where
+  ( Article (..)
+  , ArticleBody (..)
+  , ArticleId
+  , ArticleTitle (..)
+  , mkArticle
+  , validateArticle
+  ) where
 
-import           Data.Int             (Int64)
-import           Data.Text            (Text)
-import qualified Data.Text            as T
-import           Data.Time            (UTCTime)
+import Data.Int (Int64)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Time (UTCTime)
 
-import           Domain.Entities.User (UserId)
+import Domain.Entities.User (UserId)
 
-import           GHC.Generics         (Generic)
+import GHC.Generics (Generic)
 
 newtype ArticleId = ArticleId Int64
-     deriving (Eq, Generic, Show)
+  deriving (Eq, Generic, Show)
 newtype ArticleTitle = ArticleTitle Text
-     deriving (Eq, Generic, Show)
+  deriving (Eq, Generic, Show)
 newtype ArticleBody = ArticleBody Text
-     deriving (Eq, Generic, Show)
+  deriving (Eq, Generic, Show)
 
-data Article = Article { articleId            :: Maybe ArticleId
-                       , articleTitle         :: ArticleTitle
-                       , articleBody          :: ArticleBody
-                       , articlePublishedTime :: UTCTime
-                       , articleAuthorId      :: UserId
-                       }
-     deriving (Eq, Generic, Show)
+data Article = Article
+  { articleId            :: Maybe ArticleId
+  , articleTitle         :: ArticleTitle
+  , articleBody          :: ArticleBody
+  , articlePublishedTime :: UTCTime
+  , articleAuthorId      :: UserId
+  }
+  deriving (Eq, Generic, Show)
 
 mkArticle :: Text -> Text -> UTCTime -> UserId -> Either Text Article
 mkArticle title body publishedTime authorId

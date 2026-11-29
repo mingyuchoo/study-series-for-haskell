@@ -1,4 +1,6 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import AddressBook.Http (addressBookApplication)
 import AddressBook.JsonRepository (openJsonRepository)

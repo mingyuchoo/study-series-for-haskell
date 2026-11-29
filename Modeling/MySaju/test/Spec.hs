@@ -1,6 +1,8 @@
 {-# LANGUAGE RecordWildCards #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Control.Monad (unless)
 import Saju.Context.InvestmentDecision
@@ -53,20 +55,14 @@ import Saju.Context.WealthPipeline
   , runWealthPipeline
   , wealthPipelineMachine
   )
-import Saju.Domain.Core
-  ( functionRoleToTenGod
-  , tenGodToFunctionRole
-  )
+import Saju.Domain.Core (functionRoleToTenGod, tenGodToFunctionRole)
 import Saju.Domain.Decision
   ( ApprovedDecision (..)
   , DecisionOutcome (..)
   , RejectedDecision (..)
   , RejectionReason (..)
   )
-import Saju.Domain.Diagnosis
-  ( BalanceStatus (..)
-  , DiagnosisReport (..)
-  )
+import Saju.Domain.Diagnosis (BalanceStatus (..), DiagnosisReport (..))
 import Saju.Domain.WealthSystem
   ( GrowthSummary (..)
   , defaultGrowthPolicy
@@ -145,11 +141,11 @@ main = do
       assert ("Expected InvalidPipelineTransition, got: " <> show other) False
 
   let nextPipeCmd s = case s of
-        AwaitingInformation _ -> Just InterpretInformation
-        MindFormed _ -> Just ProcessDecision
-        DecisionMade _ -> Just ProduceOutput
-        ProductCreated _ -> Just MonetizeProduct
-        AssetMonetized _ -> Just EstablishGovernance
+        AwaitingInformation _   -> Just InterpretInformation
+        MindFormed _            -> Just ProcessDecision
+        DecisionMade _          -> Just ProduceOutput
+        ProductCreated _        -> Just MonetizeProduct
+        AssetMonetized _        -> Just EstablishGovernance
         GovernanceEstablished _ -> Nothing
   case runUntilTerminal
     10

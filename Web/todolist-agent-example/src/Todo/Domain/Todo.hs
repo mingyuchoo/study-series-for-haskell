@@ -1,22 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Domain.Todo (
-    Todo,
-    TodoTitle,
-    TodoStatus (..),
-    TodoTitleError (..),
-    mkTodoTitle,
-    todoTitleText,
-    createTodo,
-    restoreTodo,
-    completeTodo,
-    todoId,
-    todoTitle,
-    todoDescription,
-    todoStatus,
-    todoCreatedAt,
-    todoCompletedAt,
-) where
+module Todo.Domain.Todo
+  ( Todo
+  , TodoStatus (..)
+  , TodoTitle
+  , TodoTitleError (..)
+  , completeTodo
+  , createTodo
+  , mkTodoTitle
+  , restoreTodo
+  , todoCompletedAt
+  , todoCreatedAt
+  , todoDescription
+  , todoId
+  , todoStatus
+  , todoTitle
+  , todoTitleText
+  ) where
 
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -24,23 +24,23 @@ import Data.Time (UTCTime)
 import Todo.Domain.TodoId (TodoId)
 
 newtype TodoTitle = TodoTitle Text
-    deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data TodoStatus = Active | Completed
-    deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data TodoTitleError = EmptyTodoTitle | TodoTitleTooLong
-    deriving (Eq, Show)
+  deriving (Eq, Show)
 
 data Todo = Todo
-    { todoId :: TodoId
-    , todoTitle :: TodoTitle
-    , todoDescription :: Maybe Text
-    , todoStatus :: TodoStatus
-    , todoCreatedAt :: UTCTime
-    , todoCompletedAt :: Maybe UTCTime
-    }
-    deriving (Eq, Show)
+  { todoId          :: TodoId
+  , todoTitle       :: TodoTitle
+  , todoDescription :: Maybe Text
+  , todoStatus      :: TodoStatus
+  , todoCreatedAt   :: UTCTime
+  , todoCompletedAt :: Maybe UTCTime
+  }
+  deriving (Eq, Show)
 
 mkTodoTitle :: Text -> Either TodoTitleError TodoTitle
 mkTodoTitle input
@@ -71,4 +71,4 @@ completeTodo :: UTCTime -> Todo -> Todo
 completeTodo completedAt todo =
     case todoStatus todo of
         Completed -> todo
-        Active -> todo{todoStatus = Completed, todoCompletedAt = Just completedAt}
+        Active    -> todo{todoStatus = Completed, todoCompletedAt = Just completedAt}

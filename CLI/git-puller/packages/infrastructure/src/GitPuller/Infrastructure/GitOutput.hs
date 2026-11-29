@@ -3,8 +3,8 @@ module GitPuller.Infrastructure.GitOutput
   , Snapshot (..)
   , layoutArguments
   , parseLayout
-  , snapshotArguments
   , parseSnapshot
+  , snapshotArguments
   ) where
 
 import Data.List (intercalate, isPrefixOf)

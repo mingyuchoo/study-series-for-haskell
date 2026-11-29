@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards   #-}
 
 module Handler.ApiPost
-where
+  where
 
 import Data.Aeson (withObject)
 import Data.Aeson qualified as Aeson
@@ -29,7 +29,7 @@ getApiPostDetailR :: PostId -> HandlerFor App Aeson.Value
 getApiPostDetailR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
-    Nothing -> notFound
+    Nothing   -> notFound
     Just post -> returnJson $ postToJson postId post
 
 putApiPostDetailR :: PostId -> HandlerFor App Aeson.Value

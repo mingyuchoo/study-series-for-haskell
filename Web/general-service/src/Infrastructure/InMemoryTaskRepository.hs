@@ -1,7 +1,6 @@
 module Infrastructure.InMemoryTaskRepository
   ( newInMemoryTaskRepository
-  )
-where
+  ) where
 
 import Application.Port.TaskRepository (TaskRepository (..))
 import Control.Concurrent.MVar (modifyMVar, newMVar, readMVar)
@@ -67,7 +66,7 @@ newInMemoryTaskRepository initialTasks = do
       }
 
 nextId :: [TaskItem] -> Int
-nextId [] = 1
+nextId []    = 1
 nextId tasks = maximum (map taskId tasks) + 1
 
 replace :: TaskItem -> TaskItem -> TaskItem
@@ -76,5 +75,5 @@ replace updated task
   | otherwise = task
 
 nextOutcomeId :: [Outcome] -> Int
-nextOutcomeId [] = 1
+nextOutcomeId []       = 1
 nextOutcomeId outcomes = maximum (map outcomeId outcomes) + 1

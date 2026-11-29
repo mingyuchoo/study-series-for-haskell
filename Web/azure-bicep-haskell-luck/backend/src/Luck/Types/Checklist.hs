@@ -1,16 +1,15 @@
 module Luck.Types.Checklist
-    (
-      AdminCatalogItem (..)
-    , CatalogItem (..)
-    , ChecklistActiveReq (..)
-    , ChecklistCreateReq (..)
-    , ChecklistUpdateReq (..)
-    ) where
+  ( AdminCatalogItem (..)
+  , CatalogItem (..)
+  , ChecklistActiveReq (..)
+  , ChecklistCreateReq (..)
+  , ChecklistUpdateReq (..)
+  ) where
 
-import           Data.Aeson
-import           Data.Text         (Text)
-import           GHC.Generics      (Generic)
-import           Luck.Types.Common (jsonOpts)
+import Data.Aeson
+import Data.Text (Text)
+import GHC.Generics (Generic)
+import Luck.Types.Common (jsonOpts)
 
 data CatalogItem = CatalogItem
   { ciKey   :: Text
@@ -37,9 +36,7 @@ instance ToJSON AdminCatalogItem where
 instance FromJSON AdminCatalogItem where
   parseJSON = genericParseJSON (jsonOpts "ac")
 
-newtype ChecklistCreateReq = ChecklistCreateReq
-  { ccLabel :: Text
-  }
+newtype ChecklistCreateReq = ChecklistCreateReq { ccLabel :: Text }
   deriving stock (Show, Generic)
 
 instance FromJSON ChecklistCreateReq where
@@ -48,9 +45,7 @@ instance FromJSON ChecklistCreateReq where
 instance ToJSON ChecklistCreateReq where
   toJSON = genericToJSON (jsonOpts "cc")
 
-newtype ChecklistUpdateReq = ChecklistUpdateReq
-  { cuLabel :: Text
-  }
+newtype ChecklistUpdateReq = ChecklistUpdateReq { cuLabel :: Text }
   deriving stock (Show, Generic)
 
 instance FromJSON ChecklistUpdateReq where
@@ -59,9 +54,7 @@ instance FromJSON ChecklistUpdateReq where
 instance ToJSON ChecklistUpdateReq where
   toJSON = genericToJSON (jsonOpts "cu")
 
-newtype ChecklistActiveReq = ChecklistActiveReq
-  { caActive :: Bool
-  }
+newtype ChecklistActiveReq = ChecklistActiveReq { caActive :: Bool }
   deriving stock (Show, Generic)
 
 instance FromJSON ChecklistActiveReq where

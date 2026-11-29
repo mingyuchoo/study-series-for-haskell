@@ -1,7 +1,7 @@
 module Luck.Api
   ( API
-  , PublicAPI
   , ProtectedAPI
+  , PublicAPI
   , api
   ) where
 

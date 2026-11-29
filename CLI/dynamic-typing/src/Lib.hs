@@ -1,12 +1,12 @@
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Dynamic  (Dynamic, dynTypeRep, fromDynamic, toDyn)
-import           Data.Foldable (asum, for_)
-import           Data.Kind     (Type)
+import Data.Dynamic (Dynamic, dynTypeRep, fromDynamic, toDyn)
+import Data.Foldable (asum, for_)
+import Data.Kind (Type)
 
-import           Flow          ((<|))
+import Flow ((<|))
 
 mixedList :: [Dynamic]
 mixedList = [ toDyn True

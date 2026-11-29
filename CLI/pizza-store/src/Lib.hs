@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 type Pizza = [Char]
 type Price = Int

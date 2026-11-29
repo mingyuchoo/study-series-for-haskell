@@ -79,49 +79,49 @@ spec = do
   describe "상태 확인 함수" <| do
     it "isRegistered가 Registered 상태를 식별해야 함" <| do
       case stringToStatus "registered" of
-        Just s -> isRegistered s `shouldBe` True
+        Just s  -> isRegistered s `shouldBe` True
         Nothing -> expectationFailure "파싱 실패"
 
     it "isInProgress가 InProgress 상태를 식별해야 함" <| do
       case stringToStatus "in_progress" of
-        Just s -> isInProgress s `shouldBe` True
+        Just s  -> isInProgress s `shouldBe` True
         Nothing -> expectationFailure "파싱 실패"
 
     it "isCancelled가 Cancelled 상태를 식별해야 함" <| do
       case stringToStatus "cancelled" of
-        Just s -> isCancelled s `shouldBe` True
+        Just s  -> isCancelled s `shouldBe` True
         Nothing -> expectationFailure "파싱 실패"
 
     it "isCompleted가 Completed 상태를 식별해야 함" <| do
       case stringToStatus "completed" of
-        Just s -> isCompleted s `shouldBe` True
+        Just s  -> isCompleted s `shouldBe` True
         Nothing -> expectationFailure "파싱 실패"
 
     it "isCompleted가 다른 상태에 False를 반환해야 함" <| do
       case stringToStatus "registered" of
-        Just s -> isCompleted s `shouldBe` False
+        Just s  -> isCompleted s `shouldBe` False
         Nothing -> expectationFailure "파싱 실패"
 
   describe "AnyStatus 패턴 매칭" <| do
     it "AnyStatus로 래핑된 상태를 올바르게 식별해야 함" <| do
       case stringToStatus "registered" of
         Just (AnyStatus StatusRegistered) -> pure ()
-        _ -> expectationFailure "Registered 상태 매칭 실패"
+        _                                 -> expectationFailure "Registered 상태 매칭 실패"
 
     it "AnyStatus로 래핑된 InProgress를 올바르게 식별해야 함" <| do
       case stringToStatus "in_progress" of
         Just (AnyStatus StatusInProgress) -> pure ()
-        _ -> expectationFailure "InProgress 상태 매칭 실패"
+        _                                 -> expectationFailure "InProgress 상태 매칭 실패"
 
     it "AnyStatus로 래핑된 Cancelled를 올바르게 식별해야 함" <| do
       case stringToStatus "cancelled" of
         Just (AnyStatus StatusCancelled) -> pure ()
-        _ -> expectationFailure "Cancelled 상태 매칭 실패"
+        _                                -> expectationFailure "Cancelled 상태 매칭 실패"
 
     it "AnyStatus로 래핑된 Completed를 올바르게 식별해야 함" <| do
       case stringToStatus "completed" of
         Just (AnyStatus StatusCompleted) -> pure ()
-        _ -> expectationFailure "Completed 상태 매칭 실패"
+        _                                -> expectationFailure "Completed 상태 매칭 실패"
 
   describe "상태 전환 일관성" <| do
     it "statusToString과 stringToStatus가 역함수 관계여야 함" <| do

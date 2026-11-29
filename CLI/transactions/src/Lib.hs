@@ -1,18 +1,18 @@
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Concurrent          (forkIO, threadDelay)
-import           Control.Concurrent.STM.TVar
-import           Control.Monad               (forever)
-import           Control.Monad.STM
+import Control.Concurrent (forkIO, threadDelay)
+import Control.Concurrent.STM.TVar
+import Control.Monad (forever)
+import Control.Monad.STM
 
-import           Data.Foldable               (asum, forM_, for_)
-import           Data.Kind                   (Type)
-import qualified Data.Sequence               as Seq
-import           Data.Traversable            (for)
+import Data.Foldable (asum, forM_, for_)
+import Data.Kind (Type)
+import Data.Sequence qualified as Seq
+import Data.Traversable (for)
 
-import           System.Random.MWC           (createSystemRandom, uniformR)
+import System.Random.MWC (createSystemRandom, uniformR)
 
 someFunc :: IO ()
 someFunc = do

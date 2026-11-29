@@ -1,10 +1,10 @@
 module Lib
-    where
+  where
 
-import           Control.Lens (element, (&), (.~))
+import Control.Lens (element, (&), (.~))
 
-import           Data.Kind    (Type)
-import           Data.Maybe   (mapMaybe)
+import Data.Kind (Type)
+import Data.Maybe (mapMaybe)
 
 type Direct :: Type
 type Direct = Int
@@ -22,10 +22,11 @@ type Matrix :: Type
 type Matrix = [[Int]]
 
 type Coord :: Type
-data Coord = Coord { row       :: Row
-                   , column    :: Col
-                   , direction :: Direct
-                   }
+data Coord = Coord
+  { row       :: Row
+  , column    :: Col
+  , direction :: Direct
+  }
 
 instance Show Coord where
   show (Coord x y d) =

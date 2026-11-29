@@ -1,54 +1,45 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Domain.User
-  ( User (..)
-  , UserProfile (..)
-  , SignUpInput (..)
+  ( AuthError (..)
   , ProfileUpdate (..)
-  , AuthError (..)
+  , SignUpInput (..)
+  , User (..)
+  , UserProfile (..)
   , userProfile
-  , validateSignUpInput
   , validateProfileUpdate
-  )
-where
+  , validateSignUpInput
+  ) where
 
 import Data.Text (Text)
-import qualified Data.Text as Text
+import Data.Text qualified as Text
 
 data User = User
-  { userId :: Int
-  , userEmail :: Text
-  , userDisplayName :: Text
+  { userId           :: Int
+  , userEmail        :: Text
+  , userDisplayName  :: Text
   , userPasswordHash :: Text
   }
   deriving (Eq, Show)
 
 data UserProfile = UserProfile
-  { profileId :: Int
-  , profileEmail :: Text
+  { profileId          :: Int
+  , profileEmail       :: Text
   , profileDisplayName :: Text
   }
   deriving (Eq, Show)
 
 data SignUpInput = SignUpInput
-  { signUpEmail :: Text
+  { signUpEmail       :: Text
   , signUpDisplayName :: Text
-  , signUpPassword :: Text
+  , signUpPassword    :: Text
   }
   deriving (Eq, Show)
 
-newtype ProfileUpdate = ProfileUpdate
-  { updatedDisplayName :: Text
-  }
+newtype ProfileUpdate = ProfileUpdate { updatedDisplayName :: Text }
   deriving (Eq, Show)
 
-data AuthError
-  = InvalidEmail
-  | EmptyDisplayName
-  | PasswordTooShort
-  | DuplicateEmail
-  | InvalidCredentials
-  | AuthenticationRequired
+data AuthError = InvalidEmail | EmptyDisplayName | PasswordTooShort | DuplicateEmail | InvalidCredentials | AuthenticationRequired
   deriving (Eq, Show)
 
 userProfile :: User -> UserProfile
@@ -75,5 +66,5 @@ isEmail email =
         && maybe False (Text.isInfixOf ".") (safeLast parts)
 
 safeLast :: [a] -> Maybe a
-safeLast [] = Nothing
+safeLast []     = Nothing
 safeLast values = Just (last values)

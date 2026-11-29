@@ -1,29 +1,32 @@
-module Hfm.Tui.Theme (themeAttributes, effectiveTheme) where
+module Hfm.Tui.Theme
+  ( effectiveTheme
+  , themeAttributes
+  ) where
 
-import           Brick                 (AttrMap, attrMap, attrName, on)
-import           Brick.Widgets.List    (listSelectedAttr,
-                                        listSelectedFocusedAttr)
+import Brick (AttrMap, attrMap, attrName, on)
+import Brick.Widgets.List (listSelectedAttr, listSelectedFocusedAttr)
 
-import qualified Graphics.Vty          as V
+import Graphics.Vty qualified as V
 
-import           Hfm.Application.State (AppState (..))
-import           Hfm.Domain.Selection  (selectedElement)
-import           Hfm.Domain.Theme
+import Hfm.Application.State (AppState (..))
+import Hfm.Domain.Selection (selectedElement)
+import Hfm.Domain.Theme
 
-data Palette = Palette { foreground          :: Int
-                       , background          :: Int
-                       , surface             :: Int
-                       , barForeground       :: Int
-                       , barBackground       :: Int
-                       , accent              :: Int
-                       , selectionForeground :: Int
-                       , selectionBackground :: Int
-                       , inactiveSelection   :: Int
-                       , keyword             :: Int
-                       , stringColor         :: Int
-                       , number              :: Int
-                       , comment             :: Int
-                       }
+data Palette = Palette
+  { foreground          :: Int
+  , background          :: Int
+  , surface             :: Int
+  , barForeground       :: Int
+  , barBackground       :: Int
+  , accent              :: Int
+  , selectionForeground :: Int
+  , selectionBackground :: Int
+  , inactiveSelection   :: Int
+  , keyword             :: Int
+  , stringColor         :: Int
+  , number              :: Int
+  , comment             :: Int
+  }
 
 palette :: Theme -> Palette
 palette Light = Palette

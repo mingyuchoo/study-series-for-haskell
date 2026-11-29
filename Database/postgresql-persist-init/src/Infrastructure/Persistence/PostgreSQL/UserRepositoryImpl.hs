@@ -13,29 +13,27 @@
 {-# LANGUAGE UndecidableInstances       #-}
 
 module Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
-    ( PGInfo
-    , PostgreSQLUserRepository (..)
-    , localConnString
-    , migrateAll
-    , migrateDB
-    , runPostgreSQLUserRepository
-    ) where
+  ( PGInfo
+  , PostgreSQLUserRepository (..)
+  , localConnString
+  , migrateAll
+  , migrateDB
+  , runPostgreSQLUserRepository
+  ) where
 
-import           Control.Monad.IO.Class             (MonadIO, liftIO)
-import           Control.Monad.Logger               (LogLevel (..), LoggingT,
-                                                     filterLogger,
-                                                     runStdoutLoggingT)
-import           Control.Monad.Reader               (ReaderT, ask, runReaderT)
+import Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Monad.Logger (LogLevel (..), LoggingT, filterLogger, runStdoutLoggingT)
+import Control.Monad.Reader (ReaderT, ask, runReaderT)
 
-import           Data.Int                           (Int64)
-import           Data.Text                          (Text)
+import Data.Int (Int64)
+import Data.Text (Text)
 
-import           Database.Persist
-import           Database.Persist.Postgresql
-import qualified Database.Persist.TH                as PTH
+import Database.Persist
+import Database.Persist.Postgresql
+import Database.Persist.TH qualified as PTH
 
-import           Domain.Entities.User
-import           Domain.Repositories.UserRepository
+import Domain.Entities.User
+import Domain.Repositories.UserRepository
 
 PTH.share
   [PTH.mkPersist PTH.sqlSettings, PTH.mkMigrate "migrateAll"]
@@ -70,7 +68,7 @@ migrateDB :: PGInfo -> IO ()
 migrateDB connString = runAction connString (runMigration migrateAll)
 
 newtype PostgreSQLUserRepository a = PostgreSQLUserRepository (ReaderT PGInfo IO a)
-     deriving (Applicative, Functor, Monad, MonadIO)
+  deriving (Applicative, Functor, Monad, MonadIO)
 
 runPostgreSQLUserRepository :: PGInfo -> PostgreSQLUserRepository a -> IO a
 runPostgreSQLUserRepository pgInfo (PostgreSQLUserRepository action) = runReaderT action pgInfo

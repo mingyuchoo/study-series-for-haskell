@@ -1,21 +1,22 @@
 module AddressBook.Domain.State
-    ( AddressBookState (..)
-    , addressBookFromContacts
-    , addressBookToContacts
-    , emptyAddressBookState
-    , nextContactIdFromContacts
-    ) where
+  ( AddressBookState (..)
+  , addressBookFromContacts
+  , addressBookToContacts
+  , emptyAddressBookState
+  , nextContactIdFromContacts
+  ) where
 
-import           Data.List      (sortOn)
-import           Data.Map       (Map)
-import qualified Data.Map       as Map
+import Data.List (sortOn)
+import Data.Map (Map)
+import Data.Map qualified as Map
 
-import           AddressBook.Domain.Contact (Contact (..), ContactId (..))
+import AddressBook.Domain.Contact (Contact (..), ContactId (..))
 
-data AddressBookState = AddressBookState { addressContacts :: Map ContactId Contact
-                                         , addressNextId :: ContactId
-                                         }
-     deriving (Eq, Show)
+data AddressBookState = AddressBookState
+  { addressContacts :: Map ContactId Contact
+  , addressNextId   :: ContactId
+  }
+  deriving (Eq, Show)
 
 emptyAddressBookState :: AddressBookState
 emptyAddressBookState =

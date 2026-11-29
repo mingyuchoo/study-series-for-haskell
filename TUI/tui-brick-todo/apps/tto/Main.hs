@@ -1,10 +1,12 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Brick (defaultMain)
 import Control.Exception (bracket)
 import Control.Monad (void)
-import DB qualified
 import Database.SQLite.Simple (close, open)
+import DB qualified
 import Infrastructure.Configuration (loadKeyBindingsWithMessages, loadLanguage)
 import Infrastructure.Messages (loadMessages)
 import Infrastructure.Repository (sqliteRepository)

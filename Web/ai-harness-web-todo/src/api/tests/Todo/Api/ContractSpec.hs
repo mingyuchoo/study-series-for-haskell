@@ -1,10 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.ContractSpec (spec) where
+module Todo.Api.ContractSpec
+  ( spec
+  ) where
 
 import Data.Aeson (Value (..), object, (.=))
-import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List (sort)
 import Test.Hspec (Spec, describe, it, shouldBe)
 import Todo.Api.Harness (delete, get, jsonBody, patch, post, put, statusOf, withApi)
@@ -150,12 +152,12 @@ spec = describe "TODO-API-v1 계약" $ do
 
 fieldOf :: Aeson.Key -> Value -> Maybe Value
 fieldOf key (Object o) = KeyMap.lookup key o
-fieldOf _ _ = Nothing
+fieldOf _ _            = Nothing
 
 keysOf :: Value -> [Aeson.Key]
 keysOf (Object o) = KeyMap.keys o
-keysOf _ = []
+keysOf _          = []
 
 lengthOf :: Value -> Int
 lengthOf (Array xs) = length xs
-lengthOf _ = -1
+lengthOf _          = -1

@@ -2,75 +2,87 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Analysis.Parser
-    ( Declaration (..)
-    , Export (..)
-    , Import (..)
-    , ParseError (..)
-    , ParsedModule (..)
-    , SymbolInfo (..)
-    , parseModule
-    , printModule
-    , resolveSymbol
-    , symbolsInScope
-    ) where
+  ( Declaration (..)
+  , Export (..)
+  , Import (..)
+  , ParseError (..)
+  , ParsedModule (..)
+  , SymbolInfo (..)
+  , parseModule
+  , printModule
+  , resolveSymbol
+  , symbolsInScope
+  ) where
 
-import           Data.Char                   (isAlpha, isAlphaNum)
-import           Data.Text                   (Text)
-import qualified Data.Text                   as T
+import Data.Char (isAlpha, isAlphaNum)
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Flow                        ((<|))
+import Flow ((<|))
 
-import           GHC.Generics                (Generic)
+import GHC.Generics (Generic)
 
-import           Language.LSP.Protocol.Types (Location (..), Position (..),
-                                              Range (..), SymbolKind (..), Uri)
+import Language.LSP.Protocol.Types
+  ( Location (..)
+  , Position (..)
+  , Range (..)
+  , SymbolKind (..)
+  , Uri
+  )
 
-data ParsedModule = ParsedModule { pmSource       :: Text
-                                 , pmDeclarations :: [Declaration]
-                                 , pmImports      :: [Import]
-                                 , pmExports      :: Maybe [Export]
-                                 }
-     deriving (Eq, Generic, Show)
+data ParsedModule = ParsedModule
+  { pmSource       :: Text
+  , pmDeclarations :: [Declaration]
+  , pmImports      :: [Import]
+  , pmExports      :: Maybe [Export]
+  }
+  deriving (Eq, Generic, Show)
 
-data Declaration = Declaration { declName     :: Text
-                               , declType     :: Maybe Text
-                               , declKind     :: SymbolKind
-                               , declRange    :: Range
-                               , declChildren :: [Declaration]
-                               }
-     deriving (Eq, Generic, Show)
+data Declaration = Declaration
+  { declName     :: Text
+  , declType     :: Maybe Text
+  , declKind     :: SymbolKind
+  , declRange    :: Range
+  , declChildren :: [Declaration]
+  }
+  deriving (Eq, Generic, Show)
 
-data Import = Import { importModule    :: Text
-                     , importQualified :: Bool
-                     , importAs        :: Maybe Text
-                     , importList      :: Maybe [Text]
-                     }
-     deriving (Eq, Generic, Show)
+data Import = Import
+  { importModule    :: Text
+  , importQualified :: Bool
+  , importAs        :: Maybe Text
+  , importList      :: Maybe [Text]
+  }
+  deriving (Eq, Generic, Show)
 
-data Export = Export { exportName :: Text
-                     , exportKind :: SymbolKind
-                     }
-     deriving (Eq, Generic, Show)
+data Export = Export
+  { exportName :: Text
+  , exportKind :: SymbolKind
+  }
+  deriving (Eq, Generic, Show)
 
-data ParseError = ParseError { parseErrorMessage :: Text
-                             , parseErrorRange   :: Maybe Range
-                             }
-     deriving (Eq, Generic, Show)
+data ParseError = ParseError
+  { parseErrorMessage :: Text
+  , parseErrorRange   :: Maybe Range
+  }
+  deriving (Eq, Generic, Show)
 
-data SymbolInfo = SymbolInfo { symName          :: Text
-                             , symType          :: Maybe Text
-                             , symKind          :: SymbolKind
-                             , symLocation      :: Location
-                             , symDocumentation :: Maybe Text
-                             }
-     deriving (Eq, Generic, Show)
+data SymbolInfo = SymbolInfo
+  { symName          :: Text
+  , symType          :: Maybe Text
+  , symKind          :: SymbolKind
+  , symLocation      :: Location
+  , symDocumentation :: Maybe Text
+  }
+  deriving (Eq, Generic, Show)
 
-data ParserState = ParserState { psInput  :: Text
-                               , psLine   :: Int
-                               , psColumn :: Int
-                               , psOffset :: Int
-                               }
-     deriving (Eq, Show)
+data ParserState = ParserState
+  { psInput  :: Text
+  , psLine   :: Int
+  , psColumn :: Int
+  , psOffset :: Int
+  }
+  deriving (Eq, Show)
 
 parseModule :: Text -> Either ParseError ParsedModule
 parseModule sourceText =
@@ -338,7 +350,7 @@ createDummyUri uriText =
 printModule :: ParsedModule -> Text
 printModule parsedModule =
   let exportsText = case pmExports parsedModule of
-        Nothing -> ""
+        Nothing      -> ""
         Just exports -> "(" <> T.intercalate ", " (map exportName exports) <> ")"
 
       importsText = T.unlines <| map printImport (pmImports parsedModule)

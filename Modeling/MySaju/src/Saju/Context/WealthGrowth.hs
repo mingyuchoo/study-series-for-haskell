@@ -1,31 +1,23 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE LambdaCase      #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.WealthGrowth
-  (
-    WealthGrowthContext (..)
-  , mkWealthGrowthContext
-
+  ( GrowthCommand (..)
+  , GrowthError (..)
+  , GrowthEvent (..)
   , GrowthProgress (..)
-
   , GrowthStage (..)
   , GrowthState (..)
-  , GrowthCommand (..)
-  , GrowthEvent (..)
-  , GrowthError (..)
-
+  , WealthGrowthContext (..)
+  , growthCommandsForCycles
   , growthStageOf
+  , mkWealthGrowthContext
+  , runWealthGrowth
   , transitionGrowth
   , wealthGrowthMachine
-  , growthCommandsForCycles
-  , runWealthGrowth
-  )
-where
+  ) where
 
-import Saju.DCI.Roles
-  ( CompoundingEngine (..)
-  , WealthCompounder (..)
-  )
+import Saju.DCI.Roles (CompoundingEngine (..), WealthCompounder (..))
 import Saju.Domain.WealthSystem
   ( CycleSnapshot (..)
   , GrowthPolicy
@@ -40,9 +32,7 @@ import Saju.StateMachine.Core
   , runCommands
   )
 
-newtype WealthGrowthContext = WealthGrowthContext
-  { compounderRole :: CompoundingEngine
-  }
+newtype WealthGrowthContext = WealthGrowthContext { compounderRole :: CompoundingEngine }
   deriving (Show, Eq)
 
 mkWealthGrowthContext :: GrowthPolicy -> WealthGrowthContext
@@ -53,43 +43,35 @@ mkWealthGrowthContext policy =
 
 data GrowthProgress = GrowthProgress
   { gpInitialSystem :: WealthSystem
-  , gpCurrentCycle :: Int
+  , gpCurrentCycle  :: Int
   , gpCurrentSystem :: WealthSystem
-  , gpSnapshots :: [CycleSnapshot]
+  , gpSnapshots     :: [CycleSnapshot]
   }
   deriving (Show, Eq)
 
-data GrowthStage
-  = StageGrowthInitialized
-  | StageGrowthCompounding
-  | StageGrowthCompleted
+data GrowthStage = StageGrowthInitialized | StageGrowthCompounding | StageGrowthCompleted
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data GrowthState
-  = GrowthInitialized WealthSystem
-  | GrowthCompounding GrowthProgress
-  | GrowthCompleted GrowthSummary
+data GrowthState = GrowthInitialized WealthSystem
+                 | GrowthCompounding GrowthProgress
+                 | GrowthCompleted GrowthSummary
   deriving (Show, Eq)
 
-data GrowthCommand
-  = AdvanceCycle
-  | FinalizeGrowth
+data GrowthCommand = AdvanceCycle | FinalizeGrowth
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data GrowthEvent
-  = CycleCompounded CycleSnapshot
-  | GrowthFinalized GrowthSummary
+data GrowthEvent = CycleCompounded CycleSnapshot
+                 | GrowthFinalized GrowthSummary
   deriving (Show, Eq)
 
-data GrowthError
-  = InvalidGrowthTransition GrowthStage GrowthCommand
-  | InvalidCycleCount Int
+data GrowthError = InvalidGrowthTransition GrowthStage GrowthCommand
+                 | InvalidCycleCount Int
   deriving (Show, Eq)
 
 growthStageOf :: GrowthState -> GrowthStage
 growthStageOf (GrowthInitialized _) = StageGrowthInitialized
 growthStageOf (GrowthCompounding _) = StageGrowthCompounding
-growthStageOf (GrowthCompleted _) = StageGrowthCompleted
+growthStageOf (GrowthCompleted _)   = StageGrowthCompleted
 
 transitionGrowth
   :: WealthGrowthContext

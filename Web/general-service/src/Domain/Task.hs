@@ -1,30 +1,29 @@
 module Domain.Task
-  ( Status (..)
-  , Urgency (..)
-  , Importance (..)
-  , Quadrant (..)
-  , TaskOwner (..)
-  , OutcomeOwner (..)
-  , TaskItem (..)
-  , TaskInput (..)
+  ( Importance (..)
   , Outcome (..)
   , OutcomeInput (..)
+  , OutcomeOwner (..)
+  , Quadrant (..)
+  , Status (..)
   , TaskError (..)
-  , createTask
-  , updateTask
-  , submitTaskResult
+  , TaskInput (..)
+  , TaskItem (..)
+  , TaskOwner (..)
+  , Urgency (..)
   , approveTaskResult
-  , requestTaskRevision
   , assembleOutcome
-  , toQuadrant
+  , createTask
   , quadrantOf
+  , requestTaskRevision
+  , submitTaskResult
+  , toQuadrant
+  , updateTask
   , validateTaskInput
-  )
-where
+  ) where
 
 import Data.Maybe (isNothing)
 import Data.Text (Text)
-import qualified Data.Text as Text
+import Data.Text qualified as Text
 
 data Status = Draft | Reviewed | Submitted | Approved | Effective
   deriving (Eq, Show, Read, Enum, Bounded)
@@ -45,60 +44,50 @@ newtype OutcomeOwner = OutcomeOwner Text
   deriving (Eq, Show)
 
 data TaskItem = TaskItem
-  { taskId :: Int
-  , title :: Text
-  , description :: Text
-  , status :: Status
-  , urgency :: Urgency
-  , importance :: Importance
-  , taskOwner :: TaskOwner
-  , reviewOwner :: OutcomeOwner
-  , expectedResult :: Text
+  { taskId          :: Int
+  , title           :: Text
+  , description     :: Text
+  , status          :: Status
+  , urgency         :: Urgency
+  , importance      :: Importance
+  , taskOwner       :: TaskOwner
+  , reviewOwner     :: OutcomeOwner
+  , expectedResult  :: Text
   , submittedResult :: Maybe Text
-  , reviewComment :: Maybe Text
+  , reviewComment   :: Maybe Text
   }
   deriving (Eq, Show)
 
 data TaskInput = TaskInput
-  { inputTitle :: Text
-  , inputDescription :: Text
-  , inputStatus :: Status
-  , inputUrgency :: Urgency
-  , inputImportance :: Importance
-  , inputTaskOwner :: TaskOwner
-  , inputReviewOwner :: OutcomeOwner
+  { inputTitle          :: Text
+  , inputDescription    :: Text
+  , inputStatus         :: Status
+  , inputUrgency        :: Urgency
+  , inputImportance     :: Importance
+  , inputTaskOwner      :: TaskOwner
+  , inputReviewOwner    :: OutcomeOwner
   , inputExpectedResult :: Text
   }
   deriving (Eq, Show)
 
 data Outcome = Outcome
-  { outcomeId :: Int
+  { outcomeId          :: Int
   , outcomeDescription :: Text
-  , outcomeOwner :: OutcomeOwner
-  , sourceTaskIds :: [Int]
-  , outcomeResults :: [Text]
-  , outcomeStatus :: Status
+  , outcomeOwner       :: OutcomeOwner
+  , sourceTaskIds      :: [Int]
+  , outcomeResults     :: [Text]
+  , outcomeStatus      :: Status
   }
   deriving (Eq, Show)
 
 data OutcomeInput = OutcomeInput
   { inputOutcomeDescription :: Text
-  , inputOutcomeOwner :: OutcomeOwner
-  , inputSourceTaskIds :: [Int]
+  , inputOutcomeOwner       :: OutcomeOwner
+  , inputSourceTaskIds      :: [Int]
   }
   deriving (Eq, Show)
 
-data TaskError
-  = EmptyTitle
-  | EmptyExpectedResult
-  | EmptySubmittedResult
-  | EmptyOutcomeDescription
-  | NoTasksSelected
-  | NotTaskOwner
-  | NotOutcomeOwner
-  | ResultNotSubmitted
-  | TaskNotReadyForReview
-  | TaskNotApproved
+data TaskError = EmptyTitle | EmptyExpectedResult | EmptySubmittedResult | EmptyOutcomeDescription | NoTasksSelected | NotTaskOwner | NotOutcomeOwner | ResultNotSubmitted | TaskNotReadyForReview | TaskNotApproved
   deriving (Eq, Show)
 
 createTask :: Int -> TaskInput -> TaskItem
@@ -173,9 +162,9 @@ assembleOutcome identifier input tasks
           }
 
 toQuadrant :: Urgency -> Importance -> Quadrant
-toQuadrant Urgent Important = DoFirst
-toQuadrant NotUrgent Important = Schedule
-toQuadrant Urgent NotImportant = Delegate
+toQuadrant Urgent Important       = DoFirst
+toQuadrant NotUrgent Important    = Schedule
+toQuadrant Urgent NotImportant    = Delegate
 toQuadrant NotUrgent NotImportant = Eliminate
 
 quadrantOf :: TaskItem -> Quadrant

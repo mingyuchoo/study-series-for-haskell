@@ -1,9 +1,9 @@
 module GitPuller.Domain.Outcome
-  ( Status (..)
-  , Outcome (..)
+  ( Outcome (..)
+  , Status (..)
   , Summary (..)
-  , summarize
   , exitCode
+  , summarize
   ) where
 
 import GitPuller.Domain.Repository (SkipReason)

@@ -1,38 +1,38 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Luck.Handler.Admin
-    ( createItemH
-    , deleteItemH
-    , listItemsH
-    , setActiveH
-    , updateItemH
-    ) where
+  ( createItemH
+  , deleteItemH
+  , listItemsH
+  , setActiveH
+  , updateItemH
+  ) where
 
-import           Control.Monad.Except      (throwError)
-import           Data.Text                 (Text)
-import qualified Data.Text                 as T
-import           Luck.App                  (AppM)
-import           Luck.Authz                (requireAdmin)
-import           Luck.Domain.Checklist     (validateChecklistLabel)
-import           Luck.Error                (DomainError (..))
-import           Luck.Handler.Util         (liftEither, note404, runDB)
-import           Luck.Repository.Checklist
-    ( deleteItem
-    , insertItem
-    , listAllItems
-    , setActive
-    , updateItem
-    )
-import           Luck.Types.Auth           (AuthUser)
-import           Luck.Types.Checklist
-    ( AdminCatalogItem
-    , ChecklistActiveReq (..)
-    , ChecklistCreateReq (..)
-    , ChecklistUpdateReq (..)
-    )
-import           Luck.Types.Common         (MessageResp (..))
-import           Luck.Web.Dto              (checklistItemToAdmin)
-import           Luck.Web.Error            (toServerError)
+import Control.Monad.Except (throwError)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Luck.App (AppM)
+import Luck.Authz (requireAdmin)
+import Luck.Domain.Checklist (validateChecklistLabel)
+import Luck.Error (DomainError (..))
+import Luck.Handler.Util (liftEither, note404, runDB)
+import Luck.Repository.Checklist
+  ( deleteItem
+  , insertItem
+  , listAllItems
+  , setActive
+  , updateItem
+  )
+import Luck.Types.Auth (AuthUser)
+import Luck.Types.Checklist
+  ( AdminCatalogItem
+  , ChecklistActiveReq (..)
+  , ChecklistCreateReq (..)
+  , ChecklistUpdateReq (..)
+  )
+import Luck.Types.Common (MessageResp (..))
+import Luck.Web.Dto (checklistItemToAdmin)
+import Luck.Web.Error (toServerError)
 
 listItemsH :: AuthUser -> AppM [AdminCatalogItem]
 listItemsH u = do

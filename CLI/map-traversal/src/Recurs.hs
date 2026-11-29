@@ -1,7 +1,7 @@
 module Recurs
-    where
+  where
 
-import           Debug.Trace (trace)
+import Debug.Trace (trace)
 
 func1 :: Int -> Int ->Int
 func1 x y =

@@ -1,7 +1,6 @@
 module Infrastructure.InMemoryUserRepository
   ( newInMemoryUserRepository
-  )
-where
+  ) where
 
 import Application.Port.UserRepository (UserRepository (..))
 import Control.Concurrent.MVar (modifyMVar, newMVar, readMVar)
@@ -47,7 +46,7 @@ newInMemoryUserRepository = do
       }
 
 nextId :: [User] -> Int
-nextId [] = 1
+nextId []    = 1
 nextId users = maximum (map userId users) + 1
 
 replaceUser :: User -> User -> User

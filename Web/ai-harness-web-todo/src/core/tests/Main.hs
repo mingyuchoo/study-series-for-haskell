@@ -1,10 +1,12 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Test.Hspec (hspec)
-import qualified Todo.Core.FilterSpec
-import qualified Todo.Core.StatusSpec
-import qualified Todo.Core.UseCaseSpec
-import qualified Todo.Core.ValidationSpec
+import Todo.Core.FilterSpec qualified
+import Todo.Core.StatusSpec qualified
+import Todo.Core.UseCaseSpec qualified
+import Todo.Core.ValidationSpec qualified
 
 main :: IO ()
 main = hspec $ do

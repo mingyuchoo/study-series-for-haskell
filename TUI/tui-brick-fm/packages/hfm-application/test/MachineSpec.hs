@@ -1,23 +1,25 @@
 {-# LANGUAGE GADTs #-}
 
-module MachineSpec (spec) where
+module MachineSpec
+  ( spec
+  ) where
 
-import           Hfm.Application.Error
-import           Hfm.Application.Machine  (resume)
-import           Hfm.Application.Program
-import           Hfm.Application.Startup  (planStartup)
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Application.Workflow (planInput)
-import           Hfm.Domain.Config        (Settings (..))
-import           Hfm.Domain.Entry
-import           Hfm.Domain.Input
-import           Hfm.Domain.Selection
-import           Hfm.Domain.Theme         (themes)
+import Hfm.Application.Error
+import Hfm.Application.Machine (resume)
+import Hfm.Application.Program
+import Hfm.Application.Startup (planStartup)
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Application.Workflow (planInput)
+import Hfm.Domain.Config (Settings (..))
+import Hfm.Domain.Entry
+import Hfm.Domain.Input
+import Hfm.Domain.Selection
+import Hfm.Domain.Theme (themes)
 
-import           System.FilePath          ((</>))
+import System.FilePath ((</>))
 
-import           Test.Hspec
+import Test.Hspec
 
 initial :: AppState
 initial = initialState "left" [Entry "file.txt" RegularFile 4] "right" [] defaultConfig (80, 24)
@@ -41,7 +43,7 @@ expectFailure original program = expectState program $ \state -> do
 expectStartupFailure :: Phase response (Either FileError AppState) -> Expectation
 expectStartupFailure phase = case resume phase (Left PermissionDenied) of
   Done (Left err) -> err `shouldBe` PermissionDenied
-  _ -> expectationFailure "Startup continued after a failed request"
+  _               -> expectationFailure "Startup continued after a failed request"
 
 checkFailedRefresh :: AppState -> Expectation
 checkFailedRefresh state = do
@@ -206,7 +208,7 @@ spec = do
                    (KeyPress (KChar 'e') [], initial)]
       mapM_ (\(input, state) -> case planInput input state of
         Await _ phase -> expectFailure state (resume phase (Left PermissionDenied))
-        _ -> expectationFailure "Expected an operation request") cases
+        _             -> expectationFailure "Expected an operation request") cases
 
     it "resolves move destinations before moving and preserves the prompt on failure" $ do
       let state = initial { stMode = Prompt Move "right" }

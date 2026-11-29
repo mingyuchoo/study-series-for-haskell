@@ -1,8 +1,10 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
 import Test.Hspec (hspec)
-import qualified Todo.Store.RegressionSpec
-import qualified Todo.Store.SqliteSpec
+import Todo.Store.RegressionSpec qualified
+import Todo.Store.SqliteSpec qualified
 
 main :: IO ()
 main = hspec $ do

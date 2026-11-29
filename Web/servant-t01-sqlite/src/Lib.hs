@@ -1,7 +1,7 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DataKinds         #-}
+{-# LANGUAGE DeriveGeneric     #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TypeOperators #-}
+{-# LANGUAGE TypeOperators     #-}
 
 module Lib
   ( appRunner
@@ -58,19 +58,19 @@ import Servant.HTML.Lucid (HTML)
 
 
 data User = User
-  { userId :: Int
+  { userId   :: Int
   , userName :: String
   }
   deriving (Eq, Generic, Show)
 
-newtype NewUser = NewUser {newUserName :: String}
+newtype NewUser = NewUser { newUserName :: String }
   deriving (Eq, Generic, Show)
 
 instance FromJSON NewUser
 
 instance ToJSON NewUser
 
-newtype ValidationError = ValidationError {errorMessage :: Text}
+newtype ValidationError = ValidationError { errorMessage :: Text }
   deriving (Eq, Generic, Show)
 
 instance ToJSON ValidationError

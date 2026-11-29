@@ -1,12 +1,10 @@
 module Application.UseCases.TodoUseCases
-  (
-    createNewTodo
+  ( TodoRepository (getAllTodos, getTodoById, createTodo, updateTodo, deleteTodo)
+  , createNewTodo
   , getTodo
   , getTodoList
   , removeTodo
   , updateExistingTodo
-
-  , TodoRepository (getAllTodos, getTodoById, createTodo, updateTodo, deleteTodo)
   ) where
 
 

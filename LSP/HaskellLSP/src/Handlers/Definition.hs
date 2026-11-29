@@ -1,33 +1,37 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handlers.Definition
-    ( createDocumentSymbols
-    , findImportedSymbol
-    , findLocalBinding
-    , handleDefinition
-    , handleDocumentSymbol
-    , resolveDefinitionLocation
-    ) where
+  ( createDocumentSymbols
+  , findImportedSymbol
+  , findLocalBinding
+  , handleDefinition
+  , handleDocumentSymbol
+  , resolveDefinitionLocation
+  ) where
 
-import           Analysis.Parser             (Import (..), ParsedModule (..),
-                                              SymbolInfo (..), parseModule,
-                                              resolveSymbol)
-import qualified Analysis.Parser             as Parser
+import Analysis.Parser
+  ( Import (..)
+  , ParsedModule (..)
+  , SymbolInfo (..)
+  , parseModule
+  , resolveSymbol
+  )
+import Analysis.Parser qualified as Parser
 
-import           Control.Lens                ((^.))
-import           Control.Monad.IO.Class      (liftIO)
+import Control.Lens ((^.))
+import Control.Monad.IO.Class (liftIO)
 
-import           Data.Text                   (Text)
-import qualified Data.Text                   as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Flow                        ((<|))
+import Flow ((<|))
 
-import           LSP.State                   (getDocumentContent)
-import           LSP.Types                   (ServerConfig)
+import LSP.State (getDocumentContent)
+import LSP.Types (ServerConfig)
 
-import qualified Language.LSP.Protocol.Lens  as L
-import           Language.LSP.Protocol.Types
-import           Language.LSP.Server
+import Language.LSP.Protocol.Lens qualified as L
+import Language.LSP.Protocol.Types
+import Language.LSP.Server
 
 handleDefinition :: DefinitionParams -> LspM ServerConfig (Maybe Location)
 handleDefinition (DefinitionParams textDoc position _workDoneToken _partialResultToken) = do

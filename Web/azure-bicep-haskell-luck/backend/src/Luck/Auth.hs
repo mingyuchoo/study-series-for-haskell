@@ -1,33 +1,28 @@
 module Luck.Auth
-    ( genVerificationCode
-    , hashPassword
-    , issueToken
-    , jwtSettingsFromSecret
-    , verifyPassword
-    ) where
+  ( genVerificationCode
+  , hashPassword
+  , issueToken
+  , jwtSettingsFromSecret
+  , verifyPassword
+  ) where
 
-import           Crypto.BCrypt
-    ( hashPasswordUsingPolicy
-    , slowerBcryptHashingPolicy
-    , validatePassword
-    )
-import           Crypto.Hash          (SHA256 (..), hashWith)
-import           Crypto.Random        (getRandomBytes)
-import qualified Data.ByteArray       as BA
-import           Data.ByteString      (ByteString)
-import qualified Data.ByteString      as BS
-import qualified Data.ByteString.Lazy as BL
-import           Data.Text            (Text)
-import qualified Data.Text            as T
-import qualified Data.Text.Encoding   as TE
-import           Data.Time            (addUTCTime, getCurrentTime, nominalDay)
-import           Luck.Types.Auth      (AuthUser)
-import           Servant.Auth.Server
-    ( JWTSettings
-    , defaultJWTSettings
-    , fromSecret
-    , makeJWT
-    )
+import Crypto.BCrypt
+  ( hashPasswordUsingPolicy
+  , slowerBcryptHashingPolicy
+  , validatePassword
+  )
+import Crypto.Hash (SHA256 (..), hashWith)
+import Crypto.Random (getRandomBytes)
+import Data.ByteArray qualified as BA
+import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as BL
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Time (addUTCTime, getCurrentTime, nominalDay)
+import Luck.Types.Auth (AuthUser)
+import Servant.Auth.Server (JWTSettings, defaultJWTSettings, fromSecret, makeJWT)
 
 genVerificationCode :: IO Text
 genVerificationCode = do

@@ -1,48 +1,49 @@
 
 module Lib
-    ( Cell (Cell, Indent)
-    , Game (gameGrid, gameWords)
-    , Grid
-    , cell2char
-    , completed
-    , fillInBlanks
-    , findWord
-    , findWordInCellLinePrefix
-    , findWordInLine
-    , findWords
-    , formatGame
-    , formatGrid
-    , gridWithCoords
-    , makeGame
-    , makeRandomGrid
-    , outputGrid
-    , playGame
-    , score
-    , skew
-    , totalWords
-    , zipOverGrid
-    , zipOverGridWith
-    ) where
+  ( Cell (Cell, Indent)
+  , Game (gameGrid, gameWords)
+  , Grid
+  , cell2char
+  , completed
+  , fillInBlanks
+  , findWord
+  , findWordInCellLinePrefix
+  , findWordInLine
+  , findWords
+  , formatGame
+  , formatGrid
+  , gridWithCoords
+  , makeGame
+  , makeRandomGrid
+  , outputGrid
+  , playGame
+  , score
+  , skew
+  , totalWords
+  , zipOverGrid
+  , zipOverGridWith
+  ) where
 
-import           Data.Char     (toLower)
-import           Data.Kind     (Type)
-import           Data.List     (transpose)
-import qualified Data.Map      as M
-import           Data.Maybe    (catMaybes, listToMaybe)
+import Data.Char (toLower)
+import Data.Kind (Type)
+import Data.List (transpose)
+import Data.Map qualified as M
+import Data.Maybe (catMaybes, listToMaybe)
 
-import           Prelude       hiding (Word)
+import Prelude hiding (Word)
 
-import           System.Random (Random (randomRs), RandomGen (split))
+import System.Random (Random (randomRs), RandomGen (split))
 
 type Game :: Type
-data Game = Game { gameGrid  :: Grid Cell
-                 , gameWords :: M.Map String (Maybe [Cell])
-                 }
-     deriving (Show)
+data Game = Game
+  { gameGrid  :: Grid Cell
+  , gameWords :: M.Map String (Maybe [Cell])
+  }
+  deriving (Show)
 type Cell :: Type
 data Cell = Cell (Int, Int) Char
           | Indent
-     deriving (Eq, Ord, Show)
+  deriving (Eq, Ord, Show)
 
 type Grid :: Type -> Type
 type Grid a = [[a]]

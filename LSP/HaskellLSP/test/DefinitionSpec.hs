@@ -1,13 +1,13 @@
 module DefinitionSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
+import Analysis.Parser (ParsedModule (..))
 import Flow ((<|))
-import           Analysis.Parser     (ParsedModule (..))
 
-import           Handlers.Definition
+import Handlers.Definition
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = describe "Definition Handler" <| do

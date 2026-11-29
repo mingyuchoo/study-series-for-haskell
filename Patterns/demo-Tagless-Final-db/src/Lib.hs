@@ -1,10 +1,10 @@
 {-# LANGUAGE FlexibleInstances #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Monad.IO.Class (MonadIO, liftIO)
 
 class (Monad m) => MonadLogger m where
   logMsg :: String -> m ()
@@ -19,7 +19,7 @@ program = do
   logMsg $ "User found: " ++ user
 
 newtype ProductionM a = ProductionM { runProd :: IO a }
-     deriving (Applicative, Functor, Monad, MonadIO)
+  deriving (Applicative, Functor, Monad, MonadIO)
 
 instance MonadLogger ProductionM where
   logMsg msg = liftIO $ putStrLn $ "[PROD LOG] " ++ msg

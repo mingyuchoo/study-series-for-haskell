@@ -1,20 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handlers.Configuration
-    ( applyConfigurationChanges
-    , handleConfigurationChange
-    , parseConfigurationSettings
-    ) where
+  ( applyConfigurationChanges
+  , handleConfigurationChange
+  , parseConfigurationSettings
+  ) where
 
-import           Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Monad.IO.Class (MonadIO, liftIO)
 
-import           Data.Aeson             (Result (..), Value, fromJSON)
-import qualified Data.Aeson             as Aeson
-import qualified Data.Aeson.KeyMap      as KeyMap
+import Data.Aeson (Result (..), Value, fromJSON)
+import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 
-import           Flow                   ((<|))
+import Flow ((<|))
 
-import           LSP.Types              (ServerConfig (..))
+import LSP.Types (ServerConfig (..))
 
 handleConfigurationChange :: (MonadIO m) => ServerConfig -> Value -> m ()
 handleConfigurationChange currentConfig settings = do

@@ -1,17 +1,17 @@
 module Luck.Config
-    ( Config (..)
-    , loadConfig
-    ) where
+  ( Config (..)
+  , loadConfig
+  ) where
 
-import           Data.ByteString       (ByteString)
-import qualified Data.ByteString.Char8 as BS
-import           Data.Char             (toLower)
-import           Data.Text             (Text)
-import qualified Data.Text             as T
-import           System.Environment    (lookupEnv)
-import           System.Exit           (exitFailure)
-import           System.IO             (hPutStrLn, stderr)
-import           Text.Read             (readMaybe)
+import Data.ByteString (ByteString)
+import Data.ByteString.Char8 qualified as BS
+import Data.Char (toLower)
+import Data.Text (Text)
+import Data.Text qualified as T
+import System.Environment (lookupEnv)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
+import Text.Read (readMaybe)
 
 data Config = Config
   { cfgDbUrl          :: ByteString

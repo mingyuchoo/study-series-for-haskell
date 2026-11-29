@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 move :: Char -> (Int,Int) -> (Int,Int)
 move 'L' (x,y) = (x-1,y)

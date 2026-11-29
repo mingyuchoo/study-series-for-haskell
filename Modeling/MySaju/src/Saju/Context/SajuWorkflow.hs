@@ -1,30 +1,25 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE LambdaCase      #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.SajuWorkflow
-  (
-    WorkflowContext (..)
-  , mkWorkflowContext
-
+  ( DecisionCompletedPayload (..)
   , DiagnosedPayload (..)
   , PipelineCompletedPayload (..)
-  , DecisionCompletedPayload (..)
   , SajuAnalysisReport (..)
-
-  , WorkflowStage (..)
   , SubMachineKind (..)
-  , WorkflowState (..)
   , WorkflowCommand (..)
-  , WorkflowEvent (..)
+  , WorkflowContext (..)
   , WorkflowError (..)
-
-  , workflowStageOf
-  , transitionWorkflow
-  , sajuWorkflowMachine
+  , WorkflowEvent (..)
   , WorkflowRequest (..)
+  , WorkflowStage (..)
+  , WorkflowState (..)
+  , mkWorkflowContext
   , runFullSajuWorkflow
-  )
-where
+  , sajuWorkflowMachine
+  , transitionWorkflow
+  , workflowStageOf
+  ) where
 
 import Saju.Context.InvestmentDecision
   ( DecisionError
@@ -58,11 +53,7 @@ import Saju.Context.WealthPipeline
   , wealthPipelineMachine
   )
 import Saju.Domain.Core (Person)
-import Saju.Domain.Decision
-  ( DecisionOutcome (..)
-  , InvestmentRule
-  , Opportunity
-  )
+import Saju.Domain.Decision (DecisionOutcome (..), InvestmentRule, Opportunity)
 import Saju.Domain.Diagnosis (DiagnosisReport)
 import Saju.Domain.ValueFlow (Information)
 import Saju.Domain.WealthSystem (GrowthPolicy, GrowthSummary, WealthSystem)
@@ -76,7 +67,7 @@ import Saju.StateMachine.Core
 
 data WorkflowContext = WorkflowContext
   { wfDiagnosisContext :: DiagnosisContext
-  , wfPipelineContext :: WealthPipelineContext
+  , wfPipelineContext  :: WealthPipelineContext
   }
   deriving (Show, Eq)
 
@@ -88,99 +79,86 @@ mkWorkflowContext person =
     }
 
 data DiagnosedPayload = DiagnosedPayload
-  { dpPerson :: Person
+  { dpPerson    :: Person
   , dpDiagnosis :: DiagnosisReport
   }
   deriving (Show, Eq)
 
 data PipelineCompletedPayload = PipelineCompletedPayload
-  { pcpPerson :: Person
-  , pcpDiagnosis :: DiagnosisReport
+  { pcpPerson          :: Person
+  , pcpDiagnosis       :: DiagnosisReport
   , pcpGovernanceStage :: GovernanceStage
   }
   deriving (Show, Eq)
 
 data DecisionCompletedPayload = DecisionCompletedPayload
-  { dcpPerson :: Person
-  , dcpDiagnosis :: DiagnosisReport
+  { dcpPerson          :: Person
+  , dcpDiagnosis       :: DiagnosisReport
   , dcpGovernanceStage :: GovernanceStage
   , dcpDecisionOutcome :: DecisionOutcome
   }
   deriving (Show, Eq)
 
 data SajuAnalysisReport = SajuAnalysisReport
-  { reportPerson :: Person
-  , reportDiagnosis :: DiagnosisReport
-  , reportPipeline :: GovernanceStage
-  , reportDecision :: DecisionOutcome
+  { reportPerson       :: Person
+  , reportDiagnosis    :: DiagnosisReport
+  , reportPipeline     :: GovernanceStage
+  , reportDecision     :: DecisionOutcome
   , reportWealthGrowth :: GrowthSummary
   }
   deriving (Show, Eq)
 
-data WorkflowStage
-  = StageWorkflowInitialized
-  | StageProfileDiagnosed
-  | StageValueFlowCompleted
-  | StageDecisionEvaluated
-  | StageWorkflowCompleted
+data WorkflowStage = StageWorkflowInitialized | StageProfileDiagnosed | StageValueFlowCompleted | StageDecisionEvaluated | StageWorkflowCompleted
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data SubMachineKind
-  = SubDiagnosis
-  | SubPipeline
-  | SubDecision
-  | SubGrowth
+data SubMachineKind = SubDiagnosis | SubPipeline | SubDecision | SubGrowth
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data WorkflowState
-  = WorkflowInitialized Person
-  | ProfileDiagnosedState DiagnosedPayload
-  | ValueFlowCompletedState PipelineCompletedPayload
-  | DecisionEvaluatedState DecisionCompletedPayload
-  | WorkflowCompleted SajuAnalysisReport
+data WorkflowState = WorkflowInitialized Person
+                   | ProfileDiagnosedState DiagnosedPayload
+                   | ValueFlowCompletedState PipelineCompletedPayload
+                   | DecisionEvaluatedState DecisionCompletedPayload
+                   | WorkflowCompleted SajuAnalysisReport
   deriving (Show, Eq)
 
-data WorkflowCommand
-  = RunProfileDiagnosis
-  | RunValuePipeline Information
-  | RunInvestmentDecision InvestmentRule Opportunity
-  | RunWealthProjection WealthSystem GrowthPolicy Int
+data WorkflowCommand = RunProfileDiagnosis
+                     | RunValuePipeline Information
+                     | RunInvestmentDecision InvestmentRule Opportunity
+                     | RunWealthProjection WealthSystem GrowthPolicy Int
   deriving (Show, Eq)
 
-data WorkflowEvent
-  = DiagnosisEvt DiagnosisEvent
-  | PipelineEvt PipelineEvent
-  | DecisionEvt DecisionEvent
-  | GrowthEvt GrowthEvent
-  | WorkflowCompletedEvt SajuAnalysisReport
+data WorkflowEvent = DiagnosisEvt DiagnosisEvent
+                   | PipelineEvt PipelineEvent
+                   | DecisionEvt DecisionEvent
+                   | GrowthEvt GrowthEvent
+                   | WorkflowCompletedEvt SajuAnalysisReport
   deriving (Show, Eq)
 
-data WorkflowError
-  = InvalidWorkflowTransition WorkflowStage WorkflowCommand
-  | DiagnosisSubMachineFailed DiagnosisError
-  | PipelineSubMachineFailed PipelineError
-  | DecisionSubMachineFailed DecisionError
-  | GrowthSubMachineFailed GrowthError
-  | UnexpectedSubMachineTerminal SubMachineKind
+data WorkflowError = InvalidWorkflowTransition WorkflowStage WorkflowCommand
+                   | DiagnosisSubMachineFailed DiagnosisError
+                   | PipelineSubMachineFailed PipelineError
+                   | DecisionSubMachineFailed DecisionError
+                   | GrowthSubMachineFailed GrowthError
+                   | UnexpectedSubMachineTerminal SubMachineKind
   deriving (Show, Eq)
 
 data WorkflowRequest = WorkflowRequest
-  { reqPerson :: Person
-  , reqInformation :: Information
-  , reqInvestmentRule :: InvestmentRule
-  , reqOpportunity :: Opportunity
+  { reqPerson              :: Person
+  , reqInformation         :: Information
+  , reqInvestmentRule      :: InvestmentRule
+  , reqOpportunity         :: Opportunity
   , reqInitialWealthSystem :: WealthSystem
-  , reqGrowthPolicy :: GrowthPolicy
-  , reqProjectionCycles :: Int
+  , reqGrowthPolicy        :: GrowthPolicy
+  , reqProjectionCycles    :: Int
   }
   deriving (Show, Eq)
 
 workflowStageOf :: WorkflowState -> WorkflowStage
-workflowStageOf (WorkflowInitialized _) = StageWorkflowInitialized
-workflowStageOf (ProfileDiagnosedState _) = StageProfileDiagnosed
+workflowStageOf (WorkflowInitialized _)     = StageWorkflowInitialized
+workflowStageOf (ProfileDiagnosedState _)   = StageProfileDiagnosed
 workflowStageOf (ValueFlowCompletedState _) = StageValueFlowCompleted
-workflowStageOf (DecisionEvaluatedState _) = StageDecisionEvaluated
-workflowStageOf (WorkflowCompleted _) = StageWorkflowCompleted
+workflowStageOf (DecisionEvaluatedState _)  = StageDecisionEvaluated
+workflowStageOf (WorkflowCompleted _)       = StageWorkflowCompleted
 
 transitionWorkflow
   :: WorkflowContext

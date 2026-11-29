@@ -1,5 +1,5 @@
 module Service.PostService
-where
+  where
 
 import Import
 

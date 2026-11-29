@@ -1,10 +1,10 @@
 module Luck.Domain.Validation
-    ( validateSignup
-    ) where
+  ( validateSignup
+  ) where
 
-import qualified Data.Text       as T
-import           Luck.Error      (DomainError (..))
-import           Luck.Types.Auth (SignupReq (..))
+import Data.Text qualified as T
+import Luck.Error (DomainError (..))
+import Luck.Types.Auth (SignupReq (..))
 
 validateSignup :: SignupReq -> Either DomainError ()
 validateSignup SignupReq {..}

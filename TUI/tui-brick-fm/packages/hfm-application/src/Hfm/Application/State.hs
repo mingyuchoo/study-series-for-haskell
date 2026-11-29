@@ -3,87 +3,93 @@
 module Hfm.Application.State
   ( AppConfig (..)
   , AppState (..)
-  , Theme (..)
-  , toggleThemePicker
-  , Language (..)
-  , toggleLanguage
-  , Side (..)
-  , Panel (..)
-  , Mode (..)
   , KeySequence (..)
+  , Language (..)
+  , Mode (..)
   , Operation (..)
-  , defaultConfig
+  , Panel (..)
+  , Side (..)
+  , Theme (..)
+  , activePanel
+  , applySettings
+  , clampViewerOffset
   , configWithKeyBinding
   , currentSettings
-  , applySettings
+  , defaultConfig
   , initialState
-  , activePanel
+  , maxPreviewLines
+  , moveSelection
+  , refreshPanel
   , replaceActivePanel
   , selectedEntry
   , selectedPath
-  , visibleEntries
-  , refreshPanel
-  , moveSelection
+  , toggleLanguage
+  , toggleThemePicker
   , viewerContentHeight
-  , clampViewerOffset
-  , maxPreviewLines
+  , visibleEntries
   ) where
 
-import           Control.Applicative    ((<|>))
+import Control.Applicative ((<|>))
 
-import           Data.List              (findIndex)
-import qualified Data.Text              as T
+import Data.List (findIndex)
+import Data.Text qualified as T
 
-import           Hfm.Application.Status (Status (Ready))
-import           Hfm.Domain.Config      (KeyBindingConfig (..),
-                                         KeyBindingStyle (..), Settings (..),
-                                         defaultSettings)
-import           Hfm.Domain.Entry       (Entry (..), EntryKind (..))
-import           Hfm.Domain.Language    (Language (..))
-import           Hfm.Domain.Selection
-import           Hfm.Domain.Theme
+import Hfm.Application.Status (Status (Ready))
+import Hfm.Domain.Config
+  ( KeyBindingConfig (..)
+  , KeyBindingStyle (..)
+  , Settings (..)
+  , defaultSettings
+  )
+import Hfm.Domain.Entry (Entry (..), EntryKind (..))
+import Hfm.Domain.Language (Language (..))
+import Hfm.Domain.Selection
+import Hfm.Domain.Theme
 
-import           System.FilePath        ((</>))
+import System.FilePath ((</>))
 
 data Side = LeftSide | RightSide
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 data KeySequence = DirectInput | ControlXPrefix
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 data Operation = Copy | Move | Rename | Mkdir | Command
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 data Mode = Browse
           | Search
           | Prompt Operation T.Text
           | EditorPrompt T.Text
           | ConfirmDelete
           | ViewFile FilePath T.Text Int
-     deriving (Eq, Show)
+  deriving (Eq, Show)
 
-data Panel = Panel { panelPath    :: FilePath
-                   , panelEntries :: Selection Entry
-                   , panelAll     :: [Entry]
-                   , panelSearch  :: T.Text
-                   }
+data Panel = Panel
+  { panelPath    :: FilePath
+  , panelEntries :: Selection Entry
+  , panelAll     :: [Entry]
+  , panelSearch  :: T.Text
+  }
 
-data AppConfig = AppConfig { configKeyBinding :: KeyBindingStyle
-                           , configSettings   :: Settings
-                           }
+data AppConfig = AppConfig
+  { configKeyBinding :: KeyBindingStyle
+  , configSettings   :: Settings
+  }
 
-data AppState = AppState { stLeft             :: Panel
-                         , stRight            :: Panel
-                         , stActive           :: Side
-                         , stTheme            :: Theme
-                         , stThemePicker      :: Maybe (Selection Theme)
-                         , stLanguage         :: Language
-                         , stMode             :: Mode
-                         , stInputCursor      :: Int
-                         , stKeySequence      :: KeySequence
-                         , stShowHidden       :: Bool
-                         , stStatus           :: Status
-                         , stTerminalSize     :: (Int, Int)
-                         , stViewerFooterRows :: Int
-                         , stConfig           :: AppConfig
-                         }
+data AppState = AppState
+  { stLeft             :: Panel
+  , stRight            :: Panel
+  , stActive           :: Side
+  , stTheme            :: Theme
+  , stThemePicker      :: Maybe (Selection Theme)
+  , stLanguage         :: Language
+  , stMode             :: Mode
+  , stInputCursor      :: Int
+  , stKeySequence      :: KeySequence
+  , stShowHidden       :: Bool
+  , stStatus           :: Status
+  , stTerminalSize     :: (Int, Int)
+  , stViewerFooterRows :: Int
+  , stConfig           :: AppConfig
+  }
 
 defaultConfig :: AppConfig
 defaultConfig = AppConfig Emacs defaultSettings

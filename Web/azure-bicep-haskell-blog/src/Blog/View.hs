@@ -1,17 +1,17 @@
 module Blog.View
   ( Viewer
   , ViewerInfo (..)
-  , renderIndex
-  , renderPost
-  , renderNewForm
-  , renderPreview
   , renderEditForm
-  , renderNotFound
   , renderForbidden
+  , renderIndex
+  , renderLogin
+  , renderNewForm
+  , renderNotFound
+  , renderPost
+  , renderPreview
+  , renderProfile
   , renderSignup
   , renderVerify
-  , renderLogin
-  , renderProfile
   ) where
 
 import Data.Text (Text)

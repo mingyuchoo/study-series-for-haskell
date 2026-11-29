@@ -1,12 +1,11 @@
-{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE FlexibleInstances          #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE MultiParamTypeClasses #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE MultiParamTypeClasses      #-}
+{-# LANGUAGE OverloadedStrings          #-}
 
 module Lib
   ( someFunc
-  )
-where
+  ) where
 
 import Control.Monad.State
 import Data.Text (Text)
@@ -14,11 +13,11 @@ import GHC.Generics (Generic)
 
 data Todo = Todo
   { todoId :: Int
-  , title :: Text
+  , title  :: Text
   }
   deriving (Generic, Show)
 
-newtype App a = App {unApp :: StateT [Todo] IO a}
+newtype App a = App { unApp :: StateT [Todo] IO a }
   deriving (Applicative, Functor, Monad, MonadIO, MonadState [Todo])
 
 class (Monad m) => MonadTodo m where

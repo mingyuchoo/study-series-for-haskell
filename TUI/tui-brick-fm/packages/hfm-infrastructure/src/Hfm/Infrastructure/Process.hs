@@ -1,20 +1,22 @@
 {-# LANGUAGE CPP #-}
 
-module Hfm.Infrastructure.Process (editFile, runCommand) where
+module Hfm.Infrastructure.Process
+  ( editFile
+  , runCommand
+  ) where
 
-import           Control.Exception  (AsyncException (UserInterrupt), catchJust)
-import           Control.Monad      (unless)
+import Control.Exception (AsyncException (UserInterrupt), catchJust)
+import Control.Monad (unless)
 
-import           Data.Maybe         (catMaybes)
-import qualified Data.Text          as T
+import Data.Maybe (catMaybes)
+import Data.Text qualified as T
 
-import           System.Directory   (doesFileExist)
-import           System.Environment (lookupEnv)
-import           System.Exit        (ExitCode (..))
-import           System.Process     (CreateProcess (..), proc, waitForProcess,
-                                     withCreateProcess)
+import System.Directory (doesFileExist)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode (..))
+import System.Process (CreateProcess (..), proc, waitForProcess, withCreateProcess)
 #if !defined(mingw32_HOST_OS)
-import qualified System.Process     as Process
+import System.Process qualified as Process
 #endif
 
 editFile :: Maybe FilePath -> FilePath -> FilePath -> IO Int

@@ -2,13 +2,13 @@
 {-# LANGUAGE KindSignatures #-}
 
 module Blog.Publish
-  ( Stage (..)
-  , Article
-  , articleTitle
-  , articleBody
-  , mkDraft
+  ( Article
   , PostTarget (..)
+  , Stage (..)
   , Token (..)
+  , articleBody
+  , articleTitle
+  , mkDraft
   , signDraft
   , verifyPreviewed
   ) where
@@ -31,8 +31,7 @@ data Article (s :: Stage) = Article
 mkDraft :: Text -> Text -> Article 'Draft
 mkDraft = Article
 
-data PostTarget
-                = NewTarget
+data PostTarget = NewTarget
                 | EditTarget Int
   deriving stock (Eq, Show)
 

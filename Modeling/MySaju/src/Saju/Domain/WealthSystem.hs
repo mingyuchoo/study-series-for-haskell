@@ -1,44 +1,43 @@
 module Saju.Domain.WealthSystem
-  ( Wealth
-  , WealthSystem (..)
+  ( CycleSnapshot (..)
   , GrowthPolicy (..)
-  , CycleSnapshot (..)
   , GrowthSummary (..)
+  , Wealth
+  , WealthSystem (..)
   , defaultGrowthPolicy
   , initialWealthSystem
-  )
-where
+  ) where
 
 type Wealth = Double
 
 data WealthSystem = WealthSystem
   { information :: Double
-  , capability :: Double
-  , production :: Double
-  , assets :: Double
-  , governance :: Double
+  , capability  :: Double
+  , production  :: Double
+  , assets      :: Double
+  , governance  :: Double
   }
   deriving (Show, Eq)
 
 data GrowthPolicy = GrowthPolicy
-  { informationGrowthFactor :: Double
-  , infoToCapabilityRate :: Double
+  { informationGrowthFactor    :: Double
+  , infoToCapabilityRate       :: Double
   , capabilityToProductionRate :: Double
-  , productionToAssetsRate :: Double
-  , assetsToGovernanceRate :: Double
+  , productionToAssetsRate     :: Double
+  , assetsToGovernanceRate     :: Double
   }
   deriving (Show, Eq)
 
 data CycleSnapshot = CycleSnapshot
-  { snapshotCycle :: Int
+  { snapshotCycle  :: Int
   , snapshotSystem :: WealthSystem
   }
   deriving (Show, Eq)
 
 data GrowthSummary = GrowthSummary
-  { totalCycles :: Int
-  , initialSystem :: WealthSystem
-  , finalSystem :: WealthSystem
+  { totalCycles    :: Int
+  , initialSystem  :: WealthSystem
+  , finalSystem    :: WealthSystem
   , cycleSnapshots :: [CycleSnapshot]
   }
   deriving (Show, Eq)

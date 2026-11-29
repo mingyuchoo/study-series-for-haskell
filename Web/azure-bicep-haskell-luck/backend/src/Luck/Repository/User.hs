@@ -1,25 +1,25 @@
 {-# LANGUAGE QuasiQuotes #-}
 
 module Luck.Repository.User
-    ( UserRow (..)
-    , getUserByEmail
-    , getUserById
-    , insertUser
-    , promoteAdmins
-    , updateProfile
-    , userIsAdmin
-    ) where
+  ( UserRow (..)
+  , getUserByEmail
+  , getUserById
+  , insertUser
+  , promoteAdmins
+  , updateProfile
+  , userIsAdmin
+  ) where
 
-import           Control.Exception                  (try)
-import           Control.Monad                      (unless)
-import           Data.Pool                          (Pool)
-import           Data.Text                          (Text)
-import           Data.Time                          (UTCTime)
-import           Data.UUID                          (UUID)
-import           Database.PostgreSQL.Simple
-import           Database.PostgreSQL.Simple.FromRow (FromRow (..), field)
-import           Luck.DB                            (withConn)
-import           Luck.Error                         (DomainError (..))
+import Control.Exception (try)
+import Control.Monad (unless)
+import Data.Pool (Pool)
+import Data.Text (Text)
+import Data.Time (UTCTime)
+import Data.UUID (UUID)
+import Database.PostgreSQL.Simple
+import Database.PostgreSQL.Simple.FromRow (FromRow (..), field)
+import Luck.DB (withConn)
+import Luck.Error (DomainError (..))
 
 data UserRow = UserRow
   { urId           :: UUID

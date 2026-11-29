@@ -1,12 +1,12 @@
 {-# LANGUAGE GADTs #-}
 
 module GitPuller.Application.Program
-  ( Request (..)
-  , Program (..)
+  ( Program (..)
+  , Request (..)
   , await
-  , report
   , concurrently
   , exclusively
+  , report
   ) where
 
 import Control.Monad (ap, liftM, (>=>))

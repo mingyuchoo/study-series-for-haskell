@@ -1,7 +1,7 @@
 module Data
-    ( grid
-    , languages
-    ) where
+  ( grid
+  , languages
+  ) where
 
 
 grid :: [String]

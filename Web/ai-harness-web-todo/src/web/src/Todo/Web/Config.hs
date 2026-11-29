@@ -1,17 +1,17 @@
 {-# LANGUAGE DerivingStrategies #-}
 
-module Todo.Web.Config (
-  WebConfig (..),
-  defaultPort,
-  defaultDatabasePath,
-  resolveConfig,
-) where
+module Todo.Web.Config
+  ( WebConfig (..)
+  , defaultDatabasePath
+  , defaultPort
+  , resolveConfig
+  ) where
 
 import Data.Maybe (fromMaybe)
 import Text.Read (readMaybe)
 
 data WebConfig = WebConfig
-  { webPort :: Int
+  { webPort         :: Int
   , webDatabasePath :: FilePath
   }
   deriving stock (Eq, Show)

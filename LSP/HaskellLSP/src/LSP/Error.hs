@@ -1,45 +1,48 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LSP.Error
-    (
-      ErrorRecovery (..)
-    , ErrorSeverity (..)
-    , classifyError
-    , defaultErrorRecovery
-    , handleLspError
-    , recoverFromError
-    , withErrorRecovery
-    , LogContext (..)
-    , defaultLogContext
-    , logDebug
-    , logError
-    , logInfo
-    , logWarning
-    , withLogging
-    ) where
+  ( ErrorRecovery (..)
+  , ErrorSeverity (..)
+  , LogContext (..)
+  , classifyError
+  , defaultErrorRecovery
+  , defaultLogContext
+  , handleLspError
+  , logDebug
+  , logError
+  , logInfo
+  , logWarning
+  , recoverFromError
+  , withErrorRecovery
+  , withLogging
+  ) where
 
-import           Control.Concurrent     (threadDelay)
-import           Control.Exception      (SomeException, catch, try)
-import           Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Concurrent (threadDelay)
+import Control.Exception (SomeException, catch, try)
+import Control.Monad.IO.Class (MonadIO, liftIO)
 
-import           Data.Text              (Text)
-import qualified Data.Text              as T
-import           Data.Time              (defaultTimeLocale, formatTime,
-                                         getCurrentTime)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
 
-import           Flow                   ((<|))
+import Flow ((<|))
 
-import           LSP.Types              (ErrorRecovery (..), ErrorSeverity (..),
-                                         LogLevel (..), ResponseError,
-                                         mkInternalError)
+import LSP.Types
+  ( ErrorRecovery (..)
+  , ErrorSeverity (..)
+  , LogLevel (..)
+  , ResponseError
+  , mkInternalError
+  )
 
-import           System.IO              (Handle, hFlush, hPutStrLn, stderr)
+import System.IO (Handle, hFlush, hPutStrLn, stderr)
 
-data LogContext = LogContext { logHandle :: Handle
-                             , logLevel  :: LogLevel
-                             , logPrefix :: Text
-                             }
-     deriving (Show)
+data LogContext = LogContext
+  { logHandle :: Handle
+  , logLevel  :: LogLevel
+  , logPrefix :: Text
+  }
+  deriving (Show)
 
 defaultLogContext :: LogContext
 defaultLogContext =

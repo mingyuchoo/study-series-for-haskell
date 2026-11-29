@@ -1,7 +1,7 @@
 module Blog.Verification
-  ( PendingSignup (..)
+  ( CodeCheck (..)
+  , PendingSignup (..)
   , VerificationStore (..)
-  , CodeCheck (..)
   , checkCode
   ) where
 

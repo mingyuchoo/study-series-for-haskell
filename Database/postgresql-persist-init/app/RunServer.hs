@@ -1,12 +1,11 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import qualified Infrastructure.Web.Server as Server
+import Infrastructure.Web.Server qualified as Server
 
-import           System.Environment        (getArgs)
-import           System.IO                 (BufferMode (NoBuffering),
-                                            hSetBuffering, stdout)
+import System.Environment (getArgs)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
 main :: IO ()
 main = do

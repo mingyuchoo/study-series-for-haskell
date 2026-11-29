@@ -1,10 +1,10 @@
 module Blog.Database
   ( DbPool
   , newDbPool
-  , runMigrations
   , postgresStore
   , postgresUserStore
   , postgresVerificationStore
+  , runMigrations
   ) where
 
 import Control.Exception (Exception, catch, throwIO)

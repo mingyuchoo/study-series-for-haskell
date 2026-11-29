@@ -1,84 +1,84 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.Server (
-  application,
-) where
+module Todo.Web.Server
+  ( application
+  ) where
 
 import Control.Monad (void)
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Lazy as LazyByteString
+import Data.ByteString.Lazy qualified as LazyByteString
 import Data.Text (Text)
-import qualified Data.Text as Text
-import qualified Data.Text.Encoding as Encoding
-import qualified Data.Text.Lazy.Encoding as LazyEncoding
+import Data.Text qualified as Text
+import Data.Text.Encoding qualified as Encoding
+import Data.Text.Lazy.Encoding qualified as LazyEncoding
 import Data.Time (getCurrentTime, utctDay)
 import Database.SQLite.Simple (Connection)
 import Lucid (Html, renderText)
-import Network.HTTP.Types (
-  HeaderName,
-  Status,
-  hContentType,
-  hLocation,
-  parseQuery,
-  status200,
-  status303,
-  status400,
-  status403,
-  status404,
-  status405,
-  status409,
-  status413,
- )
-import Network.Wai (
-  Application,
-  Request,
-  RequestBodyLength (..),
-  Response,
-  pathInfo,
-  queryString,
-  requestBodyLength,
-  requestHeaders,
-  requestMethod,
-  responseLBS,
-  strictRequestBody,
- )
+import Network.HTTP.Types
+  ( HeaderName
+  , Status
+  , hContentType
+  , hLocation
+  , parseQuery
+  , status200
+  , status303
+  , status400
+  , status403
+  , status404
+  , status405
+  , status409
+  , status413
+  )
+import Network.Wai
+  ( Application
+  , Request
+  , RequestBodyLength (..)
+  , Response
+  , pathInfo
+  , queryString
+  , requestBodyLength
+  , requestHeaders
+  , requestMethod
+  , responseLBS
+  , strictRequestBody
+  )
 import Todo.Core.Filter (SortOrder (..))
 import Todo.Core.Status (allowedTransitions)
 import Todo.Core.Types (Todo (..), TodoId (..))
-import Todo.Core.UseCase (
-  UseCaseError (..),
-  addTodo,
-  changeStatus,
-  deleteTodo,
-  getTodo,
-  listTodos,
-  updateTodo,
- )
+import Todo.Core.UseCase
+  ( UseCaseError (..)
+  , addTodo
+  , changeStatus
+  , deleteTodo
+  , getTodo
+  , listTodos
+  , updateTodo
+  )
 import Todo.Store.Sqlite (runSqlite)
-import Todo.Web.Form (
-  FormError,
-  parseNewTodo,
-  parsePatch,
-  parseStatusChange,
-  renderFormError,
- )
-import Todo.Web.Route (
-  ListQuery (..),
-  Route (..),
-  isWriteRoute,
-  listFilter,
-  parseRoute,
-  renderRouteError,
- )
+import Todo.Web.Form
+  ( FormError
+  , parseNewTodo
+  , parsePatch
+  , parseStatusChange
+  , renderFormError
+  )
+import Todo.Web.Route
+  ( ListQuery (..)
+  , Route (..)
+  , isWriteRoute
+  , listFilter
+  , parseRoute
+  , renderRouteError
+  )
 import Todo.Web.Security (checkFetchSite, renderFetchSiteRejection)
-import Todo.Web.View (
-  deleteConfirmSection,
-  filterBar,
-  messageSection,
-  page,
-  todoDetailSection,
-  todoListSection,
- )
+import Todo.Web.View
+  ( deleteConfirmSection
+  , filterBar
+  , messageSection
+  , page
+  , todoDetailSection
+  , todoListSection
+  )
 
 maxBodyBytes :: Word
 maxBodyBytes = 64 * 1024

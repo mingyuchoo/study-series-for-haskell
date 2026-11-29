@@ -1,65 +1,60 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.Server (
-  application,
-  todoServer,
-) where
+module Todo.Api.Server
+  ( application
+  , todoServer
+  ) where
 
 import Control.Monad.IO.Class (liftIO)
-import qualified Data.Aeson as Aeson
+import Data.Aeson qualified as Aeson
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time (Day, UTCTime, getCurrentTime, utctDay)
 import Database.SQLite.Simple (Connection)
 import Servant
 import Todo.Api.Routes (TodoApi, todoApi)
-import Todo.Api.Types (
-  ApiError (..),
-  NewTodoDto (..),
-  PatchTodoDto (..),
-  StatusDto (..),
-  TodoDto,
-  toTodoDto,
- )
-import Todo.Core.Filter (
-  SortOrder (..),
-  StatusFilter (..),
-  TodoFilter (..),
-  emptyFilter,
- )
+import Todo.Api.Types
+  ( ApiError (..)
+  , NewTodoDto (..)
+  , PatchTodoDto (..)
+  , StatusDto (..)
+  , TodoDto
+  , toTodoDto
+  )
+import Todo.Core.Filter (SortOrder (..), StatusFilter (..), TodoFilter (..), emptyFilter)
 import Todo.Core.Repository (NewTodo (..), TodoPatch (..), emptyPatch)
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types (
-  ListId,
-  Priority (..),
-  Status,
-  Tag,
-  TodoId (..),
-  defaultListId,
-  priorityFromName,
-  statusFromName,
-  statusName,
- )
-import Todo.Core.UseCase (
-  StatusChange (..),
-  UseCaseError (..),
-  addTodo,
-  changeStatus,
-  deleteTodo,
-  getTodo,
-  listTodos,
-  updateTodo,
- )
-import Todo.Core.Validation (
-  ValidationError,
-  mkListId,
-  mkTags,
-  mkTitle,
-  renderValidationError,
-  validateDueOn,
- )
+import Todo.Core.Types
+  ( ListId
+  , Priority (..)
+  , Status
+  , Tag
+  , TodoId (..)
+  , defaultListId
+  , priorityFromName
+  , statusFromName
+  , statusName
+  )
+import Todo.Core.UseCase
+  ( StatusChange (..)
+  , UseCaseError (..)
+  , addTodo
+  , changeStatus
+  , deleteTodo
+  , getTodo
+  , listTodos
+  , updateTodo
+  )
+import Todo.Core.Validation
+  ( ValidationError
+  , mkListId
+  , mkTags
+  , mkTitle
+  , renderValidationError
+  , validateDueOn
+  )
 import Todo.Store.Sqlite (SqliteT, runSqlite)
 
 application :: Connection -> Application
@@ -161,11 +156,11 @@ buildPatch body = do
       }
 
 resolveListId :: Maybe Text -> Handler ListId
-resolveListId Nothing = pure defaultListId
+resolveListId Nothing    = pure defaultListId
 resolveListId (Just raw) = orBadRequest (mkListId raw)
 
 resolveTags :: Maybe [Text] -> Handler (Set Tag)
-resolveTags Nothing = pure Set.empty
+resolveTags Nothing     = pure Set.empty
 resolveTags (Just raws) = orBadRequest (mkTags raws)
 
 parseStatusName :: Text -> Text -> Handler Status

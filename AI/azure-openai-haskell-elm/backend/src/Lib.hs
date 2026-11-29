@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DeriveGeneric     #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lib
@@ -33,8 +33,8 @@ import Network.HTTP.Types.Header
 import Network.HTTP.Types.Status
 
 data Config = Config
-  { apiKey :: Text
-  , endpoint :: Text
+  { apiKey     :: Text
+  , endpoint   :: Text
   , deployment :: Text
   , apiVersion :: Text
   }
@@ -44,8 +44,8 @@ data Role = System | User | Assistant
   deriving (Eq, Generic, Show)
 
 instance ToJSON Role where
-  toJSON System = String "system"
-  toJSON User = String "user"
+  toJSON System    = String "system"
+  toJSON User      = String "user"
   toJSON Assistant = String "assistant"
 
 instance FromJSON Role where
@@ -53,14 +53,14 @@ instance FromJSON Role where
     withText
       "Role"
       ( \t -> case t of
-          "system" -> pure System
-          "user" -> pure User
+          "system"    -> pure System
+          "user"      -> pure User
           "assistant" -> pure Assistant
-          _ -> fail "Invalid role"
+          _           -> fail "Invalid role"
       )
 
 data Message = Message
-  { role :: Role
+  { role    :: Role
   , content :: Text
   }
   deriving (Generic, Show)
@@ -71,13 +71,13 @@ instance ToJSON Message where
 instance FromJSON Message
 
 data ChatRequest = ChatRequest
-  { messages :: [Message]
-  , model :: Text
-  , stream :: Bool
-  , maxTokens :: Maybe Int
+  { messages            :: [Message]
+  , model               :: Text
+  , stream              :: Bool
+  , maxTokens           :: Maybe Int
   , maxCompletionTokens :: Maybe Int
-  , temperature :: Double
-  , topP :: Double
+  , temperature         :: Double
+  , topP                :: Double
   }
   deriving (Generic, Show)
 
@@ -108,7 +108,7 @@ instance FromJSON Delta where
       )
 
 data Choice = Choice
-  { delta :: Maybe Delta
+  { delta   :: Maybe Delta
   , message :: Maybe Message
   }
   deriving (Generic, Show)
@@ -167,7 +167,7 @@ createChatCompletion config req = do
         ("Failed to parse response: " <> T.unpack bodyText) |> userError |> throwIO
       Just chatResp -> case choices chatResp of
         (Choice _ (Just msg) : _) -> content msg |> pure
-        _ -> "No message in response" |> userError |> throwIO
+        _                         -> "No message in response" |> userError |> throwIO
 
 streamChatCompletion :: Config -> ChatRequest -> (Text -> IO ()) -> IO ()
 streamChatCompletion config req callback = do
@@ -230,10 +230,10 @@ streamChatCompletion config req callback = do
       | jsonData == "[DONE]" = pure ()
       | otherwise = case decode (BL.fromStrict jsonData) of
           Just chatResp -> processChoices (choices chatResp)
-          Nothing -> pure ()
+          Nothing       -> pure ()
 
     processChoices [] = pure ()
     processChoices (Choice (Just d) _ : _) = case deltaContent d of
       Just txt -> callback txt
-      Nothing -> pure ()
+      Nothing  -> pure ()
     processChoices (_ : rest) = processChoices rest

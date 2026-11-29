@@ -1,9 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module DBSpec (spec) where
+module DBSpec
+  ( spec
+  ) where
 
-import DB
 import Database.SQLite.Simple (open)
+import DB
 import Flow ((<|))
 import I18n qualified
 import Test.Hspec

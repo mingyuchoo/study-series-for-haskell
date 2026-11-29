@@ -1,19 +1,20 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import           Control.Monad             (forM_)
+import Control.Monad (forM_)
 
-import           Data.List                 (isInfixOf)
+import Data.List (isInfixOf)
 
-import           Hfm.DevTools.Architecture
-import           Hfm.DevTools.Workspace    (readWorkspace)
+import Hfm.DevTools.Architecture
+import Hfm.DevTools.Workspace (readWorkspace)
 
-import           System.Directory          (createDirectoryIfMissing)
-import           System.FilePath           (takeDirectory, (</>))
-import           System.IO                 (IOMode (WriteMode), hPutStr,
-                                            hSetEncoding, utf8, withFile)
-import           System.IO.Temp            (withSystemTempDirectory)
+import System.Directory (createDirectoryIfMissing)
+import System.FilePath (takeDirectory, (</>))
+import System.IO (IOMode (WriteMode), hPutStr, hSetEncoding, utf8, withFile)
+import System.IO.Temp (withSystemTempDirectory)
 
-import           Test.Hspec
+import Test.Hspec
 
 main :: IO ()
 main = hspec $ describe "Architecture boundaries" $ do

@@ -1,36 +1,45 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module UI
-    ( drawUI
-    , formatInfoText
-    , renderWarningUI
-    ) where
+  ( drawUI
+  , formatInfoText
+  , renderWarningUI
+  ) where
 
-import           Brick
-import           Brick.Widgets.Border
-import           Brick.Widgets.Center
-import           Brick.Widgets.List
+import Brick
+import Brick.Widgets.Border
+import Brick.Widgets.Center
+import Brick.Widgets.List
 
-import           Config               (KeyBindingStyle (..))
+import Config (KeyBindingStyle (..))
 
-import qualified Data.Text            as T
-import qualified Data.Vector          as Vec
+import Data.Text qualified as T
+import Data.Vector qualified as Vec
 
-import           Event                (formatPreviewError)
+import Event (formatPreviewError)
 
-import           Flow                 ((<|))
+import Flow ((<|))
 
-import           Fzh.Domain.Session   (PreviewState (..), browserPreview,
-                                       sessionBrowser)
+import Fzh.Domain.Session (PreviewState (..), browserPreview, sessionBrowser)
 
-import           SyntaxHighlight      (renderPreviewContent)
+import SyntaxHighlight (renderPreviewContent)
 
-import           Types                (AppConfig (..), AppState, Name,
-                                       contentHeight, isTerminalSizeSufficient,
-                                       minTerminalHeight, minTerminalWidth,
-                                       previewWidth, resultListWidth, stConfig,
-                                       stFilteredList, stSearchQuery, stSession,
-                                       stTerminalSize)
+import Types
+  ( AppConfig (..)
+  , AppState
+  , Name
+  , contentHeight
+  , isTerminalSizeSufficient
+  , minTerminalHeight
+  , minTerminalWidth
+  , previewWidth
+  , resultListWidth
+  , stConfig
+  , stFilteredList
+  , stSearchQuery
+  , stSession
+  , stTerminalSize
+  )
 
 drawUI :: AppState -> [Widget Name]
 drawUI st = [ui]
@@ -110,7 +119,7 @@ renderKeyBindingHelp :: AppConfig -> Widget Name
 renderKeyBindingHelp cfg =
   case configKeyBinding cfg of
     Emacs -> txt "ESC/C-g: Quit | Enter: Select | ↑↓/C-p/C-n: Navigate | C-u: Clear"
-    Vim -> txt "ESC/C-c: Quit | Enter: Select | ↑↓/C-k/C-j: Navigate | C-u: Clear"
+    Vim   -> txt "ESC/C-c: Quit | Enter: Select | ↑↓/C-k/C-j: Navigate | C-u: Clear"
 
 renderWarningUI :: AppState -> Widget Name
 renderWarningUI st =

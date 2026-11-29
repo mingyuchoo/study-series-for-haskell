@@ -1,9 +1,9 @@
 module GitPuller.Cli.Arguments
-  ( Options (..)
-  , Command (..)
+  ( Command (..)
+  , Options (..)
   , defaultJobs
-  , usage
   , parse
+  , usage
   ) where
 
 import Data.Char (isDigit)

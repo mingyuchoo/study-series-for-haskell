@@ -1,33 +1,33 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.View (
-  page,
-  statusLabel,
-  priorityLabel,
-  filterBar,
-  todoListSection,
-  todoDetailSection,
-  deleteConfirmSection,
-  messageSection,
-) where
+module Todo.Web.View
+  ( deleteConfirmSection
+  , filterBar
+  , messageSection
+  , page
+  , priorityLabel
+  , statusLabel
+  , todoDetailSection
+  , todoListSection
+  ) where
 
 import Data.Maybe (isNothing)
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Lucid
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Tag (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
-  priorityName,
-  statusName,
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  , priorityName
+  , statusName
+  )
 
 page :: Text -> Html () -> Html ()
 page title body_' = doctypehtml_ $ do
@@ -73,16 +73,16 @@ studioWindow winTitle content =
 
 statusLabel :: Status -> Text
 statusLabel status = case status of
-  Pending -> "대기"
+  Pending    -> "대기"
   InProgress -> "진행 중"
-  Done -> "완료"
-  Archived -> "보관"
+  Done       -> "완료"
+  Archived   -> "보관"
 
 priorityLabel :: Priority -> Text
 priorityLabel priority = case priority of
-  Low -> "낮음"
+  Low    -> "낮음"
   Normal -> "보통"
-  High -> "높음"
+  High   -> "높음"
   Urgent -> "긴급"
 
 filterBar :: Maybe Status -> Bool -> Html ()
@@ -256,7 +256,7 @@ tagsText tags
 
 dueText :: Todo -> Text
 dueText todo = case todoDueOn todo of
-  Nothing -> "-"
+  Nothing  -> "-"
   Just day -> T.pack (show day)
 
 dueValue :: Todo -> Text

@@ -1,18 +1,18 @@
-module Hfm.DevTools.Workspace (readWorkspace) where
+module Hfm.DevTools.Workspace
+  ( readWorkspace
+  ) where
 
-import           Control.Monad             (forM)
+import Control.Monad (forM)
 
-import           Data.List                 (isSuffixOf, sort)
-import qualified Data.Text                 as Text
-import qualified Data.Text.IO              as Text
+import Data.List (isSuffixOf, sort)
+import Data.Text qualified as Text
+import Data.Text.IO qualified as Text
 
-import           Hfm.DevTools.Architecture (Workspace, workspaceFolders)
+import Hfm.DevTools.Architecture (Workspace, workspaceFolders)
 
-import           System.Directory          (doesDirectoryExist, doesFileExist,
-                                            listDirectory)
-import           System.FilePath           ((</>))
-import           System.IO                 (IOMode (ReadMode), hSetEncoding,
-                                            utf8, withFile)
+import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
+import System.FilePath ((</>))
+import System.IO (IOMode (ReadMode), hSetEncoding, utf8, withFile)
 
 readWorkspace :: FilePath -> IO Workspace
 readWorkspace root = do

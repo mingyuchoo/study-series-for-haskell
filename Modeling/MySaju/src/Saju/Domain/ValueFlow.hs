@@ -1,48 +1,47 @@
 module Saju.Domain.ValueFlow
-  ( Information (..)
-  , Mind (..)
+  ( Asset (..)
   , Decision (..)
-  , Product (..)
-  , Asset (..)
   , Governance (..)
+  , Information (..)
+  , Mind (..)
+  , Product (..)
   , exampleInfo
-  )
-where
+  ) where
 
 data Information = Information
   { knowledge :: Double
-  , insight :: Double
+  , insight   :: Double
   }
   deriving (Show, Eq)
 
 data Mind = Mind
   { understanding :: Double
-  , judgment :: Double
+  , judgment      :: Double
   }
   deriving (Show, Eq)
 
 data Decision = Decision
   { confidence :: Double
-  , quality :: Double
+  , quality    :: Double
   }
   deriving (Show, Eq)
 
 data Product = Product
   { productivity :: Double
-  , usefulness :: Double
+  , usefulness   :: Double
   }
   deriving (Show, Eq)
 
 data Asset = Asset
-  { cashFlow :: Double
+  { cashFlow  :: Double
   , ownership :: Double
   }
   deriving (Show, Eq)
 
 data Governance = MkGovernance
   { controlCapacity :: Double
-  , responsibility :: Double
-  , stability :: Double
+  , responsibility  :: Double
+  , stability       :: Double
   }
   deriving (Show, Eq)
 

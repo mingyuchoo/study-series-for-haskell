@@ -1,13 +1,13 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Fzh.Domain.Config
-import qualified Fzh.Domain.Discovery as D
-import qualified Fzh.Domain.Search    as S
-import           Fzh.Domain.Session
+import Fzh.Domain.Config
+import Fzh.Domain.Discovery qualified as D
+import Fzh.Domain.Search qualified as S
+import Fzh.Domain.Session
 
-import           Test.Hspec
+import Test.Hspec
 
 main :: IO ()
 main = hspec $ do

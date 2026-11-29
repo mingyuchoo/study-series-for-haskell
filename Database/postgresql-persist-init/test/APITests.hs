@@ -1,36 +1,33 @@
 module Main
-    where
+  where
 
-import           Control.Concurrent                                       (killThread)
+import Control.Concurrent (killThread)
 
-import           Data.Either                                              (isLeft)
-import           Data.Int                                                 (Int64)
-import           Data.List                                                (find)
-import           Data.Maybe                                               (isJust)
-import           Data.Text                                                (Text)
+import Data.Either (isLeft)
+import Data.Int (Int64)
+import Data.List (find)
+import Data.Maybe (isJust)
+import Data.Text (Text)
 
-import           Domain.Entities.User                                     (User (..),
-                                                                           UserAge (..),
-                                                                           UserEmail (..),
-                                                                           UserId (..),
-                                                                           UserName (..),
-                                                                           UserOccupation (..))
+import Domain.Entities.User
+  ( User (..)
+  , UserAge (..)
+  , UserEmail (..)
+  , UserId (..)
+  , UserName (..)
+  , UserOccupation (..)
+  )
 
-import           Infrastructure.Cache.Redis.CacheServiceImpl              (RedisInfo,
-                                                                           localRedisInfo)
-import           Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl (PGInfo,
-                                                                           localConnString)
+import Infrastructure.Cache.Redis.CacheServiceImpl (RedisInfo, localRedisInfo)
+import Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl (PGInfo, localConnString)
 
-import           Servant.Client                                           (ClientEnv,
-                                                                           runClientM)
+import Servant.Client (ClientEnv, runClientM)
 
-import           System.IO                                                (BufferMode (NoBuffering),
-                                                                           hSetBuffering,
-                                                                           stdout)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
-import           Test.Hspec
+import Test.Hspec
 
-import           TestUtils                                                (setupTests)
+import TestUtils (setupTests)
 
 main :: IO ()
 main = do

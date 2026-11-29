@@ -1,10 +1,10 @@
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Kind (Type)
+import Data.Kind (Type)
 
-import           Flow      ((<|))
+import Flow ((<|))
 
 
 

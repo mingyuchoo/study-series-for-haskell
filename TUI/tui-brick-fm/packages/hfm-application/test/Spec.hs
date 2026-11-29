@@ -1,34 +1,35 @@
 {-# LANGUAGE GADTs #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import           Control.Monad.State.Strict      (State, modify, runState)
+import Control.Monad.State.Strict (State, modify, runState)
 
-import qualified Data.Text                       as T
-import qualified Data.Vector                     as Vec
+import Data.Text qualified as T
+import Data.Vector qualified as Vec
 
-import           Hfm.Application.Effects.Ports
-import           Hfm.Application.Effects.Runtime
-import           Hfm.Application.Error
-import           Hfm.Application.Machine         (resume)
-import           Hfm.Application.Program
-import           Hfm.Application.Startup         (planStartup)
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Application.Workflow        (planInput)
-import           Hfm.Domain.Config               (Settings (..),
-                                                  defaultSettings)
-import           Hfm.Domain.Entry
-import           Hfm.Domain.Input
-import           Hfm.Domain.Selection
-import           Hfm.Domain.Theme                (themes)
+import Hfm.Application.Effects.Ports
+import Hfm.Application.Effects.Runtime
+import Hfm.Application.Error
+import Hfm.Application.Machine (resume)
+import Hfm.Application.Program
+import Hfm.Application.Startup (planStartup)
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Application.Workflow (planInput)
+import Hfm.Domain.Config (Settings (..), defaultSettings)
+import Hfm.Domain.Entry
+import Hfm.Domain.Input
+import Hfm.Domain.Selection
+import Hfm.Domain.Theme (themes)
 
-import           System.FilePath                 ((</>))
-import           System.Info                     (os)
+import System.FilePath ((</>))
+import System.Info (os)
 
-import qualified MachineSpec
+import MachineSpec qualified
 
-import           Test.Hspec                      hiding (after, before, pending)
+import Test.Hspec hiding (after, before, pending)
 
 main :: IO ()
 main = hspec spec
@@ -397,7 +398,7 @@ spec = do
   describe "Pure plans and response-dependent workflows" $ do
     it "waits for persistence before committing a settings change" $ do
       case planInput (KeyPress (KFun 2) []) initial of
-        Done _ -> expectationFailure "Settings changes must await persistence"
+        Done _    -> expectationFailure "Settings changes must await persistence"
         Await _ _ -> pure ()
 
     it "finishes a search edit without even needing a port implementation" $ do
@@ -454,4 +455,4 @@ spec = do
       calls `shouldBe` ["resolve left"]
       case result of
         Left err -> err `shouldBe` Missing
-        Right _ -> expectationFailure "Startup succeeded after resolution failure"
+        Right _  -> expectationFailure "Startup succeeded after resolution failure"

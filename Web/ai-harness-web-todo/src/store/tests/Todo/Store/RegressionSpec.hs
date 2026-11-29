@@ -1,15 +1,17 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Store.RegressionSpec (spec) where
+module Todo.Store.RegressionSpec
+  ( spec
+  ) where
 
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, throwIO, try)
 import Data.Either (isRight)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import Database.SQLite.Simple (Connection, Error (..), Only (..), SQLError (..), query_)
 import System.FilePath ((</>))

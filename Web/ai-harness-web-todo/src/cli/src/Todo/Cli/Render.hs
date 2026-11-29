@@ -1,24 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Cli.Render (
-  renderTodoLine,
-  renderTodoList,
-  renderUseCaseError,
-) where
+module Todo.Cli.Render
+  ( renderTodoLine
+  , renderTodoList
+  , renderUseCaseError
+  ) where
 
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types (
-  Priority (..),
-  Tag (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
-  statusName,
- )
+import Todo.Core.Types
+  ( Priority (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  , statusName
+  )
 import Todo.Core.UseCase (UseCaseError (..))
 
 renderTodoLine :: Todo -> Text
@@ -37,9 +37,9 @@ renderTodoLine todo =
 
 priorityMark :: Priority -> Text
 priorityMark p = case p of
-  Low -> ""
+  Low    -> ""
   Normal -> ""
-  High -> "! "
+  High   -> "! "
   Urgent -> "!! "
 
 renderTags :: Set Tag -> Text
@@ -49,11 +49,11 @@ renderTags tags
 
 renderDue :: Todo -> Text
 renderDue todo = case todoDueOn todo of
-  Nothing -> ""
+  Nothing  -> ""
   Just day -> "(마감 " <> T.pack (show day) <> ")"
 
 renderTodoList :: [Todo] -> Text
-renderTodoList [] = "조건에 맞는 할 일이 없습니다."
+renderTodoList []    = "조건에 맞는 할 일이 없습니다."
 renderTodoList todos = T.intercalate "\n" (map renderTodoLine todos)
 
 renderUseCaseError :: UseCaseError -> Text

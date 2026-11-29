@@ -1,17 +1,17 @@
 module Luck.Repository.Record
-    ( getRecord
-    , getRecordsBetween
-    , upsertRecord
-    ) where
+  ( getRecord
+  , getRecordsBetween
+  , upsertRecord
+  ) where
 
-import           Data.Pool                           (Pool)
-import           Data.Text                           (Text)
-import           Data.Time                           (Day)
-import           Data.UUID                           (UUID)
-import           Database.PostgreSQL.Simple
-import           Database.PostgreSQL.Simple.Newtypes (Aeson (..))
-import           Luck.DB                             (withConn)
-import           Luck.Domain.Record                  (DailyRecord (..))
+import Data.Pool (Pool)
+import Data.Text (Text)
+import Data.Time (Day)
+import Data.UUID (UUID)
+import Database.PostgreSQL.Simple
+import Database.PostgreSQL.Simple.Newtypes (Aeson (..))
+import Luck.DB (withConn)
+import Luck.Domain.Record (DailyRecord (..))
 
 getRecord :: Pool Connection -> UUID -> Day -> IO (Maybe DailyRecord)
 getRecord pool uid d = withConn pool $ \c -> do

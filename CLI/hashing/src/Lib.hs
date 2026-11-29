@@ -3,22 +3,23 @@
 {-# LANGUAGE DerivingStrategies #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Data.Hashable (Hashable (hash))
-import           Data.Kind     (Type)
-import           Data.Word     (Word8)
+import Data.Hashable (Hashable (hash))
+import Data.Kind (Type)
+import Data.Word (Word8)
 
-import           GHC.Generics  (Generic)
+import GHC.Generics (Generic)
 
 type Color :: Type
-data Color = Color { red   :: Word8
-                   , green :: Word8
-                   , blue  :: Word8
-                   }
-     deriving stock (Eq, Generic, Show)
-     deriving anyclass (Hashable)
+data Color = Color
+  { red   :: Word8
+  , green :: Word8
+  , blue  :: Word8
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (Hashable)
 
 someFunc :: IO ()
 someFunc =

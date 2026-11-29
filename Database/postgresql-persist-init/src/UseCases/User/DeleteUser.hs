@@ -1,27 +1,29 @@
 {-# LANGUAGE FlexibleContexts #-}
 
 module UseCases.User.DeleteUser
-    ( DeleteUserRequest (..)
-    , DeleteUserResponse (..)
-    , DeleteUserUseCase (..)
-    , deleteUserUseCase
-    , deleteUserWithCacheUseCase
-    ) where
+  ( DeleteUserRequest (..)
+  , DeleteUserResponse (..)
+  , DeleteUserUseCase (..)
+  , deleteUserUseCase
+  , deleteUserWithCacheUseCase
+  ) where
 
-import           Data.Text                          (Text)
+import Data.Text (Text)
 
-import           Domain.Entities.User
-import           Domain.Repositories.UserRepository
-import qualified Domain.Repositories.UserRepository as Repo
-import           Domain.Services.CacheService
+import Domain.Entities.User
+import Domain.Repositories.UserRepository
+import Domain.Repositories.UserRepository qualified as Repo
+import Domain.Services.CacheService
 
-data DeleteUserRequest = DeleteUserRequest { drUserId :: UserId
-                                           }
-     deriving (Eq, Show)
+data DeleteUserRequest = DeleteUserRequest
+  { drUserId :: UserId
+  }
+  deriving (Eq, Show)
 
-data DeleteUserResponse = DeleteUserResponse { drSuccess :: Bool
-                                             }
-     deriving (Eq, Show)
+data DeleteUserResponse = DeleteUserResponse
+  { drSuccess :: Bool
+  }
+  deriving (Eq, Show)
 
 class (Monad m) => DeleteUserUseCase m where
   executeDeleteUser :: DeleteUserRequest -> m (Either Text DeleteUserResponse)

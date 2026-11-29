@@ -1,4 +1,6 @@
-module AddressBook.JsonRepository (openJsonRepository) where
+module AddressBook.JsonRepository
+  ( openJsonRepository
+  ) where
 
 import AddressBook.Application (ContactError (..), ContactRepository (..))
 import AddressBook.Domain.State (AddressBookState, emptyAddressBookState)
@@ -6,8 +8,8 @@ import AddressBook.JsonRepository.Format (decodeAddressBook, encodeAddressBook)
 import Control.Concurrent.MVar (newMVar, withMVar)
 import Control.Exception (IOException, try)
 import Data.Bifunctor (first)
-import qualified Data.ByteString as ByteString
-import qualified Data.ByteString.Lazy as LazyByteString
+import Data.ByteString qualified as ByteString
+import Data.ByteString.Lazy qualified as LazyByteString
 import System.Directory (canonicalizePath, renameFile)
 import System.FilePath (takeDirectory)
 import System.IO (hClose)
@@ -21,7 +23,7 @@ openJsonRepository path = do
       modify change = withMVar lock $ \() -> do
         current <- load
         case current >>= change of
-          Left err -> pure (Left err)
+          Left err      -> pure (Left err)
           Right updated -> fmap (updated <$) (writeAddressBook path updated)
   pure (ContactRepository load modify)
 

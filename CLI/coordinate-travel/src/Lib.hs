@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 move :: Int
      -> (Int, Int)

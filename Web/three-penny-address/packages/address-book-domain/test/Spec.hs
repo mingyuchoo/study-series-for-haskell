@@ -1,9 +1,9 @@
-import qualified Data.Map as Map
-import AddressBook.Domain.State
 import AddressBook.Domain.Contact
 import AddressBook.Domain.Contacts
 import AddressBook.Domain.Search
+import AddressBook.Domain.State
 import AddressBook.Domain.Validation
+import Data.Map qualified as Map
 import Test.Hspec
 
 main :: IO ()

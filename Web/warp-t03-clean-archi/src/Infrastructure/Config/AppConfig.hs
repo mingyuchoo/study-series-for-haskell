@@ -4,9 +4,8 @@ module Infrastructure.Config.AppConfig
   ) where
 
 data AppConfig = AppConfig
-  { port :: Int
-  ,
-    dbPath :: FilePath
+  { port   :: Int
+  , dbPath :: FilePath
   }
 
 defaultConfig :: AppConfig

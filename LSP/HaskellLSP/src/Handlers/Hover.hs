@@ -1,25 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handlers.Hover
-    ( formatHoverContent
-    , handleHover
-    ) where
+  ( formatHoverContent
+  , handleHover
+  ) where
 
-import           Analysis.Parser             (SymbolInfo (..), parseModule,
-                                              resolveSymbol)
+import Analysis.Parser (SymbolInfo (..), parseModule, resolveSymbol)
 
-import           Control.Monad.IO.Class      (liftIO)
+import Control.Monad.IO.Class (liftIO)
 
-import           Data.Text                   (Text)
-import qualified Data.Text                   as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Flow                        ((<|))
+import Flow ((<|))
 
-import           LSP.State                   (getDocumentContent)
-import           LSP.Types                   (ServerConfig)
+import LSP.State (getDocumentContent)
+import LSP.Types (ServerConfig)
 
-import           Language.LSP.Protocol.Types
-import           Language.LSP.Server
+import Language.LSP.Protocol.Types
+import Language.LSP.Server
 
 handleHover :: HoverParams -> LspM ServerConfig (Maybe Hover)
 handleHover (HoverParams (TextDocumentIdentifier uri) position _workDoneToken) = do
@@ -81,7 +80,7 @@ formatFunctionHover :: SymbolInfo -> Maybe Text
 formatFunctionHover symbolInfo =
   let name = symName symbolInfo
       typeInfo = case symType symbolInfo of
-        Just t -> "```haskell\n" <> name <> " :: " <> t <> "\n```"
+        Just t  -> "```haskell\n" <> name <> " :: " <> t <> "\n```"
         Nothing -> "```haskell\n" <> name <> " :: (type signature not available)\n```"
 
       documentation = case symDocumentation symbolInfo of

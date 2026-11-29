@@ -1,10 +1,8 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DataKinds     #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Presentation.Web.WebAPI
-  (
-    WebAPI
-
+  ( WebAPI
   , webServer
   ) where
 

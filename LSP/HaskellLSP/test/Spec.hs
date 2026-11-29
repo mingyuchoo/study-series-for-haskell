@@ -1,19 +1,19 @@
 
-import Test.Hspec
-import Flow ((<|))
-import Lib
-import LSP.Types
-import LSP.Error
-import Data.Aeson (encode, decode, Value(..))
+import CompletionSpec qualified
+import Control.Exception (ErrorCall (..), toException)
+import Data.Aeson (Value (..), decode, encode)
+import Data.ByteString.Lazy.Char8 qualified as L8
 import Data.List (isInfixOf)
-import qualified Data.ByteString.Lazy.Char8 as L8
-import Control.Exception (toException, ErrorCall(..))
-import qualified DocumentSyncSpec
-import qualified DiagnosticsSpec
-import qualified PropertySpec
-import qualified HoverSpec
-import qualified CompletionSpec
-import qualified DefinitionSpec
+import DefinitionSpec qualified
+import DiagnosticsSpec qualified
+import DocumentSyncSpec qualified
+import Flow ((<|))
+import HoverSpec qualified
+import Lib
+import LSP.Error
+import LSP.Types
+import PropertySpec qualified
+import Test.Hspec
 
 main :: IO ()
 main = hspec spec

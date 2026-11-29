@@ -2,8 +2,7 @@
 
 module Infrastructure.SQLiteUserRepository
   ( newSQLiteUserRepository
-  )
-where
+  ) where
 
 import Application.Port.UserRepository (UserRepository (..))
 import Database.SQLite.Simple
@@ -15,12 +14,9 @@ import Database.SQLite.Simple
   , query
   )
 import Domain.User (ProfileUpdate (..), User (..))
-import Infrastructure.SQLiteDatabase
-  ( SQLiteDatabase
-  , withSQLiteConnection
-  )
+import Infrastructure.SQLiteDatabase (SQLiteDatabase, withSQLiteConnection)
 
-newtype UserRow = UserRow {fromUserRow :: User}
+newtype UserRow = UserRow { fromUserRow :: User }
 
 instance FromRow UserRow where
   fromRow = UserRow <$> (User <$> field <*> field <*> field <*> field)
@@ -89,5 +85,5 @@ newSQLiteUserRepository database =
       }
 
 firstOrNothing :: [a] -> Maybe a
-firstOrNothing [] = Nothing
+firstOrNothing []          = Nothing
 firstOrNothing (value : _) = Just value

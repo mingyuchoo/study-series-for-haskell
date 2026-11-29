@@ -1,7 +1,7 @@
 module Blog.Email.Acs
   ( AcsConfig (..)
-  , parseAcsConnectionString
   , acsEmailSender
+  , parseAcsConnectionString
   ) where
 
 import Control.Exception (SomeException, try)

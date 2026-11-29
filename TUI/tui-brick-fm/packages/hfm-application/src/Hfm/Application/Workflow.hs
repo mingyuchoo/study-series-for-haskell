@@ -1,19 +1,25 @@
-module Hfm.Application.Workflow (planInput) where
+module Hfm.Application.Workflow
+  ( planInput
+  ) where
 
-import           Data.Maybe                           (isJust, isNothing)
-import qualified Data.Text                            as T
+import Data.Maybe (isJust, isNothing)
+import Data.Text qualified as T
 
-import           Hfm.Application.Internal.Files
-import           Hfm.Application.Internal.Interaction
-import           Hfm.Application.Internal.Navigation  (enterSelected, goToParent, previewSelected)
-import           Hfm.Application.Internal.PanelRefresh (refreshAll, toggleHidden)
-import           Hfm.Application.Internal.Process     (openEditor)
-import           Hfm.Application.Internal.Settings    (persistSettings, startEditorPrompt, themePickerEvent)
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Entry
-import           Hfm.Domain.Input
+import Hfm.Application.Internal.Files
+import Hfm.Application.Internal.Interaction
+import Hfm.Application.Internal.Navigation (enterSelected, goToParent, previewSelected)
+import Hfm.Application.Internal.PanelRefresh (refreshAll, toggleHidden)
+import Hfm.Application.Internal.Process (openEditor)
+import Hfm.Application.Internal.Settings
+  ( persistSettings
+  , startEditorPrompt
+  , themePickerEvent
+  )
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Entry
+import Hfm.Domain.Input
 
 planInput :: Input -> AppState -> Program (AppState, Lifecycle)
 planInput (Resize width height) state = continue (state { stTerminalSize = (width, height) })
@@ -75,7 +81,7 @@ browseEvent event state = case event of
   KeyPress (KChar 'r') [] -> continue (startPrompt Rename state)
   KeyPress (KChar 'e') [] -> case selectedEntry state of
     Just entry | entryKind entry == Directory -> continue (startPrompt Rename state)
-    _ -> openEditor state
+    _                                         -> openEditor state
   KeyPress (KChar '!') [] -> startCommand
   KeyPress (KChar '!') [MMeta] -> startCommand
   KeyPress (KChar '+') [] -> continue (state { stMode = Prompt Mkdir "", stInputCursor = 0 })

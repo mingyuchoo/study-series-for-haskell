@@ -1,18 +1,18 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module PropertySpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
+import Analysis.Parser
 import Flow ((<|))
-import           Analysis.Parser
 
-import           Data.Text                      (Text)
-import qualified Data.Text                      as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Test.Hspec
-import           Test.QuickCheck
-import           Test.QuickCheck.Instances.Text ()
+import Test.Hspec
+import Test.QuickCheck
+import Test.QuickCheck.Instances.Text ()
 
 spec :: Spec
 spec = describe "Property-Based Tests" <| do

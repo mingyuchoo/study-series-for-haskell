@@ -1,15 +1,15 @@
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Exception.Safe (displayException, tryAny)
+import Control.Exception.Safe (displayException, tryAny)
 
-import           Data.Foldable          (fold)
-import           Data.Kind              (Type)
+import Data.Foldable (fold)
+import Data.Kind (Type)
 
-import           System.Directory       (getPermissions, writable)
-import           System.Environment     (getEnv)
-import           System.IO              (hPutStr, stderr, stdout)
+import System.Directory (getPermissions, writable)
+import System.Environment (getEnv)
+import System.IO (hPutStr, stderr, stdout)
 
 type Level :: Type
 data Level = Info | Error
@@ -18,8 +18,9 @@ type Event :: Type
 data Event = Event Level String
 
 type Log :: Type
-data Log = Log { record :: Event -> IO ()
-               }
+data Log = Log
+  { record :: Event -> IO ()
+  }
 
 instance Semigroup Log where
   (<>) = multiLog

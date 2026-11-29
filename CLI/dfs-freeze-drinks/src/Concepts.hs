@@ -1,7 +1,7 @@
 module Concepts
-    where
+  where
 
-import           Data.Graph
+import Data.Graph
 
 graph :: Graph
 (graph, _, _) =
@@ -40,7 +40,7 @@ graph' =
     ]
 
 newtype Stack a = Stack [a]
-     deriving (Show)
+  deriving (Show)
 
 emptyS :: Stack a
 emptyS = Stack []
@@ -53,7 +53,7 @@ pop (Stack [])       = (Nothing, Stack [])
 pop (Stack (x : xs)) = (Just x, Stack xs)
 
 newtype Queue a = Queue [a]
-     deriving (Show)
+  deriving (Show)
 
 emptyQ :: Queue a
 emptyQ = Queue []

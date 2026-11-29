@@ -1,26 +1,23 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE OverloadedStrings  #-}
 
-module Todo.Web.Security (
-  FetchSiteRejection (..),
-  checkFetchSite,
-  renderFetchSiteRejection,
-) where
+module Todo.Web.Security
+  ( FetchSiteRejection (..)
+  , checkFetchSite
+  , renderFetchSiteRejection
+  ) where
 
 import Data.Text (Text)
 
-data FetchSiteRejection
-  =
-    FetchSiteMissing
-  |
-    FetchSiteForeign Text
+data FetchSiteRejection = FetchSiteMissing
+                        | FetchSiteForeign Text
   deriving stock (Eq, Show)
 
 checkFetchSite :: Maybe Text -> Either FetchSiteRejection ()
 checkFetchSite header = case header of
-  Nothing -> Left FetchSiteMissing
+  Nothing            -> Left FetchSiteMissing
   Just "same-origin" -> Right ()
-  Just other -> Left (FetchSiteForeign other)
+  Just other         -> Left (FetchSiteForeign other)
 
 renderFetchSiteRejection :: FetchSiteRejection -> Text
 renderFetchSiteRejection rejection = case rejection of

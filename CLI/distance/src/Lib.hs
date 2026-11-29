@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 getDistance :: ([Char], [Char]) -> Int -> Int
 getDistance ([], []) z = z

@@ -1,36 +1,35 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE OverloadedStrings  #-}
 
-module Todo.Core.Validation (
-  ValidationError (..),
-  maxTitleLength,
-  maxTagLength,
-  maxTagCount,
-  mkTitle,
-  mkTag,
-  mkTags,
-  mkListId,
-  validateDueOn,
-  renderValidationError,
-) where
+module Todo.Core.Validation
+  ( ValidationError (..)
+  , maxTagCount
+  , maxTagLength
+  , maxTitleLength
+  , mkListId
+  , mkTag
+  , mkTags
+  , mkTitle
+  , renderValidationError
+  , validateDueOn
+  ) where
 
-import qualified Data.Char as Char
+import Data.Char qualified as Char
 import Data.Set (Set)
-import qualified Data.Set as Set
+import Data.Set qualified as Set
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Text qualified as T
 import Data.Time (Day)
 import Todo.Core.Types (ListId (..), Tag (..), Title (..))
 
-data ValidationError
-  = EmptyTitle
-  | TitleTooLong Int
-  | EmptyTag
-  | TagTooLong Int
-  | InvalidTagCharacter Char
-  | TooManyTags Int
-  | EmptyListId
-  | DueDateInPast Day Day
+data ValidationError = EmptyTitle
+                     | TitleTooLong Int
+                     | EmptyTag
+                     | TagTooLong Int
+                     | InvalidTagCharacter Char
+                     | TooManyTags Int
+                     | EmptyListId
+                     | DueDateInPast Day Day
   deriving stock (Eq, Show)
 
 maxTitleLength :: Int
@@ -56,7 +55,7 @@ mkTag raw
   | T.length normalized > maxTagLength = Left (TagTooLong (T.length normalized))
   | otherwise = case T.find (not . isAllowedTagChar) normalized of
       Just bad -> Left (InvalidTagCharacter bad)
-      Nothing -> Right (Tag normalized)
+      Nothing  -> Right (Tag normalized)
  where
   normalized = T.toLower (T.strip raw)
 
@@ -76,8 +75,8 @@ mkListId raw
   | T.null normalized = Left EmptyListId
   | otherwise = case mkTag normalized of
       Left EmptyTag -> Left EmptyListId
-      Left err -> Left err
-      Right tag -> Right (ListId (unTag tag))
+      Left err      -> Left err
+      Right tag     -> Right (ListId (unTag tag))
  where
   normalized = T.strip raw
 

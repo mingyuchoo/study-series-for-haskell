@@ -1,11 +1,11 @@
 module Hfm.Domain.Fuzzy
-    ( filterItems
-    , fuzzyMatchScore
-    ) where
+  ( filterItems
+  , fuzzyMatchScore
+  ) where
 
-import           Data.List   (sortOn)
-import qualified Data.Text   as T
-import qualified Data.Vector as Vec
+import Data.List (sortOn)
+import Data.Text qualified as T
+import Data.Vector qualified as Vec
 
 
 

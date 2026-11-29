@@ -1,5 +1,5 @@
 module Lib
-    where
+  where
 
 equation1 :: Maybe Int
 equation1 =

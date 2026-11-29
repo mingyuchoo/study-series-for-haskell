@@ -1,10 +1,10 @@
 module Lib
-    where
+  where
 
-import qualified Data.Map   as M
-import           Data.Maybe (mapMaybe)
+import Data.Map qualified as M
+import Data.Maybe (mapMaybe)
 
-import           Flow       ((<|))
+import Flow ((<|))
 
 type Position = (Int, Int)
 

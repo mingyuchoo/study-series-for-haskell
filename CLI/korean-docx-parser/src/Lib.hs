@@ -1,20 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lib
-    ( extractTextToMarkdown
-    , getHeadingLevel
-    , parseDocxToMarkdown
-    ) where
+  ( extractTextToMarkdown
+  , getHeadingLevel
+  , parseDocxToMarkdown
+  ) where
 
-import           Codec.Archive.Zip
+import Codec.Archive.Zip
 
-import qualified Data.ByteString.Lazy as BL
-import           Data.Text            (Text)
-import qualified Data.Text            as T
-import qualified Data.Text.IO         as TIO
+import Data.ByteString.Lazy qualified as BL
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 
-import           Text.XML
-import           Text.XML.Cursor
+import Text.XML
+import Text.XML.Cursor
 
 parseDocxToMarkdown :: FilePath -> FilePath -> IO ()
 parseDocxToMarkdown inputPath outputPath = do

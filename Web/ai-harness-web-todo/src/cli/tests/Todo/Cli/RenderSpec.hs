@@ -1,22 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Cli.RenderSpec (spec) where
+module Todo.Cli.RenderSpec
+  ( spec
+  ) where
 
-import qualified Data.Set as Set
-import qualified Data.Text as T
+import Data.Set qualified as Set
+import Data.Text qualified as T
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Todo.Cli.Render (renderTodoLine, renderTodoList, renderUseCaseError)
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Tag (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Tag (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  )
 import Todo.Core.UseCase (UseCaseError (..))
 
 sample :: Todo

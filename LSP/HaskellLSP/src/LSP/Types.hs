@@ -2,66 +2,56 @@
 {-# LANGUAGE DeriveGeneric  #-}
 
 module LSP.Types
-    (
-      LspMessage (..)
-    , Method
-    , RequestId
-    , ResponseError (..)
-    , ErrorRecovery (..)
-    , ErrorSeverity (..)
-    , LspErrorCode (..)
-    , intToLspErrorCode
-    , lspErrorCodeToInt
-    , mkInternalError
-    , mkInvalidParams
-    , mkInvalidRequest
-    , mkMethodNotFound
-    , mkParseError
-    , mkRequestCancelled
-    , mkServerNotInitialized
-    , LogLevel (..)
-    , ServerConfig (..)
-    , defaultServerConfig
-    , decodeLspMessage
-    , encodeLspMessage
-    , extractJsonContent
-    , parseContentLength
-    , parseJsonRpcMessage
-    ) where
+  ( ErrorRecovery (..)
+  , ErrorSeverity (..)
+  , LogLevel (..)
+  , LspErrorCode (..)
+  , LspMessage (..)
+  , Method
+  , RequestId
+  , ResponseError (..)
+  , ServerConfig (..)
+  , decodeLspMessage
+  , defaultServerConfig
+  , encodeLspMessage
+  , extractJsonContent
+  , intToLspErrorCode
+  , lspErrorCodeToInt
+  , mkInternalError
+  , mkInvalidParams
+  , mkInvalidRequest
+  , mkMethodNotFound
+  , mkParseError
+  , mkRequestCancelled
+  , mkServerNotInitialized
+  , parseContentLength
+  , parseJsonRpcMessage
+  ) where
 
-import           Data.Aeson                 (FromJSON, ToJSON, Value, decode,
-                                             encode)
-import           Data.ByteString.Lazy       (ByteString)
-import qualified Data.ByteString.Lazy       as LBS
-import qualified Data.ByteString.Lazy.Char8 as L8
-import           Data.List                  (isPrefixOf)
-import           Data.Text                  (Text)
+import Data.Aeson (FromJSON, ToJSON, Value, decode, encode)
+import Data.ByteString.Lazy (ByteString)
+import Data.ByteString.Lazy qualified as LBS
+import Data.ByteString.Lazy.Char8 qualified as L8
+import Data.List (isPrefixOf)
+import Data.Text (Text)
 
-import           Flow                       ((<|))
+import Flow ((<|))
 
-import           GHC.Generics               (Generic)
+import GHC.Generics (Generic)
 
 type RequestId = Value
 
 type Method = Text
 
-data ResponseError = ResponseError { errorCode    :: Int
-                                   , errorMessage :: Text
-                                   , errorData    :: Maybe Value
-                                   }
-     deriving (Eq, FromJSON, Generic, Show, ToJSON)
+data ResponseError = ResponseError
+  { errorCode    :: Int
+  , errorMessage :: Text
+  , errorData    :: Maybe Value
+  }
+  deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
-data LspErrorCode
-                  = ParseError
-                  | InvalidRequest
-                  | MethodNotFound
-                  | InvalidParams
-                  | InternalError
-                  | ServerNotInitialized
-                  | UnknownErrorCode
-                  | RequestCancelled
-                  | ContentModified
-     deriving (Eq, Generic, Show)
+data LspErrorCode = ParseError | InvalidRequest | MethodNotFound | InvalidParams | InternalError | ServerNotInitialized | UnknownErrorCode | RequestCancelled | ContentModified
+  deriving (Eq, Generic, Show)
 
 lspErrorCodeToInt :: LspErrorCode -> Int
 lspErrorCodeToInt ParseError           = -32700
@@ -145,16 +135,17 @@ mkRequestCancelled _ =
 data LspMessage = RequestMessage RequestId Method Value
                 | ResponseMessage RequestId (Either ResponseError Value)
                 | NotificationMessage Method Value
-     deriving (Eq, FromJSON, Generic, Show, ToJSON)
+  deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
 data LogLevel = Debug | Info | Warning | Error
-     deriving (Eq, FromJSON, Generic, Ord, Show, ToJSON)
+  deriving (Eq, FromJSON, Generic, Ord, Show, ToJSON)
 
-data ServerConfig = ServerConfig { configLogLevel   :: LogLevel
-                                 , configLogFile    :: Maybe FilePath
-                                 , configMaxWorkers :: Int
-                                 }
-     deriving (Eq, FromJSON, Generic, Show, ToJSON)
+data ServerConfig = ServerConfig
+  { configLogLevel   :: LogLevel
+  , configLogFile    :: Maybe FilePath
+  , configMaxWorkers :: Int
+  }
+  deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
 defaultServerConfig :: ServerConfig
 defaultServerConfig =
@@ -164,16 +155,14 @@ defaultServerConfig =
     , configMaxWorkers = 4
     }
 
-data ErrorSeverity
-                   = Recoverable
-                   | Fatal
-                   | Transient
-     deriving (Eq, Generic, Show)
+data ErrorSeverity = Recoverable | Fatal | Transient
+  deriving (Eq, Generic, Show)
 
-data ErrorRecovery = ErrorRecovery { maxRetries     :: Int
-                                   , retryDelay     :: Int
-                                   , fallbackAction :: IO ()
-                                   }
+data ErrorRecovery = ErrorRecovery
+  { maxRetries     :: Int
+  , retryDelay     :: Int
+  , fallbackAction :: IO ()
+  }
 
 
 encodeLspMessage :: LspMessage -> ByteString

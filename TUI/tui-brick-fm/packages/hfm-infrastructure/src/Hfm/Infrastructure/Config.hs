@@ -1,32 +1,51 @@
 module Hfm.Infrastructure.Config
-  ( getConfigPath, loadKeyBindingConfig, decodeKeyBindingConfig
-  , getSettingsPath, loadSettings, loadSettingsFrom, saveSettings, saveSettingsTo, decodeSettings
+  ( decodeKeyBindingConfig
+  , decodeSettings
+  , getConfigPath
+  , getSettingsPath
+  , loadKeyBindingConfig
+  , loadSettings
+  , loadSettingsFrom
+  , saveSettings
+  , saveSettingsTo
   ) where
 
-import           Control.Exception        (IOException, bracketOnError, try)
+import Control.Exception (IOException, bracketOnError, try)
 
-import qualified Data.ByteString          as BS
-import           Data.Either              (fromRight)
-import           Data.Text                (Text)
-import qualified Data.Text                as T
-import           Data.Yaml                (FromJSON (..), ParseException,
-                                           ToJSON (..), decodeEither', encode,
-                                           object, withObject, (.!=), (.:?),
-                                           (.=))
+import Data.ByteString qualified as BS
+import Data.Either (fromRight)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Yaml
+  ( FromJSON (..)
+  , ParseException
+  , ToJSON (..)
+  , decodeEither'
+  , encode
+  , object
+  , withObject
+  , (.!=)
+  , (.:?)
+  , (.=)
+  )
 
-import           Hfm.Application.Error    (FileError (..))
-import           Hfm.Domain.Config
-import           Hfm.Domain.Language      (Language (..))
-import           Hfm.Domain.Theme         (themes)
-import           Hfm.Infrastructure.Ports (capture, formatFileError)
+import Hfm.Application.Error (FileError (..))
+import Hfm.Domain.Config
+import Hfm.Domain.Language (Language (..))
+import Hfm.Domain.Theme (themes)
+import Hfm.Infrastructure.Ports (capture, formatFileError)
 
-import           System.Directory         (XdgDirectory (..),
-                                           createDirectoryIfMissing,
-                                           doesFileExist, getXdgDirectory,
-                                           removeFile, renameFile)
-import           System.FilePath          (takeDirectory, (</>))
-import           System.IO                (hClose, openBinaryTempFile)
-import           System.IO.Error          (isDoesNotExistError)
+import System.Directory
+  ( XdgDirectory (..)
+  , createDirectoryIfMissing
+  , doesFileExist
+  , getXdgDirectory
+  , removeFile
+  , renameFile
+  )
+import System.FilePath (takeDirectory, (</>))
+import System.IO (hClose, openBinaryTempFile)
+import System.IO.Error (isDoesNotExistError)
 
 newtype StoredSettings = StoredSettings Settings
 
@@ -116,6 +135,6 @@ loadKeyBindingConfig = do
     then do
       result <- try (BS.readFile path) :: IO (Either IOException BS.ByteString)
       pure $ case result of
-        Left _ -> defaultKeyBindingConfig
+        Left _      -> defaultKeyBindingConfig
         Right bytes -> fromRight defaultKeyBindingConfig (decodeKeyBindingConfig bytes)
     else pure defaultKeyBindingConfig

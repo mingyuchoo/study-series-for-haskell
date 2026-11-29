@@ -1,28 +1,27 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module SyntaxHighlightSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
-import           Brick                       (Padding (Max), attrMapLookup,
-                                              attrName, padBottom, padRight)
-import           Brick.Main                  (renderWidget)
+import Brick (Padding (Max), attrMapLookup, attrName, padBottom, padRight)
+import Brick.Main (renderWidget)
 
-import           Data.Maybe                  (isJust)
-import qualified Data.Text                   as T
-import qualified Data.Text.Lazy              as TL
-import qualified Data.Vector                 as Vec
+import Data.Maybe (isJust)
+import Data.Text qualified as T
+import Data.Text.Lazy qualified as TL
+import Data.Vector qualified as Vec
 
-import qualified Graphics.Vty                as V
-import           Graphics.Vty.PictureToSpans (displayOpsForPic)
-import           Graphics.Vty.Span           (SpanOp (..))
+import Graphics.Vty qualified as V
+import Graphics.Vty.PictureToSpans (displayOpsForPic)
+import Graphics.Vty.Span (SpanOp (..))
 
-import           Hfm.Domain.Theme            (themes)
-import           Hfm.Tui.SyntaxHighlight
-import           Hfm.Tui.Text                (expandTabs)
-import           Hfm.Tui.Theme               (themeAttributes)
+import Hfm.Domain.Theme (themes)
+import Hfm.Tui.SyntaxHighlight
+import Hfm.Tui.Text (expandTabs)
+import Hfm.Tui.Theme (themeAttributes)
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = do

@@ -3,69 +3,53 @@
 module Saju.Domain.Core
   ( Element (..)
   , FunctionRole (..)
-  , TenGod (..)
   , Person (..)
-  , tenGodToFunctionRole
-  , functionRoleToTenGod
-  , strengthForRole
+  , TenGod (..)
   , averageStrength
+  , functionRoleToTenGod
   , mingyu
-  )
-where
+  , strengthForRole
+  , tenGodToFunctionRole
+  ) where
 
-data Element
-  = Wood
-  | Fire
-  | Earth
-  | Metal
-  | Water
+data Element = Wood | Fire | Earth | Metal | Water
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data FunctionRole
-  = Input
-  | Self
-  | Output
-  | Value
-  | Control
+data FunctionRole = Input | Self | Output | Value | Control
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data TenGod
-  = Resource
-  | Peer
-  | Expression
-  | Wealth
-  | Authority
+data TenGod = Resource | Peer | Expression | Wealth | Authority
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 data Person = Person
-  { dayMaster :: Element
-  , inputStrength :: Double
-  , selfStrength :: Double
-  , outputStrength :: Double
-  , valueStrength :: Double
+  { dayMaster       :: Element
+  , inputStrength   :: Double
+  , selfStrength    :: Double
+  , outputStrength  :: Double
+  , valueStrength   :: Double
   , controlStrength :: Double
   }
   deriving (Show, Eq)
 
 tenGodToFunctionRole :: TenGod -> FunctionRole
-tenGodToFunctionRole Resource = Input
-tenGodToFunctionRole Peer = Self
+tenGodToFunctionRole Resource   = Input
+tenGodToFunctionRole Peer       = Self
 tenGodToFunctionRole Expression = Output
-tenGodToFunctionRole Wealth = Value
-tenGodToFunctionRole Authority = Control
+tenGodToFunctionRole Wealth     = Value
+tenGodToFunctionRole Authority  = Control
 
 functionRoleToTenGod :: FunctionRole -> TenGod
-functionRoleToTenGod Input = Resource
-functionRoleToTenGod Self = Peer
-functionRoleToTenGod Output = Expression
-functionRoleToTenGod Value = Wealth
+functionRoleToTenGod Input   = Resource
+functionRoleToTenGod Self    = Peer
+functionRoleToTenGod Output  = Expression
+functionRoleToTenGod Value   = Wealth
 functionRoleToTenGod Control = Authority
 
 strengthForRole :: FunctionRole -> Person -> Double
-strengthForRole Input = inputStrength
-strengthForRole Self = selfStrength
-strengthForRole Output = outputStrength
-strengthForRole Value = valueStrength
+strengthForRole Input   = inputStrength
+strengthForRole Self    = selfStrength
+strengthForRole Output  = outputStrength
+strengthForRole Value   = valueStrength
 strengthForRole Control = controlStrength
 
 averageStrength :: Person -> Double

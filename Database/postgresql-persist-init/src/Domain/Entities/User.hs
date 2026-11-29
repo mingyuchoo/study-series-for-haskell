@@ -2,40 +2,41 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Domain.Entities.User
-    ( User (..)
-    , UserAge (..)
-    , UserEmail (..)
-    , UserId (..)
-    , UserName (..)
-    , UserOccupation (..)
-    , mkUser
-    , validateUser
-    ) where
+  ( User (..)
+  , UserAge (..)
+  , UserEmail (..)
+  , UserId (..)
+  , UserName (..)
+  , UserOccupation (..)
+  , mkUser
+  , validateUser
+  ) where
 
-import           Data.Int     (Int64)
-import           Data.Text    (Text)
-import qualified Data.Text    as T
+import Data.Int (Int64)
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           GHC.Generics (Generic)
+import GHC.Generics (Generic)
 
 newtype UserId = UserId Int64
-     deriving (Eq, Generic, Read, Show)
+  deriving (Eq, Generic, Read, Show)
 newtype UserEmail = UserEmail Text
-     deriving (Eq, Generic, Read, Show)
+  deriving (Eq, Generic, Read, Show)
 newtype UserName = UserName Text
-     deriving (Eq, Generic, Read, Show)
+  deriving (Eq, Generic, Read, Show)
 newtype UserAge = UserAge Int
-     deriving (Eq, Generic, Read, Show)
+  deriving (Eq, Generic, Read, Show)
 newtype UserOccupation = UserOccupation Text
-     deriving (Eq, Generic, Read, Show)
+  deriving (Eq, Generic, Read, Show)
 
-data User = User { userId         :: Maybe UserId
-                 , userName       :: UserName
-                 , userEmail      :: UserEmail
-                 , userAge        :: UserAge
-                 , userOccupation :: UserOccupation
-                 }
-     deriving (Eq, Generic, Read, Show)
+data User = User
+  { userId         :: Maybe UserId
+  , userName       :: UserName
+  , userEmail      :: UserEmail
+  , userAge        :: UserAge
+  , userOccupation :: UserOccupation
+  }
+  deriving (Eq, Generic, Read, Show)
 
 mkUser :: Text -> Text -> Int -> Text -> Either Text User
 mkUser name email age occupation

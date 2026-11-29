@@ -1,18 +1,17 @@
 module FileSearch
-    ( listFilesRecursive
-    , listFilesWithIssues
-    , shouldExclude
-    ) where
+  ( listFilesRecursive
+  , listFilesWithIssues
+  , shouldExclude
+  ) where
 
-import           Control.Exception    (IOException, try)
+import Control.Exception (IOException, try)
 
-import           Fzh.Domain.Discovery (DiscoveryIssue (..))
-import qualified Fzh.Domain.Discovery as Discovery
+import Fzh.Domain.Discovery (DiscoveryIssue (..))
+import Fzh.Domain.Discovery qualified as Discovery
 
-import           System.Directory     (doesDirectoryExist, listDirectory,
-                                       pathIsSymbolicLink)
-import           System.FilePath      (takeFileName, (</>))
-import           System.IO            (hPutStrLn, stderr)
+import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
+import System.FilePath (takeFileName, (</>))
+import System.IO (hPutStrLn, stderr)
 
 shouldExclude :: FilePath -> Bool
 shouldExclude = Discovery.shouldExclude . takeFileName

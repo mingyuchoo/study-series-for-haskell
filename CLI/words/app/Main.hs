@@ -1,15 +1,14 @@
 module Main
-    where
+  where
 
-import           Data          (grid, languages)
+import Data (grid, languages)
 
-import           Flow          ((<|))
+import Flow ((<|))
 
-import           Lib           (Game, completed, fillInBlanks, formatGame,
-                                makeGame, playGame)
+import Lib (Game, completed, fillInBlanks, formatGame, makeGame, playGame)
 
-import           System.IO     (BufferMode (NoBuffering), hSetBuffering, stdout)
-import           System.Random (newStdGen)
+import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
+import System.Random (newStdGen)
 
 main :: IO ()
 main = do

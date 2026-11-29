@@ -1,11 +1,11 @@
 module DocumentSyncSpec
-    ( spec
-    ) where
+  ( spec
+  ) where
 
 import Flow ((<|))
-import           Handlers.DocumentSync ()
+import Handlers.DocumentSync ()
 
-import           Test.Hspec
+import Test.Hspec
 
 spec :: Spec
 spec = describe "Document Synchronization Handlers" <| do

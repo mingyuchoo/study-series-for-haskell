@@ -1,46 +1,87 @@
-module Terminal (Terminal, withTerminal, key, expect, quit, initialOutput) where
+module Terminal
+  ( Terminal
+  , expect
+  , initialOutput
+  , key
+  , quit
+  , withTerminal
+  ) where
 
-import           Control.Concurrent    (threadDelay)
-import           Control.Exception     (IOException, bracket, bracketOnError,
-                                        catch, finally, onException, throwIO)
-import           Control.Monad         (unless, void)
+import Control.Concurrent (threadDelay)
+import Control.Exception
+  ( IOException
+  , bracket
+  , bracketOnError
+  , catch
+  , finally
+  , onException
+  , throwIO
+  )
+import Control.Monad (unless, void)
 
-import qualified Data.ByteString       as Bytes
-import           Data.IORef            (IORef, newIORef, readIORef, writeIORef)
-import qualified Data.Text             as Text
-import qualified Data.Text.Encoding    as Text
+import Data.ByteString qualified as Bytes
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.Text qualified as Text
+import Data.Text.Encoding qualified as Text
 
-import           GHC.Clock             (getMonotonicTimeNSec)
-import           GHC.IO.Exception      (IOErrorType (HardwareFault))
+import GHC.Clock (getMonotonicTimeNSec)
+import GHC.IO.Exception (IOErrorType (HardwareFault))
 
-import           System.Environment    (getEnvironment)
-import           System.Exit           (ExitCode (ExitSuccess))
-import           System.IO             (BufferMode (NoBuffering), Handle,
-                                        hClose, hFlush, hSetBinaryMode,
-                                        hSetBuffering, hWaitForInput)
-import           System.IO.Error       (catchIOError, ioeGetErrorType,
-                                        ioeSetLocation, isDoesNotExistError,
-                                        isEOFError)
-import           System.Posix.IO       (OpenMode (ReadWrite), closeFd,
-                                        defaultFileFlags, dup, dupTo,
-                                        fdToHandle, openFd, stdError, stdInput,
-                                        stdOutput)
-import           System.Posix.Process  (ProcessStatus (Exited), createSession,
-                                        executeFile, forkProcess,
-                                        getProcessStatus)
-import           System.Posix.Signals  (sigKILL, signalProcessGroup)
-import           System.Posix.Terminal (getTerminalName, openPseudoTerminal)
-import           System.Posix.Types    (ProcessID)
-import           System.Process        (CreateProcess (std_in),
-                                        StdStream (UseHandle), createProcess,
-                                        proc, waitForProcess)
-import           System.Timeout        (timeout)
+import System.Environment (getEnvironment)
+import System.Exit (ExitCode (ExitSuccess))
+import System.IO
+  ( BufferMode (NoBuffering)
+  , Handle
+  , hClose
+  , hFlush
+  , hSetBinaryMode
+  , hSetBuffering
+  , hWaitForInput
+  )
+import System.IO.Error
+  ( catchIOError
+  , ioeGetErrorType
+  , ioeSetLocation
+  , isDoesNotExistError
+  , isEOFError
+  )
+import System.Posix.IO
+  ( OpenMode (ReadWrite)
+  , closeFd
+  , defaultFileFlags
+  , dup
+  , dupTo
+  , fdToHandle
+  , openFd
+  , stdError
+  , stdInput
+  , stdOutput
+  )
+import System.Posix.Process
+  ( ProcessStatus (Exited)
+  , createSession
+  , executeFile
+  , forkProcess
+  , getProcessStatus
+  )
+import System.Posix.Signals (sigKILL, signalProcessGroup)
+import System.Posix.Terminal (getTerminalName, openPseudoTerminal)
+import System.Posix.Types (ProcessID)
+import System.Process
+  ( CreateProcess (std_in)
+  , StdStream (UseHandle)
+  , createProcess
+  , proc
+  , waitForProcess
+  )
+import System.Timeout (timeout)
 
-data Terminal = Terminal { terminalProcess :: ProcessID
-                         , terminalHandle  :: Handle
-                         , terminalStatus  :: IORef (Maybe ProcessStatus)
-                         , initialOutput   :: Bytes.ByteString
-                         }
+data Terminal = Terminal
+  { terminalProcess :: ProcessID
+  , terminalHandle  :: Handle
+  , terminalStatus  :: IORef (Maybe ProcessStatus)
+  , initialOutput   :: Bytes.ByteString
+  }
 
 withTerminal :: FilePath -> FilePath -> FilePath -> FilePath -> Maybe FilePath -> (Terminal -> IO a) -> IO a
 withTerminal binary left right config editor = bracket acquire closeTerminal

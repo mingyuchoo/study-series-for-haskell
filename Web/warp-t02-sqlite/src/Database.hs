@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards   #-}
 
 module Database
   ( User (..)
@@ -38,7 +38,7 @@ initDB = do
   return conn
 
 data User = User
-  { userId :: Maybe Int
+  { userId   :: Maybe Int
   , userName :: T.Text
   }
   deriving (Show)
@@ -47,7 +47,7 @@ instance FromRow User where
   fromRow = User <$> field <*> field
 
 instance ToRow User where
-  toRow (User Nothing name) = toRow (Only name)
+  toRow (User Nothing name)    = toRow (Only name)
   toRow (User (Just id') name) = toRow (id', name)
 
 instance ToJSON User where
@@ -76,7 +76,7 @@ getUser conn userId' = do
   results <- query conn "SELECT id, name FROM users WHERE id = ?" (Only userId')
   case results of
     [user] -> return <| Just user
-    _ -> return Nothing
+    _      -> return Nothing
 
 getUsers :: Connection -> IO [User]
 getUsers conn = query_ conn "SELECT id, name FROM users"
@@ -88,7 +88,7 @@ updateUser conn User {..} = case userId of
     rows <- query conn "SELECT changes()" () :: IO [Only Int]
     case rows of
       [Only n] -> return <| n > 0
-      _ -> return False
+      _        -> return False
   Nothing -> return False
 
 deleteUser :: Connection -> Int -> IO Bool
@@ -97,4 +97,4 @@ deleteUser conn userId' = do
   rows <- query conn "SELECT changes()" () :: IO [Only Int]
   case rows of
     [Only n] -> return <| n > 0
-    _ -> return False
+    _        -> return False

@@ -2,15 +2,15 @@
 {-# LANGUAGE NumericUnderscores #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import           Control.Concurrent          (forkIO, threadDelay)
-import           Control.Concurrent.STM      (atomically, retry)
-import           Control.Concurrent.STM.TVar (newTVar, readTVar, writeTVar)
+import Control.Concurrent (forkIO, threadDelay)
+import Control.Concurrent.STM (atomically, retry)
+import Control.Concurrent.STM.TVar (newTVar, readTVar, writeTVar)
 
-import           Data.Foldable               (asum)
-import           Data.Kind                   (Type)
+import Data.Foldable (asum)
+import Data.Kind (Type)
 
 someFunc :: IO ()
 someFunc = do

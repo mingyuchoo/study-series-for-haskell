@@ -1,11 +1,14 @@
-module Hfm.Tui.Layout (viewerHelpLines, prepareLayout) where
+module Hfm.Tui.Layout
+  ( prepareLayout
+  , viewerHelpLines
+  ) where
 
-import           Brick                 (textWidth)
+import Brick (textWidth)
 
-import qualified Data.Text             as T
+import Data.Text qualified as T
 
-import           Hfm.Application.State
-import           Hfm.Tui.I18n          (translate)
+import Hfm.Application.State
+import Hfm.Tui.I18n (translate)
 
 viewerHelpLines :: AppState -> [T.Text]
 viewerHelpLines st = case T.words (viewerHelpText st) of

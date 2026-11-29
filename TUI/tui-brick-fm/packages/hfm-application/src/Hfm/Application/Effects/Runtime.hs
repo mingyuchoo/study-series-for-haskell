@@ -1,15 +1,18 @@
 {-# LANGUAGE GADTs #-}
 
-module Hfm.Application.Effects.Runtime (handleInput, runProgram) where
+module Hfm.Application.Effects.Runtime
+  ( handleInput
+  , runProgram
+  ) where
 
-import           Hfm.Application.Effects.Ports
-import           Hfm.Application.Error         (FileError)
-import           Hfm.Application.Machine       (resume)
-import           Hfm.Application.Program
-import           Hfm.Application.State         (AppState)
-import           Hfm.Application.Workflow      (planInput)
-import           Hfm.Domain.Config             (Settings)
-import           Hfm.Domain.Input              (Input)
+import Hfm.Application.Effects.Ports
+import Hfm.Application.Error (FileError)
+import Hfm.Application.Machine (resume)
+import Hfm.Application.Program
+import Hfm.Application.State (AppState)
+import Hfm.Application.Workflow (planInput)
+import Hfm.Domain.Config (Settings)
+import Hfm.Domain.Input (Input)
 
 runProgram :: forall m a. Monad m => FileSystem m -> Processes m -> (Settings -> m (Either FileError ())) -> Program a -> m a
 runProgram _ _ _ (Done value) = pure value

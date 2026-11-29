@@ -1,42 +1,47 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handlers.Completion
-    ( CompletionContext (..)
-    , createCompletionItem
-    , determineCompletionContext
-    , filterCompletionsByPrefix
-    , getCompletions
-    , getModuleCompletions
-    , handleCompletion
-    , normalizeModuleName
-    ) where
+  ( CompletionContext (..)
+  , createCompletionItem
+  , determineCompletionContext
+  , filterCompletionsByPrefix
+  , getCompletions
+  , getModuleCompletions
+  , handleCompletion
+  , normalizeModuleName
+  ) where
 
-import           Analysis.Parser             (Import (..), ParsedModule (..),
-                                              SymbolInfo (..), parseModule,
-                                              symbolsInScope)
+import Analysis.Parser
+  ( Import (..)
+  , ParsedModule (..)
+  , SymbolInfo (..)
+  , parseModule
+  , symbolsInScope
+  )
 
-import           Control.Lens                ((&), (.~), (^.))
-import           Control.Monad.IO.Class      (liftIO)
+import Control.Lens ((&), (.~), (^.))
+import Control.Monad.IO.Class (liftIO)
 
-import           Data.Text                   (Text)
-import qualified Data.Text                   as T
+import Data.Text (Text)
+import Data.Text qualified as T
 
-import           Flow                        ((<|))
+import Flow ((<|))
 
-import           LSP.State                   (getDocumentContent)
-import           LSP.Types                   (ServerConfig)
+import LSP.State (getDocumentContent)
+import LSP.Types (ServerConfig)
 
-import qualified Language.LSP.Protocol.Lens  as L
-import           Language.LSP.Protocol.Types hiding (CompletionContext)
-import qualified Language.LSP.Protocol.Types as LSP
-import           Language.LSP.Server
+import Language.LSP.Protocol.Lens qualified as L
+import Language.LSP.Protocol.Types hiding (CompletionContext)
+import Language.LSP.Protocol.Types qualified as LSP
+import Language.LSP.Server
 
-data CompletionContext = CompletionContext { ccPosition :: Position
-                                           , ccPrefix :: Text
-                                           , ccModule :: Maybe Text
-                                           , ccTriggerKind :: CompletionTriggerKind
-                                           }
-     deriving (Eq, Show)
+data CompletionContext = CompletionContext
+  { ccPosition    :: Position
+  , ccPrefix      :: Text
+  , ccModule      :: Maybe Text
+  , ccTriggerKind :: CompletionTriggerKind
+  }
+  deriving (Eq, Show)
 
 handleCompletion :: CompletionParams -> LspM ServerConfig [CompletionItem]
 handleCompletion (CompletionParams textDoc position _workDoneToken _partialResultToken context) = do

@@ -1,5 +1,5 @@
 module ExampleHUnit
-where
+  where
 
 import Test.HUnit
 

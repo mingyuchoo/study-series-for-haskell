@@ -1,7 +1,7 @@
 module Lib
-    where
+  where
 
-import           Data.Kind (Type)
+import Data.Kind (Type)
 
 type Expr :: Type -> Type
 data Expr a = Plus (Expr a) (Expr a)

@@ -1,9 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import qualified Application.AuthService as AuthService
-import qualified Application.TaskService as TaskService
+import Application.AuthService qualified as AuthService
+import Application.TaskService qualified as TaskService
 import Control.Exception (bracket)
 import Control.Monad (forM_, when)
 import Data.List (find)
@@ -16,14 +18,8 @@ import Domain.User
   )
 import Infrastructure.InMemoryTaskRepository (newInMemoryTaskRepository)
 import Infrastructure.InMemoryUserRepository (newInMemoryUserRepository)
-import Infrastructure.SQLiteDatabase
-  ( closeSQLiteDatabase
-  , openSQLiteDatabase
-  )
-import Infrastructure.SQLiteTaskRepository
-  ( newSQLiteTaskRepository
-  , seedInitialTasks
-  )
+import Infrastructure.SQLiteDatabase (closeSQLiteDatabase, openSQLiteDatabase)
+import Infrastructure.SQLiteTaskRepository (newSQLiteTaskRepository, seedInitialTasks)
 import Infrastructure.SQLiteUserRepository (newSQLiteUserRepository)
 import System.Directory (doesFileExist, getTemporaryDirectory, removeFile)
 import System.Exit (exitFailure)
@@ -241,10 +237,10 @@ expectRight :: String -> Either a b -> IO b
 expectRight label result =
   case result of
     Right value -> putStrLn ("PASS: " <> label) >> pure value
-    Left _ -> putStrLn ("FAIL: " <> label) >> exitFailure
+    Left _      -> putStrLn ("FAIL: " <> label) >> exitFailure
 
 expectRightMaybe :: String -> Either a (Maybe b) -> IO b
 expectRightMaybe label result =
   case result of
     Right (Just value) -> putStrLn ("PASS: " <> label) >> pure value
-    _ -> putStrLn ("FAIL: " <> label) >> exitFailure
+    _                  -> putStrLn ("FAIL: " <> label) >> exitFailure

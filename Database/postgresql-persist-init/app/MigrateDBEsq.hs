@@ -1,9 +1,11 @@
 module Main
-    ( main
-    ) where
+  ( main
+  ) where
 
-import           Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl (localConnString,
-                                                                           migrateDB)
+import Infrastructure.Persistence.PostgreSQL.UserRepositoryImpl
+  ( localConnString
+  , migrateDB
+  )
 
 main :: IO ()
 main = migrateDB localConnString

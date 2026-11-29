@@ -1,18 +1,18 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lib
-    ( someFunc
-    ) where
+  ( someFunc
+  ) where
 
-import qualified Data.ByteString.Lazy as BL
-import           Data.Kind            (Type)
-import           Data.Text            (Text)
-import           Data.Text.Encoding   (decodeUtf8)
-import qualified Data.Text.IO         as TIO
+import Data.ByteString.Lazy qualified as BL
+import Data.Kind (Type)
+import Data.Text (Text)
+import Data.Text.Encoding (decodeUtf8)
+import Data.Text.IO qualified as TIO
 
-import           Network.HTTP.Conduit (simpleHttp)
+import Network.HTTP.Conduit (simpleHttp)
 
-import           Text.HTML.TagSoup
+import Text.HTML.TagSoup
 
 
 someFunc :: IO ()

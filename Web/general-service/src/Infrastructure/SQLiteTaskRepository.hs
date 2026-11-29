@@ -3,13 +3,12 @@
 module Infrastructure.SQLiteTaskRepository
   ( newSQLiteTaskRepository
   , seedInitialTasks
-  )
-where
+  ) where
 
 import Application.Port.TaskRepository (TaskRepository (..))
 import Control.Monad (forM, forM_, when)
 import Data.Text (Text)
-import qualified Data.Text as Text
+import Data.Text qualified as Text
 import Data.Typeable (Typeable)
 import Database.SQLite.Simple
   ( Connection
@@ -46,10 +45,7 @@ import Domain.Task
   , taskId
   , updateTask
   )
-import Infrastructure.SQLiteDatabase
-  ( SQLiteDatabase
-  , withSQLiteConnection
-  )
+import Infrastructure.SQLiteDatabase (SQLiteDatabase, withSQLiteConnection)
 import Text.Read (readMaybe)
 
 newtype Parameters = Parameters [SQLData]
@@ -59,7 +55,7 @@ instance ToRow Parameters where
 
 data OutcomeRow = OutcomeRow Int Text Text Status
 
-newtype TaskRow = TaskRow {fromTaskRow :: TaskItem}
+newtype TaskRow = TaskRow { fromTaskRow :: TaskItem }
 
 instance FromRow TaskRow where
   fromRow =
@@ -264,5 +260,5 @@ readEnum label = fieldWith $ \storedField -> do
     (readMaybe (Text.unpack value))
 
 firstOrNothing :: [a] -> Maybe a
-firstOrNothing [] = Nothing
+firstOrNothing []          = Nothing
 firstOrNothing (value : _) = Just value

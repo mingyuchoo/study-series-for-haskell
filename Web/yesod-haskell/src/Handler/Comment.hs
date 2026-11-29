@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handler.Comment
-where
+  where
 
 import Import
 import Service.CommentService

@@ -1,30 +1,27 @@
 {-# LANGUAGE CPP #-}
 
 module Hfm.Tui.Terminal
-    ( buildVtyFromTty
-    , waitForReturn
-    ) where
+  ( buildVtyFromTty
+  , waitForReturn
+  ) where
 
-import           Control.Exception                   (IOException, catch)
+import Control.Exception (IOException, catch)
 
-import qualified Data.Text                           as T
-import qualified Data.Text.IO                        as T
+import Data.Text qualified as T
+import Data.Text.IO qualified as T
 
-import qualified Graphics.Vty                        as V
+import Graphics.Vty qualified as V
 #if defined(mingw32_HOST_OS)
-import           Graphics.Vty.Platform.Windows       (mkVty)
-import           System.IO                           (hFlush, hGetLine, stdin,
-                                                      stdout)
+import Graphics.Vty.Platform.Windows (mkVty)
+import System.IO (hFlush, hGetLine, stdin, stdout)
 #else
-import           Data.Maybe                          (fromMaybe)
-import           Graphics.Vty.Platform.Unix          (mkVtyWithSettings)
-import qualified Graphics.Vty.Platform.Unix.Settings as VtyUnixSettings
+import Data.Maybe (fromMaybe)
+import Graphics.Vty.Platform.Unix (mkVtyWithSettings)
+import Graphics.Vty.Platform.Unix.Settings qualified as VtyUnixSettings
 
-import           System.Environment                  (lookupEnv)
-import           System.IO                           (IOMode (..), hFlush,
-                                                      hGetLine, withFile)
-import           System.Posix.IO                     (OpenMode (..),
-                                                      defaultFileFlags, openFd)
+import System.Environment (lookupEnv)
+import System.IO (IOMode (..), hFlush, hGetLine, withFile)
+import System.Posix.IO (OpenMode (..), defaultFileFlags, openFd)
 #endif
 
 waitForReturn :: T.Text -> IO ()

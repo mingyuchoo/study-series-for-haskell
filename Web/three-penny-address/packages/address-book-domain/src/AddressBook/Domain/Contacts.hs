@@ -1,17 +1,16 @@
 module AddressBook.Domain.Contacts
-    ( addContact
-    , deleteContact
-    , generateNextId
-    , updateContact
-    ) where
+  ( addContact
+  , deleteContact
+  , generateNextId
+  , updateContact
+  ) where
 
-import qualified Data.Map                   as Map
+import Data.Map qualified as Map
 
-import           AddressBook.Domain.State    (AddressBookState (..))
-import           AddressBook.Domain.Contact             (Contact (..), ContactId (..))
+import AddressBook.Domain.Contact (Contact (..), ContactId (..))
+import AddressBook.Domain.State (AddressBookState (..))
 
-import           AddressBook.Domain.Validation (ValidationError,
-                                             validateContactData)
+import AddressBook.Domain.Validation (ValidationError, validateContactData)
 
 addContact :: Contact -> AddressBookState -> Either [ValidationError] AddressBookState
 addContact contactData addressBook = do

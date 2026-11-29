@@ -1,19 +1,19 @@
 module Luck.Repository.Checklist
-    ( deleteItem
-    , insertItem
-    , listAllItems
-    , listItems
-    , setActive
-    , updateItem
-    ) where
+  ( deleteItem
+  , insertItem
+  , listAllItems
+  , listItems
+  , setActive
+  , updateItem
+  ) where
 
-import           Control.Exception          (try)
-import           Data.Pool                  (Pool)
-import           Data.Text                  (Text)
-import           Database.PostgreSQL.Simple
-import           Luck.DB                    (withConn)
-import           Luck.Domain.Checklist      (ChecklistItem (..))
-import           Luck.Error                 (DomainError (..))
+import Control.Exception (try)
+import Data.Pool (Pool)
+import Data.Text (Text)
+import Database.PostgreSQL.Simple
+import Luck.DB (withConn)
+import Luck.Domain.Checklist (ChecklistItem (..))
+import Luck.Error (DomainError (..))
 
 listItems :: Pool Connection -> IO [ChecklistItem]
 listItems pool = withConn pool $ \c -> do

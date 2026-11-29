@@ -1,26 +1,29 @@
-module AddressBook.JsonRepository.Format (decodeAddressBook, encodeAddressBook) where
+module AddressBook.JsonRepository.Format
+  ( decodeAddressBook
+  , encodeAddressBook
+  ) where
 
-import qualified AddressBook.Domain.Contact as Domain
+import AddressBook.Domain.Contact qualified as Domain
 import AddressBook.Domain.State (AddressBookState (..))
 import Data.Aeson (FromJSON, ToJSON, eitherDecodeStrict', encode)
-import qualified Data.ByteString as ByteString
-import qualified Data.ByteString.Lazy as LazyByteString
-import qualified Data.Map as Map
+import Data.ByteString qualified as ByteString
+import Data.ByteString.Lazy qualified as LazyByteString
+import Data.Map qualified as Map
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
 data StoredContact = StoredContact
-  { contactId :: Int
-  , contactName :: Text
-  , contactPhone :: Maybe Text
-  , contactEmail :: Maybe Text
+  { contactId      :: Int
+  , contactName    :: Text
+  , contactPhone   :: Maybe Text
+  , contactEmail   :: Maybe Text
   , contactAddress :: Maybe Text
   }
   deriving (Generic, FromJSON, ToJSON)
 
 data ContactStore = ContactStore
   { contacts :: [(Int, StoredContact)]
-  , nextId :: Int
+  , nextId   :: Int
   }
   deriving (Generic, FromJSON, ToJSON)
 

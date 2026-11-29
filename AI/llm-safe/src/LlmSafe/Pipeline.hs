@@ -1,16 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module LlmSafe.Pipeline
-  (
-    classifyPopulation
-  , formatAnswer
-
+  ( classifyPopulation
   , consensusPipeline
-  , distributionAnalysisPipeline
-  , populationPipeline
-
   , consensusPipelineWith
+  , distributionAnalysisPipeline
   , distributionAnalysisPipelineWith
+  , formatAnswer
+  , populationPipeline
   , populationPipelineWith
   ) where
 
@@ -85,7 +82,7 @@ consensusPipelineWith callFn logger n cityName = do
   let verified = verifyByConsensus parseIntFromText responses
   case verified of
     Left err -> pure $ Left err
-    Right v -> pure $ Right (classifyPopulation v)
+    Right v  -> pure $ Right (classifyPopulation v)
 
 distributionAnalysisPipeline
   :: LlmConfig -> (String -> IO ()) -> Int -> String -> IO (Either LlmError String)

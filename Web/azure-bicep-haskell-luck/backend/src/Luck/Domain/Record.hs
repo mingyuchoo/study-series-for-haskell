@@ -1,9 +1,9 @@
 module Luck.Domain.Record
-    ( DailyRecord (..)
-    ) where
+  ( DailyRecord (..)
+  ) where
 
-import           Data.Text (Text)
-import           Data.Time (Day)
+import Data.Text (Text)
+import Data.Time (Day)
 
 data DailyRecord = DailyRecord
   { drDate      :: Day

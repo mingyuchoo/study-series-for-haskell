@@ -1,29 +1,27 @@
 module Saju.StateMachine.Core
-  ( TransitionResult (..)
+  ( ExecutionFailure (..)
   , ExecutionTrace (..)
-  , ExecutionFailure (..)
   , StateMachine (..)
-  , step
+  , TransitionResult (..)
   , runCommands
   , runUntilTerminal
-  )
-where
+  , step
+  ) where
 
-data TransitionResult s evt err
-  = Transitioned s [evt]
-  | TransitionRejected s err
+data TransitionResult s evt err = Transitioned s [evt]
+                                | TransitionRejected s err
   deriving (Show, Eq)
 
 data ExecutionTrace s evt = ExecutionTrace
-  { finalState :: s
+  { finalState   :: s
   , stateHistory :: [s]
-  , eventLog :: [evt]
+  , eventLog     :: [evt]
   }
   deriving (Show, Eq)
 
 data ExecutionFailure s cmd err = ExecutionFailure
-  { failedAtStep :: Int
-  , failedState :: s
+  { failedAtStep  :: Int
+  , failedState   :: s
   , failedCommand :: cmd
   , failureReason :: err
   }
@@ -31,7 +29,7 @@ data ExecutionFailure s cmd err = ExecutionFailure
 
 data StateMachine ctx s cmd evt err = StateMachine
   { machineStep :: ctx -> s -> cmd -> TransitionResult s evt err
-  , isTerminal :: s -> Bool
+  , isTerminal  :: s -> Bool
   }
 
 step

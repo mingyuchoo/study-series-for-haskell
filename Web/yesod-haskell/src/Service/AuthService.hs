@@ -1,5 +1,5 @@
 module Service.AuthService
-where
+  where
 
 import Crypto.BCrypt
   ( hashPasswordUsingPolicy

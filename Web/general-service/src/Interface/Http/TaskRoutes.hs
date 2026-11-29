@@ -2,13 +2,12 @@
 
 module Interface.Http.TaskRoutes
   ( application
-  )
-where
+  ) where
 
-import qualified Application.AuthService as AuthService
+import Application.AuthService qualified as AuthService
 import Application.Port.TaskRepository (TaskRepository)
 import Application.Port.UserRepository (UserRepository)
-import qualified Application.TaskService as TaskService
+import Application.TaskService qualified as TaskService
 import Data.Aeson
   ( FromJSON (..)
   , ToJSON (..)
@@ -23,8 +22,8 @@ import Data.Aeson
 import Data.ByteString (ByteString)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import qualified Data.Text as Text
-import qualified Data.Text.Encoding as TextEncoding
+import Data.Text qualified as Text
+import Data.Text.Encoding qualified as TextEncoding
 import Domain.Task
   ( Importance (..)
   , Outcome (..)
@@ -58,27 +57,13 @@ import Network.HTTP.Types
   , status404
   , status409
   )
-import qualified Network.HTTP.Types as HTTP
+import Network.HTTP.Types qualified as HTTP
 import Network.Wai
 import Text.Read (readMaybe)
 
-data TaskInputRequest
-  = TaskInputRequest Text Text Status Urgency Importance TaskOwner OutcomeOwner Text
+data TaskInputRequest = TaskInputRequest Text Text Status Urgency Importance TaskOwner OutcomeOwner Text
 
-data TaskResponse
-  = TaskResponse
-      Int
-      Text
-      Text
-      Status
-      Urgency
-      Importance
-      Quadrant
-      TaskOwner
-      OutcomeOwner
-      Text
-      (Maybe Text)
-      (Maybe Text)
+data TaskResponse = TaskResponse Int Text Text Status Urgency Importance Quadrant TaskOwner OutcomeOwner Text (Maybe Text) (Maybe Text)
 
 data SubmissionRequest = SubmissionRequest TaskOwner Text
 
@@ -236,7 +221,7 @@ application repository userRepository request respond =
       withTaskInput request respond $ \input -> do
         result <- TaskService.createTask repository input
         case result of
-          Left err -> respond (domainError err)
+          Left err   -> respond (domainError err)
           Right task -> respond (json status201 (toResponse task))
     ["api", "task", rawId, "submit"] | requestMethod request == methodPost ->
       withId rawId respond $ \identifier ->
@@ -263,8 +248,8 @@ application repository userRepository request respond =
         withTaskInput request respond $ \input -> do
           result <- TaskService.updateTask repository identifier input
           case result of
-            Left err -> respond (domainError err)
-            Right Nothing -> respond notFound
+            Left err          -> respond (domainError err)
+            Right Nothing     -> respond notFound
             Right (Just task) -> respond (json status200 (toResponse task))
     ["api", "task", rawId] | requestMethod request == methodDelete ->
       withId rawId respond $ \identifier -> do
@@ -280,7 +265,7 @@ application repository userRepository request respond =
         result <-
           TaskService.createOutcome repository (OutcomeInput descriptionText owner taskIds)
         case result of
-          Left err -> respond (domainError err)
+          Left err      -> respond (domainError err)
           Right outcome -> respond (json status201 (outcomeToResponse outcome))
     _ -> staticFile request respond
   where
@@ -409,7 +394,7 @@ withBearerToken
   -> IO ResponseReceived
 withBearerToken request respond action =
   case lookup "Authorization" (requestHeaders request) >>= bearerToken of
-    Nothing -> respond (authError AuthenticationRequired)
+    Nothing    -> respond (authError AuthenticationRequired)
     Just token -> action token
 
 bearerToken :: ByteString -> Maybe Text
@@ -422,7 +407,7 @@ respondSessionResult
   -> IO ResponseReceived
 respondSessionResult httpStatus respond result =
   case result of
-    Left err -> respond (authError err)
+    Left err      -> respond (authError err)
     Right session -> respond (json httpStatus (sessionResponse session))
 
 respondProfileResult
@@ -431,7 +416,7 @@ respondProfileResult
   -> IO ResponseReceived
 respondProfileResult respond result =
   case result of
-    Left err -> respond (authError err)
+    Left err      -> respond (authError err)
     Right profile -> respond (json status200 (profileResponse profile))
 
 sessionResponse :: AuthService.Session -> SessionResponse
@@ -529,54 +514,54 @@ jsonContentType = ("Content-Type", "application/json; charset=utf-8")
 statusText :: Status -> Text
 statusText taskStatus =
   case taskStatus of
-    Draft -> "Draft"
-    Reviewed -> "Reviewed"
+    Draft     -> "Draft"
+    Reviewed  -> "Reviewed"
     Submitted -> "Submitted"
-    Approved -> "Approved"
+    Approved  -> "Approved"
     Effective -> "Effective"
 
 statusFromText :: Text -> Maybe Status
 statusFromText rawStatus =
   case rawStatus of
-    "Draft" -> Just Draft
-    "Reviewed" -> Just Reviewed
+    "Draft"     -> Just Draft
+    "Reviewed"  -> Just Reviewed
     "Submitted" -> Just Submitted
-    "Approved" -> Just Approved
+    "Approved"  -> Just Approved
     "Effective" -> Just Effective
-    _ -> Nothing
+    _           -> Nothing
 
 urgencyText :: Urgency -> Text
 urgencyText taskUrgency =
   case taskUrgency of
-    Urgent -> "Urgent"
+    Urgent    -> "Urgent"
     NotUrgent -> "NotUrgent"
 
 urgencyFromText :: Text -> Maybe Urgency
 urgencyFromText rawUrgency =
   case rawUrgency of
-    "Urgent" -> Just Urgent
+    "Urgent"    -> Just Urgent
     "NotUrgent" -> Just NotUrgent
-    _ -> Nothing
+    _           -> Nothing
 
 importanceText :: Importance -> Text
 importanceText taskImportance =
   case taskImportance of
-    Important -> "Important"
+    Important    -> "Important"
     NotImportant -> "NotImportant"
 
 importanceFromText :: Text -> Maybe Importance
 importanceFromText rawImportance =
   case rawImportance of
-    "Important" -> Just Important
+    "Important"    -> Just Important
     "NotImportant" -> Just NotImportant
-    _ -> Nothing
+    _              -> Nothing
 
 quadrantText :: Quadrant -> Text
 quadrantText taskQuadrant =
   case taskQuadrant of
-    DoFirst -> "DoFirst"
-    Schedule -> "Schedule"
-    Delegate -> "Delegate"
+    DoFirst   -> "DoFirst"
+    Schedule  -> "Schedule"
+    Delegate  -> "Delegate"
     Eliminate -> "Eliminate"
 
 staticFile :: Request -> (Response -> IO ResponseReceived) -> IO ResponseReceived

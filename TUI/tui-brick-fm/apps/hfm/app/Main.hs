@@ -1,26 +1,29 @@
-module Main (main) where
+module Main
+  ( main
+  ) where
 
-import           Brick                           (customMain)
+import Brick (customMain)
 
-import qualified Data.Text                       as T
+import Data.Text qualified as T
 
-import qualified Graphics.Vty                    as V
+import Graphics.Vty qualified as V
 
-import           Hfm.Application.Effects.Runtime (runProgram)
-import           Hfm.Application.Startup         (planStartup)
-import           Hfm.Application.State           (AppConfig (..),
-                                                  AppState (stTerminalSize),
-                                                  configWithKeyBinding)
-import           Hfm.Domain.Language             (Language (Korean))
-import           Hfm.Infrastructure.Config       (loadKeyBindingConfig,
-                                                  loadSettings, saveSettings)
-import           Hfm.Infrastructure.Ports        (ioFileSystem, ioProcesses)
-import           Hfm.Tui.App                     (app, buildVtyFromTty)
-import           Hfm.Tui.I18n                    (renderFileError)
+import Hfm.Application.Effects.Runtime (runProgram)
+import Hfm.Application.Startup (planStartup)
+import Hfm.Application.State
+  ( AppConfig (..)
+  , AppState (stTerminalSize)
+  , configWithKeyBinding
+  )
+import Hfm.Domain.Language (Language (Korean))
+import Hfm.Infrastructure.Config (loadKeyBindingConfig, loadSettings, saveSettings)
+import Hfm.Infrastructure.Ports (ioFileSystem, ioProcesses)
+import Hfm.Tui.App (app, buildVtyFromTty)
+import Hfm.Tui.I18n (renderFileError)
 
-import           System.Directory                (getCurrentDirectory)
-import           System.Environment              (getArgs)
-import           System.Exit                     (die)
+import System.Directory (getCurrentDirectory)
+import System.Environment (getArgs)
+import System.Exit (die)
 
 main :: IO ()
 main = do

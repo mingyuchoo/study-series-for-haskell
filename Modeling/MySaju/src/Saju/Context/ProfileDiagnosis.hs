@@ -1,37 +1,24 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE LambdaCase      #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Saju.Context.ProfileDiagnosis
-  (
-    DiagnosisContext (..)
-  , mkDiagnosisContext
-
+  ( DiagnosisCommand (..)
+  , DiagnosisContext (..)
+  , DiagnosisError (..)
+  , DiagnosisEvent (..)
   , DiagnosisStage (..)
   , DiagnosisState (..)
-  , DiagnosisCommand (..)
-  , DiagnosisEvent (..)
-  , DiagnosisError (..)
-
-  , diagnosisStageOf
-  , transitionDiagnosis
   , diagnosisMachine
-  , standardDiagnosisCommands
+  , diagnosisStageOf
+  , mkDiagnosisContext
   , runProfileDiagnosis
-  )
-where
+  , standardDiagnosisCommands
+  , transitionDiagnosis
+  ) where
 
-import Saju.DCI.Roles
-  ( ProfileAuditor (..)
-  , RiskAssessor (..)
-  , StrengthAssessor (..)
-  )
+import Saju.DCI.Roles (ProfileAuditor (..), RiskAssessor (..), StrengthAssessor (..))
 import Saju.Domain.Core (Person)
-import Saju.Domain.Diagnosis
-  ( DiagnosisReport (..)
-  , Risk
-  , Strength
-  , classifyBalance
-  )
+import Saju.Domain.Diagnosis (DiagnosisReport (..), Risk, Strength, classifyBalance)
 import Saju.StateMachine.Core
   ( ExecutionFailure
   , ExecutionTrace
@@ -40,9 +27,7 @@ import Saju.StateMachine.Core
   , runCommands
   )
 
-newtype DiagnosisContext = DiagnosisContext
-  { auditorRole :: ProfileAuditor
-  }
+newtype DiagnosisContext = DiagnosisContext { auditorRole :: ProfileAuditor }
   deriving (Show, Eq)
 
 mkDiagnosisContext :: Person -> DiagnosisContext
@@ -51,37 +36,30 @@ mkDiagnosisContext person =
     { auditorRole = ProfileAuditor person
     }
 
-data DiagnosisStage
-  = StageDiagnosisPending
-  | StageStrengthsEvaluated
-  | StageDiagnosisCompleted
+data DiagnosisStage = StageDiagnosisPending | StageStrengthsEvaluated | StageDiagnosisCompleted
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data DiagnosisState
-  = DiagnosisPending
-  | StrengthsEvaluated [Strength]
-  | DiagnosisCompleted DiagnosisReport
+data DiagnosisState = DiagnosisPending
+                    | StrengthsEvaluated [Strength]
+                    | DiagnosisCompleted DiagnosisReport
   deriving (Show, Eq)
 
-data DiagnosisCommand
-  = EvaluateStrengths
-  | EvaluateRisks
+data DiagnosisCommand = EvaluateStrengths | EvaluateRisks
   deriving (Show, Eq, Ord, Enum, Bounded)
 
-data DiagnosisEvent
-  = StrengthsAssessed [Strength]
-  | RisksAssessed [Risk]
-  | ProfileDiagnosed DiagnosisReport
+data DiagnosisEvent = StrengthsAssessed [Strength]
+                    | RisksAssessed [Risk]
+                    | ProfileDiagnosed DiagnosisReport
   deriving (Show, Eq)
 
 data DiagnosisError = InvalidDiagnosisTransition
-  { diagErrStage :: DiagnosisStage
+  { diagErrStage   :: DiagnosisStage
   , diagErrCommand :: DiagnosisCommand
   }
   deriving (Show, Eq)
 
 diagnosisStageOf :: DiagnosisState -> DiagnosisStage
-diagnosisStageOf DiagnosisPending = StageDiagnosisPending
+diagnosisStageOf DiagnosisPending       = StageDiagnosisPending
 diagnosisStageOf (StrengthsEvaluated _) = StageStrengthsEvaluated
 diagnosisStageOf (DiagnosisCompleted _) = StageDiagnosisCompleted
 

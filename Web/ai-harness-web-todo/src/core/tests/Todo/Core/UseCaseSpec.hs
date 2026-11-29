@@ -1,49 +1,46 @@
-{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DerivingStrategies         #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE OverloadedStrings          #-}
 
-module Todo.Core.UseCaseSpec (spec) where
+module Todo.Core.UseCaseSpec
+  ( spec
+  ) where
 
 import Control.Monad.State.Strict (State, evalState, gets, modify')
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Time (addUTCTime)
 import Test.Hspec (Spec, describe, it, shouldBe)
 import Todo.Core.Filter (SortOrder (..), emptyFilter)
 import Todo.Core.Gen (fixedNow)
-import Todo.Core.Repository (
-  NewTodo (..),
-  TodoRepository (..),
-  emptyPatch,
-  patchTitle,
- )
+import Todo.Core.Repository (NewTodo (..), TodoRepository (..), emptyPatch, patchTitle)
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types (
-  ListId (..),
-  Priority (..),
-  Status (..),
-  Title (..),
-  Todo (..),
-  TodoId (..),
- )
-import Todo.Core.UseCase (
-  StatusChange (..),
-  UseCaseError (..),
-  addTodo,
-  archiveTodo,
-  completeTodo,
-  deleteTodo,
-  getTodo,
-  listTodos,
-  startTodo,
-  updateTodo,
- )
+import Todo.Core.Types
+  ( ListId (..)
+  , Priority (..)
+  , Status (..)
+  , Title (..)
+  , Todo (..)
+  , TodoId (..)
+  )
+import Todo.Core.UseCase
+  ( StatusChange (..)
+  , UseCaseError (..)
+  , addTodo
+  , archiveTodo
+  , completeTodo
+  , deleteTodo
+  , getTodo
+  , listTodos
+  , startTodo
+  , updateTodo
+  )
 
 
 data StoreState = StoreState
   { storeNextId :: Int
-  , storeTodos :: Map Int Todo
+  , storeTodos  :: Map Int Todo
   }
 
 newtype FakeStore a = FakeStore (State StoreState a)

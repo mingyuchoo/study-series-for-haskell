@@ -1,21 +1,16 @@
 {-# LANGUAGE TemplateHaskell #-}
 
 module Luck.DB
-    ( initSchema
-    , newConnPool
-    , withConn
-    ) where
+  ( initSchema
+  , newConnPool
+  , withConn
+  ) where
 
-import           Data.ByteString                  (ByteString)
-import           Data.FileEmbed                   (embedFile)
-import           Data.Pool
-    ( Pool
-    , defaultPoolConfig
-    , newPool
-    , withResource
-    )
-import           Database.PostgreSQL.Simple
-import           Database.PostgreSQL.Simple.Types (Query (..))
+import Data.ByteString (ByteString)
+import Data.FileEmbed (embedFile)
+import Data.Pool (Pool, defaultPoolConfig, newPool, withResource)
+import Database.PostgreSQL.Simple
+import Database.PostgreSQL.Simple.Types (Query (..))
 
 newConnPool :: ByteString -> IO (Pool Connection)
 newConnPool url =

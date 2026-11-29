@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Presentation.Web.Templates (indexTemplate) where
+module Presentation.Web.Templates
+  ( indexTemplate
+  ) where
 
 import Data.Text (Text)
 import Lucid

@@ -1,8 +1,8 @@
 module Domain.Services.CacheService
-    ( CacheService (..)
-    ) where
+  ( CacheService (..)
+  ) where
 
-import           Domain.Entities.User
+import Domain.Entities.User
 
 class (Monad m) => CacheService m where
   cacheUser :: UserId -> User -> m ()

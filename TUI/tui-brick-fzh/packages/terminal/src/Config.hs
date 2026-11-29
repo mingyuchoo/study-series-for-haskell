@@ -1,23 +1,22 @@
 module Config
-    ( module Fzh.Domain.Config
-    , getConfigPath
-    , loadConfiguration
-    , loadKeyBindingConfig
-    , loadKeyBindingConfigFrom
-    ) where
+  ( module Fzh.Domain.Config
+  , getConfigPath
+  , loadConfiguration
+  , loadKeyBindingConfig
+  , loadKeyBindingConfigFrom
+  ) where
 
-import           Control.Exception (IOException, try)
+import Control.Exception (IOException, try)
 
-import qualified Data.ByteString   as BS
-import qualified Data.Text         as T
-import           Data.Yaml         (FromJSON (..), decodeEither', withObject,
-                                    (.!=), (.:?))
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
+import Data.Yaml (FromJSON (..), decodeEither', withObject, (.!=), (.:?))
 
-import           Fzh.Domain.Config
+import Fzh.Domain.Config
 
-import           System.Directory  (XdgDirectory (..), getXdgDirectory)
-import           System.FilePath   ((</>))
-import           System.IO.Error   (isDoesNotExistError)
+import System.Directory (XdgDirectory (..), getXdgDirectory)
+import System.FilePath ((</>))
+import System.IO.Error (isDoesNotExistError)
 
 newtype RawConfig = RawConfig KeyBindingConfig
 

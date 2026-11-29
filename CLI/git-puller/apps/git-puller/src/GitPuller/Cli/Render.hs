@@ -1,9 +1,9 @@
 module GitPuller.Cli.Render
-  ( quoted
-  , reason
-  , outcome
-  , summary
+  ( outcome
   , progress
+  , quoted
+  , reason
+  , summary
   ) where
 
 import Data.Char (ord, toUpper)

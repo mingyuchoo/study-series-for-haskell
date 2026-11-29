@@ -1,13 +1,17 @@
-module Hfm.Application.Internal.Process (openEditor, executeCommand, resumeProcess) where
+module Hfm.Application.Internal.Process
+  ( executeCommand
+  , openEditor
+  , resumeProcess
+  ) where
 
-import qualified Data.Text               as T
+import Data.Text qualified as T
 
-import           Hfm.Application.Internal.PanelRefresh (finish)
-import           Hfm.Application.Program
-import           Hfm.Application.State
-import           Hfm.Application.Status
-import           Hfm.Domain.Config       (settingsEditor)
-import           Hfm.Domain.Entry
+import Hfm.Application.Internal.PanelRefresh (finish)
+import Hfm.Application.Program
+import Hfm.Application.State
+import Hfm.Application.Status
+import Hfm.Domain.Config (settingsEditor)
+import Hfm.Domain.Entry
 
 openEditor :: AppState -> Program (AppState, Lifecycle)
 openEditor state = case (selectedEntry state, selectedPath state) of

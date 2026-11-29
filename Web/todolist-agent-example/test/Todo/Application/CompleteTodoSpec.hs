@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Application.CompleteTodoSpec (spec) where
+module Todo.Application.CompleteTodoSpec
+  ( spec
+  ) where
 
 import Support.Fixtures (fixedTime, fixedTodoId, laterTime, newInMemoryRepository)
 import Test.Hspec (Spec, describe, it, shouldBe)

@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards   #-}
 
 module Handler.ApiComment
-where
+  where
 
 import Data.Aeson (withObject)
 import Data.Aeson qualified as Aeson
