@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en" itemscope itemtype="http://schema.org/Blog">
+  <head>
+    <title>Functors, Applicatives, And Monads In Pictures - adit.io</title>
+         <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=320" />
+    <meta itemprop="name" content="adit.io" />
+    <meta itemprop="description" content="Aditya Bhargava's personal blog." />
+    <meta name="description" content="Aditya Bhargava's personal blog." />
+    <link
+      href="external/fonts.googleapis.com/ovo-lato.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/reset.css" />
+    <link rel="stylesheet" href="css/disqus.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/highlighting.css" />
+    <link rel="stylesheet" href="css/bootstrap-grid.min.css" />
+    <link
+      rel="stylesheet"
+      media="screen and (max-device-width: 800px)"
+      href="css/mobile.css"
+    />
+
+    <script type="text/javascript" src="js/jquery.js"></script>
+    <script
+      defer
+      data-domain="adit.io"
+      src="external/plausible.io/js/script.js"
+    ></script>
+
+  </head>
+  <body>
+    <ul id="menu">
+      <li><a href="https://www.adit.io/index.html">&gt; adit.io</a></li>
+      <li class="highlight">
+        <a
+          href="https://www.amazon.com/Grokking-Algorithms-Second-Aditya-Bhargava-dp-1633438538/dp/1633438538"
+          >Buy my book! Grokking Algorithms</a
+        >
+      </li>
+    </ul>
+    <div id="container" class="container">
+      <div class="row">
+        <div id="content" class="span12">
+          <ul id="sections">
+            <h2>Contents</h2>
+            <li><a href="#functors">Functors</a></li>
+                        <li><a href="#just-what-is-a-functor,-really?">Just What Is A Functor, Really?</a></li>
+                        <li><a href="#applicatives">Applicatives</a></li>
+                        <li><a href="#monads">Monads</a></li>
+                        <li><a href="#conclusion">Conclusion</a></li>
+                        <li><a href="#translations">Translations</a></li>
+             
+          </ul>
+          <h1>Functors, Applicatives, And Monads In Pictures</h1>
+<time>Written April 17, 2013</time>
+
+<p>updated: May 20, 2013</p>
+
+<p>Here&#39;s a simple value:
+<img src="imgs/functors/value.png" alt=""></p>
+
+<p>And we know how to apply a function to this value:
+<img src="imgs/functors/value_apply.png" alt=""></p>
+
+<p>Simple enough. Lets extend this by saying that any value can be in a context. For now you can think of a context as a box that you can put a value in:</p>
+
+<p><img src="imgs/functors/value_and_context.png" alt=""></p>
+
+<p>Now when you apply a function to this value, you&#39;ll get different results <strong>depending on the context</strong>. This is the idea that Functors, Applicatives, Monads, Arrows etc are all based on. The <code>Maybe</code> data type defines two related contexts:</p>
+
+<p><img src="imgs/functors/context.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">data</span> <span class="kt">Maybe</span> <span class="n">a</span> <span class="o">=</span> <span class="kt">Nothing</span> <span class="o">|</span> <span class="kt">Just</span> <span class="n">a</span>
+</code></pre></div>
+<p>In a second we&#39;ll see how function application is different when something is a <code>Just a</code> versus a <code>Nothing</code>. First let&#39;s talk about Functors!</p>
+<h2 id=functors>Functors</h2>
+<p>When a value is wrapped in a context, you can&#39;t apply a normal function to it:</p>
+
+<p><img src="imgs/functors/no_fmap_ouch.png" alt=""></p>
+
+<p>This is where <code>fmap</code> comes in. <code>fmap</code> is from the street, <code>fmap</code> is hip to contexts. <code>fmap</code> knows how to apply functions to values that are wrapped in a context. For example, suppose you want to apply <code>(+3)</code> to <code>Just 2</code>. Use <code>fmap</code>:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="n">fmap</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">2</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="mi">5</span>
+</code></pre></div>
+<p><img src="imgs/functors/fmap_apply.png" alt=""></p>
+
+<p><strong>Bam!</strong> <code>fmap</code> shows us how it&#39;s done! But how does <code>fmap</code> know how to apply the function?</p>
+<h2 id=just-what-is-a-functor,-really?>Just what is a Functor, really?</h2>
+<p><code>Functor</code> is a <a href="http://learnyouahaskell.com/types-and-typeclasses#typeclasses-101">typeclass</a>. Here&#39;s the definition:</p>
+
+<p><img src="imgs/functors/functor_def.png" alt=""></p>
+
+<p>A <code>Functor</code> is any data type that defines how <code>fmap</code> applies to it. Here&#39;s how <code>fmap</code> works:</p>
+
+<p><img src="imgs/functors/fmap_def.png" alt=""></p>
+
+<p>So we can do this:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="n">fmap</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">2</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="mi">5</span>
+</code></pre></div>
+<p>And <code>fmap</code> magically applies this function, because <code>Maybe</code> is a Functor. It specifies how <code>fmap</code> applies to <code>Just</code>s and <code>Nothing</code>s:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">instance</span> <span class="kt">Functor</span> <span class="kt">Maybe</span> <span class="kr">where</span>
+    <span class="n">fmap</span> <span class="n">func</span> <span class="p">(</span><span class="kt">Just</span> <span class="n">val</span><span class="p">)</span> <span class="o">=</span> <span class="kt">Just</span> <span class="p">(</span><span class="n">func</span> <span class="n">val</span><span class="p">)</span>
+    <span class="n">fmap</span> <span class="n">func</span> <span class="kt">Nothing</span> <span class="o">=</span> <span class="kt">Nothing</span>
+</code></pre></div>
+<p>Here&#39;s what is happening behind the scenes when we write <code>fmap (+3) (Just 2)</code>:</p>
+
+<p><img src="imgs/functors/fmap_just.png" alt=""></p>
+
+<p>So then you&#39;re like, alright <code>fmap</code>, please apply <code>(+3)</code> to a <code>Nothing</code>?</p>
+
+<p><img src="imgs/functors/fmap_nothing.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="n">fmap</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="kt">Nothing</span>
+<span class="kt">Nothing</span>
+</code></pre></div>
+<p><img src="imgs/functors/bill.png" alt="Bill O&#39;Reilly being totally ignorant about the Maybe functor"></p>
+
+<p>Like Morpheus in the Matrix, <code>fmap</code> knows just what to do; you start with <code>Nothing</code>, and you end up with <code>Nothing</code>! <code>fmap</code> is zen. Now it makes sense why the <code>Maybe</code> data type exists. For example, here&#39;s how you work with a database record in a language without <code>Maybe</code>:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">post</span> <span class="o">=</span> <span class="kt">Post</span><span class="o">.</span><span class="n">find_by_id</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="kr">if</span> <span class="n">post</span>
+  <span class="n">return</span> <span class="n">post</span><span class="o">.</span><span class="n">title</span>
+<span class="kr">else</span>
+  <span class="n">return</span> <span class="n">nil</span>
+<span class="n">end</span>
+</code></pre></div>
+<p>But in Haskell:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">fmap</span> <span class="p">(</span><span class="n">getPostTitle</span><span class="p">)</span> <span class="p">(</span><span class="n">findPost</span> <span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+<p>If <code>findPost</code> returns a post, we will get the title with <code>getPostTitle</code>. If it returns <code>Nothing</code>, we will return <code>Nothing</code>! Pretty neat, huh? <code><$></code> is the infix version of <code>fmap</code>, so you will often see this instead:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">getPostTitle</span> <span class="o">&lt;$&gt;</span> <span class="p">(</span><span class="n">findPost</span> <span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+<p>Here&#39;s another example: what happens when you apply a function to a list?</p>
+
+<p><img src="imgs/functors/fmap_list.png" alt=""></p>
+
+<p>Lists are functors too! Here&#39;s the definition:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">instance</span> <span class="kt">Functor</span> <span class="kt">[]</span> <span class="kr">where</span>
+    <span class="n">fmap</span> <span class="o">=</span> <span class="n">map</span>
+</code></pre></div>
+<p>Okay, okay, one last example: what happens when you apply a function to another function?</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">fmap</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="p">(</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+<p>Here&#39;s a function:</p>
+
+<p><img src="imgs/functors/function_with_value.png" alt=""></p>
+
+<p>Here&#39;s a function applied to another function:</p>
+
+<p><img src="imgs/functors/fmap_function.png" alt=""></p>
+
+<p>The result is just another function!</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="kr">import</span> <span class="nn">Control.Applicative</span>
+<span class="o">&gt;</span> <span class="kr">let</span> <span class="n">foo</span> <span class="o">=</span> <span class="n">fmap</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="p">(</span><span class="o">+</span><span class="mi">2</span><span class="p">)</span>
+<span class="o">&gt;</span> <span class="n">foo</span> <span class="mi">10</span>
+<span class="mi">15</span>
+</code></pre></div>
+<p>So functions are Functors too!</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">instance</span> <span class="kt">Functor</span> <span class="p">((</span><span class="o">-&gt;</span><span class="p">)</span> <span class="n">r</span><span class="p">)</span> <span class="kr">where</span>
+    <span class="n">fmap</span> <span class="n">f</span> <span class="n">g</span> <span class="o">=</span> <span class="n">f</span> <span class="o">.</span> <span class="n">g</span>
+</code></pre></div>
+<p>When you use fmap on a function, you&#39;re just doing function composition!</p>
+<h2 id=applicatives>Applicatives</h2>
+<p>Applicatives take it to the next level. With an applicative, our values are wrapped in a context, just like Functors:</p>
+
+<p><img src="imgs/functors/value_and_context.png" alt=""></p>
+
+<p>But our functions are wrapped in a context too!</p>
+
+<p><img src="imgs/functors/function_and_context.png" alt=""></p>
+
+<p>Yeah. Let that sink in. Applicatives don&#39;t kid around. <code>Control.Applicative</code> defines <code><*></code>, which knows how to apply a function <em>wrapped in a context</em> to a value <em>wrapped in a context</em>:</p>
+
+<p><img src="imgs/functors/applicative_just.png" alt=""></p>
+
+<p>i.e:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kt">Just</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)</span> <span class="o">&lt;*&gt;</span> <span class="kt">Just</span> <span class="mi">2</span> <span class="o">==</span> <span class="kt">Just</span> <span class="mi">5</span>
+</code></pre></div>
+<p>Using <code><*></code> can lead to some interesting situations. For example:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="p">[(</span><span class="o">*</span><span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="o">+</span><span class="mi">3</span><span class="p">)]</span> <span class="o">&lt;*&gt;</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>
+<span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">]</span>
+</code></pre></div>
+<p><img src="imgs/functors/applicative_list.png" alt=""></p>
+
+<p>Here&#39;s something you can do with Applicatives that you can&#39;t do with Functors. How do you apply a function that takes two arguments to two wrapped values?</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="p">(</span><span class="o">+</span><span class="p">)</span> <span class="o">&lt;$&gt;</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">5</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="p">(</span><span class="o">+</span><span class="mi">5</span><span class="p">)</span>
+<span class="o">&gt;</span> <span class="kt">Just</span> <span class="p">(</span><span class="o">+</span><span class="mi">5</span><span class="p">)</span> <span class="o">&lt;$&gt;</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">4</span><span class="p">)</span>
+<span class="kt">ERROR</span> <span class="o">???</span> <span class="kt">WHAT</span> <span class="kt">DOES</span> <span class="kt">THIS</span> <span class="kt">EVEN</span> <span class="kt">MEAN</span> <span class="kt">WHY</span> <span class="kt">IS</span> <span class="kt">THE</span> <span class="kt">FUNCTION</span> <span class="kt">WRAPPED</span> <span class="kt">IN</span> <span class="kt">A</span> <span class="kt">JUST</span>
+</code></pre></div>
+<p>Applicatives:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="p">(</span><span class="o">+</span><span class="p">)</span> <span class="o">&lt;$&gt;</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">5</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="p">(</span><span class="o">+</span><span class="mi">5</span><span class="p">)</span>
+<span class="o">&gt;</span> <span class="kt">Just</span> <span class="p">(</span><span class="o">+</span><span class="mi">5</span><span class="p">)</span> <span class="o">&lt;*&gt;</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">3</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="mi">8</span>
+</code></pre></div>
+<p><code>Applicative</code> pushes <code>Functor</code> aside. &quot;Big boys can use functions with any number of arguments,&quot; it says. &quot;Armed <code><$></code> and <code><*></code>, I can take any function that expects any number of unwrapped values. Then I pass it all wrapped values, and I get a wrapped value out! AHAHAHAHAH!&quot;</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="p">(</span><span class="o">*</span><span class="p">)</span> <span class="o">&lt;$&gt;</span> <span class="kt">Just</span> <span class="mi">5</span> <span class="o">&lt;*&gt;</span> <span class="kt">Just</span> <span class="mi">3</span>
+<span class="kt">Just</span> <span class="mi">15</span>
+</code></pre></div>
+<p>And hey! There&#39;s a function called <code>liftA2</code> that does the same thing:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="n">liftA2</span> <span class="p">(</span><span class="o">*</span><span class="p">)</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">5</span><span class="p">)</span> <span class="p">(</span><span class="kt">Just</span> <span class="mi">3</span><span class="p">)</span>
+<span class="kt">Just</span> <span class="mi">15</span>
+</code></pre></div><h2 id=monads>Monads</h2>
+<p>How to learn about Monads:</p>
+
+<ol>
+<li>Get a PhD in computer science.</li>
+<li>Throw it away because you don&#39;t need it for this section!</li>
+</ol>
+
+<p>Monads add a new twist.</p>
+
+<p>Functors apply a function to a wrapped value:</p>
+
+<p><img src="imgs/functors/fmap.png" alt=""></p>
+
+<p>Applicatives apply a wrapped function to a wrapped value:</p>
+
+<p><img src="imgs/functors/applicative.png" alt=""></p>
+
+<p>Monads apply a function <strong>that returns a wrapped value</strong> to a wrapped value. Monads have a function <code>>>=</code> (pronounced &quot;bind&quot;) to do this.</p>
+
+<p>Let&#39;s see an example. Good ol&#39; <code>Maybe</code> is a monad:</p>
+
+<p><img src="imgs/functors/context.png" alt="Just a monad hanging out"></p>
+
+<p>Suppose <code>half</code> is a function that only works on even numbers:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">half</span> <span class="n">x</span> <span class="o">=</span> <span class="kr">if</span> <span class="n">even</span> <span class="n">x</span>
+           <span class="kr">then</span> <span class="kt">Just</span> <span class="p">(</span><span class="n">x</span> <span class="p">`</span><span class="n">div</span><span class="p">`</span> <span class="mi">2</span><span class="p">)</span>
+           <span class="kr">else</span> <span class="kt">Nothing</span>
+</code></pre></div>
+<p><img src="imgs/functors/half.png" alt=""></p>
+
+<p>What if we feed it a wrapped value?</p>
+
+<p><img src="imgs/functors/half_ouch.png" alt=""></p>
+
+<p>We need to use <code>>>=</code> to shove our wrapped value into the function. Here&#39;s a photo of <code>>>=</code>:</p>
+
+<p><img src="imgs/functors/plunger.jpg" alt=""></p>
+
+<p>Here&#39;s how it works:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="kt">Just</span> <span class="mi">3</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span>
+<span class="kt">Nothing</span>
+<span class="o">&gt;</span> <span class="kt">Just</span> <span class="mi">4</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span>
+<span class="kt">Just</span> <span class="mi">2</span>
+<span class="o">&gt;</span> <span class="kt">Nothing</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span>
+<span class="kt">Nothing</span>
+</code></pre></div>
+<p>What&#39;s happening inside? <code>Monad</code> is another typeclass. Here&#39;s a partial definition:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">class</span> <span class="kt">Monad</span> <span class="n">m</span> <span class="kr">where</span>
+    <span class="p">(</span><span class="o">&gt;&gt;=</span><span class="p">)</span> <span class="o">::</span> <span class="n">m</span> <span class="n">a</span> <span class="o">-&gt;</span> <span class="p">(</span><span class="n">a</span> <span class="o">-&gt;</span> <span class="n">m</span> <span class="n">b</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">m</span> <span class="n">b</span>
+</code></pre></div>
+<p>Where <code>>>=</code> is:</p>
+
+<p><img src="imgs/functors/bind_def.png" alt=""></p>
+
+<p>So <code>Maybe</code> is a Monad:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="kr">instance</span> <span class="kt">Monad</span> <span class="kt">Maybe</span> <span class="kr">where</span>
+    <span class="kt">Nothing</span> <span class="o">&gt;&gt;=</span> <span class="n">func</span> <span class="o">=</span> <span class="kt">Nothing</span>
+    <span class="kt">Just</span> <span class="n">val</span> <span class="o">&gt;&gt;=</span> <span class="n">func</span>  <span class="o">=</span> <span class="n">func</span> <span class="n">val</span>
+</code></pre></div>
+<p>Here it is in action with a <code>Just 3</code>!</p>
+
+<p><img src="imgs/functors/monad_just.png" alt=""></p>
+
+<p>And if you pass in a <code>Nothing</code> it&#39;s even simpler:</p>
+
+<p><img src="imgs/functors/monad_nothing.png" alt=""></p>
+
+<p>You can also chain these calls:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="o">&gt;</span> <span class="kt">Just</span> <span class="mi">20</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span> <span class="o">&gt;&gt;=</span> <span class="n">half</span>
+<span class="kt">Nothing</span>
+</code></pre></div>
+<p><img src="imgs/functors/monad_chain.png" alt=""></p>
+
+<p><img src="imgs/functors/whoa.png" alt=""></p>
+
+<p>Cool stuff! So now we know that <code>Maybe</code> is a <code>Functor</code>, an <code>Applicative</code>, and a <code>Monad</code>.</p>
+
+<p>Now let&#39;s mosey on over to another example: the <code>IO</code> monad:</p>
+
+<p><img src="imgs/functors/io.png" alt=""></p>
+
+<p>Specifically three functions. <code>getLine</code> takes no arguments and gets user input:</p>
+
+<p><img src="imgs/functors/getLine.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">getLine</span> <span class="o">::</span> <span class="kt">IO</span> <span class="kt">String</span>
+</code></pre></div>
+<p><code>readFile</code> takes a string (a filename) and returns that file&#39;s contents:</p>
+
+<p><img src="imgs/functors/readFile.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">readFile</span> <span class="o">::</span> <span class="kt">FilePath</span> <span class="o">-&gt;</span> <span class="kt">IO</span> <span class="kt">String</span>
+</code></pre></div>
+<p><code>putStrLn</code> takes a string and prints it:</p>
+
+<p><img src="imgs/functors/putStrLn.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">putStrLn</span> <span class="o">::</span> <span class="kt">String</span> <span class="o">-&gt;</span> <span class="kt">IO</span> <span class="nb">()</span>
+</code></pre></div>
+<p>All three functions take a regular value (or no value) and return a wrapped value. We can chain all of these using <code>>>=</code>!</p>
+
+<p><img src="imgs/functors/monad_io.png" alt=""></p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">getLine</span> <span class="o">&gt;&gt;=</span> <span class="n">readFile</span> <span class="o">&gt;&gt;=</span> <span class="n">putStrLn</span>
+</code></pre></div>
+<p>Aw yeah! Front row seats to the monad show!</p>
+
+<p>Haskell also provides us with some syntactical sugar for monads, called <code>do</code> notation:</p>
+<div class="highlight"><pre class="highlight haskell"><code><span class="n">foo</span> <span class="o">=</span> <span class="kr">do</span>
+    <span class="n">filename</span> <span class="o">&lt;-</span> <span class="n">getLine</span>
+    <span class="n">contents</span> <span class="o">&lt;-</span> <span class="n">readFile</span> <span class="n">filename</span>
+    <span class="n">putStrLn</span> <span class="n">contents</span>
+</code></pre></div><h2 id=conclusion>Conclusion</h2>
+<ol>
+<li>A functor is a data type that implements the <code>Functor</code> typeclass.</li>
+<li>An applicative is a data type that implements the <code>Applicative</code> typeclass.</li>
+<li>A monad is a data type that implements the <code>Monad</code> typeclass.</li>
+<li>A <code>Maybe</code> implements all three, so it is a functor, an applicative, <em>and</em> a monad.</li>
+</ol>
+
+<p>What is the difference between the three?</p>
+
+<p><img src="imgs/functors/recap.png" alt=""></p>
+
+<ul>
+<li><strong>functors:</strong> you apply a function to a wrapped value using <code>fmap</code> or <code><$></code></li>
+<li><strong>applicatives:</strong> you apply a wrapped function to a wrapped value using <code><*></code> or <code>liftA</code></li>
+<li><strong>monads:</strong> you apply a function that returns a wrapped value, to a wrapped value using <code>>>=</code> or <code>liftM</code></li>
+</ul>
+
+<p>So, dear friend (I think we are friends by this point), I think we both agree that monads are easy and a SMART IDEA(tm). Now that you&#39;ve wet your whistle on this guide, why not pull a Mel Gibson and grab the whole bottle. Check out LYAH&#39;s <a href="http://learnyouahaskell.com/a-fistful-of-monads">section on Monads</a>. There&#39;s a lot of things I&#39;ve glossed over because Miran does a great job going in-depth with this stuff.</p>
+<h2 id=translations>Translations</h2>
+<p>This post has been translated into:</p>
+
+<p>Human languages:</p>
+
+<ul>
+<li><a href="https://sxyz.blog/functors-applicatives-and-monads-in-pictures/">Chinese</a></li>
+<li><a href="http://blog.forec.cn/2017/03/02/translation-adit-faamip/">Another Chinese translation</a></li>
+<li><a href="https://hltj.me/kotlin/2017/08/25/kotlin-functor-applicative-monad-cn.html">Chinese, Kotlin</a></li>
+<li><a href="https://github.com/madnight/monad-in-pictures-german">German</a></li>
+<li><a href="http://qiita.com/suin/items/0255f0637921dcdfe83b">Japanese</a></li>
+<li><a href="http://lazyswamp.tistory.com/entry/functorsapplicativesandmonadsinpictures">Korean</a></li>
+<li><a href="https://medium.com/@julianoalves/functors-applicatives-e-monads-explicados-com-desenhos-2c45d5db7d25#.oxtev31qu">Portuguese</a></li>
+<li><a href="http://habrahabr.ru/post/183150/">Russian</a></li>
+<li><a href="https://medium.com/@miguelsaddress/funtores-aplicativos-y-m%C3%B3nadas-en-im%C3%A1genes-21ab0e60fe23#.azxc90mox">Spanish</a></li>
+<li><a href="http://rimbi.github.io/functors-applicatives-monads-in-pictures.html">Turkish</a></li>
+<li><a href="http://zinh.github.io/haskell/2015/09/16/functors-applicatives-monads-in-pictures.html">Vietnamese</a></li>
+<li><a href="https://norangeb.it/posts/functors-applicatives-and-monads-in-pictures/">Italian</a></li>
+</ul>
+
+<p>Programming languages:</p>
+
+<ul>
+<li><a href="https://medium.com/@tzehsiang/javascript-functor-applicative-monads-in-pictures-b567c6415221#.rdwll124i">Javascript</a></li>
+<li><a href="https://github.com/dbrattli/OSlash/wiki/Functors,-Applicatives,-And-Monads-In-Pictures">Python</a></li>
+<li><a href="http://www.mokacoding.com/blog/functor-applicative-monads-in-pictures">Swift</a></li>
+<li><a href="https://hltj.me/kotlin/2017/08/25/kotlin-functor-applicative-monad.html">Kotlin</a>. This author also translated this Kotlin version into <a href="https://hltj.me/kotlin/2017/08/25/kotlin-functor-applicative-monad-cn.html">Chinese</a>.</li>
+<li><a href="https://medium.com/@aballano/kotlin-functors-applicatives-and-monads-in-pictures-part-1-3-c47a1b1ce251">Kotlin (translated from the Swift translation)</a></li>
+<li><a href="https://medium.com/@l.mugnaini/functors-applicatives-and-monads-in-pictures-784c2b5786f7">Elm</a></li>
+<li><a href="https://adueck.github.io/blog/functors-applicatives-and-monads-with-pictures-in-typescript/">TypeScript</a></li>
+<li><a href="https://skopylov58.github.io/monads-in-pictures-in-java/">Java</a></li>
+</ul>
+
+<p>If you translate this post, <a href="http://www.adit.io">send me an email</a> and I&#39;ll add it to this list!</p>
+
+<p>For more monads and pictures, check out <a href="/posts/2013-06-10-three-useful-monads.html">three useful monads</a>.</p>
+
+
+        </div>
+      </div>
+      <div class="row" style="padding-top: 50px">
+        <a href="/privacy.html">Privacy Policy</a>
+      </div>
+    </div>
+  </body>
+</html>
