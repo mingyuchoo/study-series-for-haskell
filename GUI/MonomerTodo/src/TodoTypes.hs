@@ -18,16 +18,16 @@ data TodoType = Home | Work | Sports
   deriving (Enum, Eq, Show)
 
 instance TextShow TodoType where
-  showt Home   = "Home"
-  showt Work   = "Work"
-  showt Sports = "Sports"
+  showb Home   = "Home"
+  showb Work   = "Work"
+  showb Sports = "Sports"
 
 data TodoStatus = Pending | Done
   deriving (Enum, Eq, Show)
 
 instance TextShow TodoStatus where
-  showt Pending = "Pending"
-  showt Done    = "Done"
+  showb Pending = "Pending"
+  showb Done    = "Done"
 
 data Todo = Todo
   { _todoId      :: Millisecond

@@ -25,7 +25,7 @@ import TodoRepo
 
 import TodoTypes
 
-data SqliteEnv = SqliteEnv
+newtype SqliteEnv = SqliteEnv
   { sqliteConn :: Connection
   }
 
@@ -44,8 +44,8 @@ withSqliteEnv dbPath action = do
 
 instance FromRow Todo where
   fromRow =
-    Todo
-      <$> (fromIntegral <$> (field :: RowParser Int64))
+    Todo . fromIntegral
+      <$> (field :: RowParser Int64)
       <*> (toTodoType <$> field)
       <*> (toTodoStatus <$> field)
       <*> field

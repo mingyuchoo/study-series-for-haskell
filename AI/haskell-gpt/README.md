@@ -2,7 +2,7 @@
 
 A transformer-based language model implemented in pure Haskell, ported from RustGPT.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
 [![Haskell](https://img.shields.io/badge/Haskell-9.10.2-purple.svg)](https://www.haskell.org/)
 [![Stack](https://img.shields.io/badge/Stack-3.7.1-blue.svg)](https://docs.haskellstack.org/)
 
@@ -150,7 +150,7 @@ HaskellGPT/
 ├── stack.yaml                     # Stack configuration
 ├── HaskellGPT.cabal              # Generated Cabal file
 ├── README.md                      # This file
-└── LICENSE                        # MIT License
+└── LICENSE                        # BSD 3-Clause License
 
 ```
 
@@ -605,7 +605,7 @@ Contributions are welcome! Please feel free to submit issues or pull requests.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the BSD 3-Clause License. See [LICENSE](LICENSE) for details.
 
 ## Acknowledgments
 

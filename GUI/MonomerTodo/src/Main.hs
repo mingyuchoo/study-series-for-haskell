@@ -177,7 +177,7 @@ main = do
 
     existingTodos <- runAppM env loadAllTodos
     when (null existingTodos) $ do
-      mapM_ (\todo -> runAppM env (saveTodo todo)) initialTodos
+      mapM_ (runAppM env . saveTodo) initialTodos
 
     startApp
       (TodoModel [] def TodoNone)

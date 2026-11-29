@@ -1,7 +1,7 @@
 name: HaskellGPT
 version: 0.1.0.0
 github: "username/HaskellGPT"
-license: MIT
+license: BSD-3-Clause
 author: "HaskellGPT Team"
 maintainer: "haskellgpt@example.com"
 copyright: "2025 HaskellGPT Team"
