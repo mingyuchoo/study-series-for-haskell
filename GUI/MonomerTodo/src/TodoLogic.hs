@@ -23,12 +23,12 @@ loadAllTodos = getAllTodos
 
 saveTodo :: (MonadTodoRepo m, MonadIO m) => Todo -> m Todo
 saveTodo todo = case validateTodo todo of
-  Left err    -> error $ T.unpack err
+  Left err -> error $ T.unpack err
   Right valid -> insertTodo valid
 
 updateExistingTodo :: (MonadTodoRepo m, MonadIO m) => Int -> Todo -> m ()
 updateExistingTodo idx todo = case validateTodo todo of
-  Left err    -> error $ T.unpack err
+  Left err -> error $ T.unpack err
   Right valid -> updateTodo idx valid
 
 removeExistingTodo :: (MonadTodoRepo m, MonadIO m) => Int -> m ()

@@ -1,7 +1,7 @@
-{-# LANGUAGE FlexibleContexts      #-}
-{-# LANGUAGE FlexibleInstances     #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
-{-# LANGUAGE OverloadedStrings     #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 module TodoRepoSqlite
   ( AppM
@@ -66,8 +66,8 @@ toTodoType 2 = Sports
 toTodoType _ = Home
 
 fromTodoType :: TodoType -> Int
-fromTodoType Home   = 0
-fromTodoType Work   = 1
+fromTodoType Home = 0
+fromTodoType Work = 1
 fromTodoType Sports = 2
 
 toTodoStatus :: Int -> TodoStatus
@@ -77,7 +77,7 @@ toTodoStatus _ = Pending
 
 fromTodoStatus :: TodoStatus -> Int
 fromTodoStatus Pending = 0
-fromTodoStatus Done    = 1
+fromTodoStatus Done = 1
 
 instance MonadTodoRepo AppM where
   getAllTodos = do
@@ -116,14 +116,14 @@ instance MonadTodoRepo AppM where
 
   initializeDb = do
     conn <- asks sqliteConn
-    liftIO $
-      execute_ conn $
-        Query $
-          T.unlines
-            [ "CREATE TABLE IF NOT EXISTS todos ("
-            , "  id INTEGER PRIMARY KEY,"
-            , "  type INTEGER NOT NULL,"
-            , "  status INTEGER NOT NULL,"
-            , "  description TEXT NOT NULL"
-            , ")"
-            ]
+    liftIO
+      $ execute_ conn
+      $ Query
+      $ T.unlines
+        [ "CREATE TABLE IF NOT EXISTS todos ("
+        , "  id INTEGER PRIMARY KEY,"
+        , "  type INTEGER NOT NULL,"
+        , "  status INTEGER NOT NULL,"
+        , "  description TEXT NOT NULL"
+        , ")"
+        ]

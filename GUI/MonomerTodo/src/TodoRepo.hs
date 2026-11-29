@@ -1,5 +1,5 @@
-{-# LANGUAGE FlexibleContexts      #-}
-{-# LANGUAGE FlexibleInstances     #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 
 module TodoRepo
@@ -13,9 +13,10 @@ import Data.Text (Text)
 
 import TodoTypes
 
-data TodoRepoError = TodoNotFound Int
-                   | DatabaseError Text
-                   | ValidationError Text
+data TodoRepoError
+  = TodoNotFound Int
+  | DatabaseError Text
+  | ValidationError Text
   deriving (Eq, Show)
 
 class (Monad m) => MonadTodoRepo m where

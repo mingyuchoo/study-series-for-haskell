@@ -1,8 +1,8 @@
 {-# LANGUAGE ScopedTypeVariables #-}
-{-# LANGUAGE TemplateHaskell     #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 module TodoTypes
-  where
+where
 
 import Control.Lens.TH
 
@@ -13,13 +13,12 @@ import Monomer
 
 import TextShow
 
-
 data TodoType = Home | Work | Sports
   deriving (Enum, Eq, Show)
 
 instance TextShow TodoType where
-  showb Home   = "Home"
-  showb Work   = "Work"
+  showb Home = "Home"
+  showb Work = "Work"
   showb Sports = "Sports"
 
 data TodoStatus = Pending | Done
@@ -27,12 +26,12 @@ data TodoStatus = Pending | Done
 
 instance TextShow TodoStatus where
   showb Pending = "Pending"
-  showb Done    = "Done"
+  showb Done = "Done"
 
 data Todo = Todo
-  { _todoId      :: Millisecond
-  , _todoType    :: TodoType
-  , _status      :: TodoStatus
+  { _todoId :: Millisecond
+  , _todoType :: TodoType
+  , _status :: TodoStatus
   , _description :: Text
   }
   deriving (Eq, Show)
@@ -46,33 +45,35 @@ instance Default Todo where
       , _description = ""
       }
 
-data TodoAction = TodoNone
-                | TodoAdding
-                | TodoEditing Int
-                | TodoConfirmingDelete Int Todo
+data TodoAction
+  = TodoNone
+  | TodoAdding
+  | TodoEditing Int
+  | TodoConfirmingDelete Int Todo
   deriving (Eq, Show)
 
 data TodoModel = TodoModel
-  { _todos      :: [Todo]
+  { _todos :: [Todo]
   , _activeTodo :: Todo
-  , _action     :: TodoAction
+  , _action :: TodoAction
   }
   deriving (Eq, Show)
 
-data TodoEvt = TodoInit
-             | TodoNew
-             | TodoAdd
-             | TodoEdit Int Todo
-             | TodoSave Int
-             | TodoConfirmDelete Int Todo
-             | TodoCancelDelete
-             | TodoDeleteBegin Int Todo
-             | TodoDelete Int Todo
-             | TodoShowEdit
-             | TodoHideEdit
-             | TodoHideEditDone
-             | TodoCancel
-             | TodosLoaded [Todo]
+data TodoEvt
+  = TodoInit
+  | TodoNew
+  | TodoAdd
+  | TodoEdit Int Todo
+  | TodoSave Int
+  | TodoConfirmDelete Int Todo
+  | TodoCancelDelete
+  | TodoDeleteBegin Int Todo
+  | TodoDelete Int Todo
+  | TodoShowEdit
+  | TodoHideEdit
+  | TodoHideEditDone
+  | TodoCancel
+  | TodosLoaded [Todo]
   deriving (Eq, Show)
 
 makeLenses 'TodoModel
