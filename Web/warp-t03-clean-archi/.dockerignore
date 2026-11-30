@@ -1,10 +1,11 @@
 .git
 .stack-work
+**/.stack-work
 node_modules
 **/node_modules
 **/elm-stuff
 test-results
 playwright-report
 graft
-www/elm.js
+apps/frontend/www/elm.js
 users.db

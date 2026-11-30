@@ -11,8 +11,8 @@ import Domain.UserModel (User)
 
 data UserService = UserService
   { createUser :: User -> IO User
-  , getUser    :: Int -> IO (Maybe User)
-  , getUsers   :: IO [User]
+  , getUser :: Int -> IO (Maybe User)
+  , getUsers :: IO [User]
   , updateUser :: User -> IO Bool
   , deleteUser :: Int -> IO Bool
   }

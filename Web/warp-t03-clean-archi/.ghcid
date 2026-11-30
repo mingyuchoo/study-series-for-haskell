@@ -2,4 +2,4 @@
 --test=:main
 --warnings
 --restart=stack.yaml
---restart=package.yaml
+--restart=apps/backend/package.yaml

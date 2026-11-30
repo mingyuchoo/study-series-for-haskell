@@ -6,18 +6,16 @@ COPY apps/frontend/package.json apps/frontend/package.json
 RUN npm ci
 COPY apps/frontend/elm.json apps/frontend/elm.json
 COPY apps/frontend/src/ apps/frontend/src/
-COPY www/index.html www/styles.css www/
+COPY apps/frontend/www/ apps/frontend/www/
 RUN npm run build
 
 FROM fpco/stack-build:lts
 ARG PROJECT_NAME=warp-t03-clean-archi
 WORKDIR /app
-COPY stack.yaml package.yaml ${PROJECT_NAME}.cabal Setup.hs ./
-COPY README.md CHANGELOG.md LICENSE ./
-COPY src/ src/
-COPY app/ app/
-COPY test/ test/
-COPY --from=frontend /frontend/www/ www/
+COPY stack.yaml stack.yaml.lock ./
+COPY apps/backend/ apps/backend/
+COPY --from=frontend /frontend/apps/frontend/www/ /app/www/
+ENV FRONTEND_ASSETS_DIR=/app/www
 RUN stack setup --no-docker && stack build --dependencies-only --no-docker
 RUN stack install --no-docker --local-bin-path /app/bin
 RUN cp /app/bin/${PROJECT_NAME}-exe /app/bin/app-exe

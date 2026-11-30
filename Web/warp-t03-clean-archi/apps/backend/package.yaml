@@ -10,13 +10,13 @@ category: CLI
 description: Please see the README on GitHub at <https://github.com/mingyuchoo/warp-t03-clean-archi#readme>
 
 extra-source-files:
-  - README.md
   - CHANGELOG.md
 
 dependencies:
   - aeson
   - base
   - bytestring
+  - filepath
   - flow
   - http-types
   - wai

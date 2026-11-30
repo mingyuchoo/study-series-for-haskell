@@ -22,7 +22,8 @@ setup: update-stack-yaml
 	stack test --only-dependencies
 
 format: setup
-	stylish-haskell --config .stylish-haskell.yaml -r -i ./**/*.hs
+	find apps/backend/Setup.hs apps/backend/app apps/backend/src apps/backend/test \
+	  -type f -name '*.hs' -exec stylish-haskell --config .stylish-haskell.yaml -i {} +
 
 frontend-install:
 	npm ci
@@ -53,7 +54,7 @@ watch-coverage: setup
 	stack test --coverage --fast --file-watch --watch-all --haddock
 
 ghcid: setup
-	ghcid --command "stack ghci test/Spec.hs"
+	ghcid --command "stack ghci apps/backend/test/Spec.hs"
 
 run: setup frontend-build
 	time stack exec $(PROJECT_NAME)-exe

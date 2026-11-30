@@ -4,7 +4,9 @@ A Haskell web application demonstrating Clean Architecture principles with a Use
 
 ## Architecture
 
-This project follows Clean Architecture patterns with clear separation of concerns:
+The Haskell backend lives in `apps/backend` and the Elm frontend lives in
+`apps/frontend`. The root Stack project and npm workspace build the two apps.
+The backend organizes its source into these layers, relative to `apps/backend`:
 
 - **Domain Layer** (`src/Domain/`): Pure business entities and rules
   - `UserModel.hs`: Core User entity with JSON serialization
@@ -36,9 +38,13 @@ This project follows Clean Architecture patterns with clear separation of concer
 
 ### Static File Routes
 
-- `GET /` - Serves `www/index.html`
-- `GET /styles.css` - Serves `www/styles.css`
-- `GET /elm.js` - Serves the compiled Elm application (`www/elm.js`)
+- `GET /` - Serves `index.html`
+- `GET /styles.css` - Serves `styles.css`
+- `GET /elm.js` - Serves the compiled Elm application
+
+Warp serves these files from `apps/frontend/www` by default when started from
+the project root. Set `FRONTEND_ASSETS_DIR` to an absolute path to serve the
+frontend from another location or when starting Warp from another directory.
 
 ### Web Interface
 
@@ -76,7 +82,7 @@ The root npm workspace owns `@warp/frontend` in `apps/frontend`:
 The frontend uses Elm 0.19.3, elm/browser, elm/html, elm/http, and elm/json.
 UI state and behavior live in Elm; the HTML shell only mounts the compiled app.
 No shared package is needed yet; all Elm modules stay within this workspace.
-`www/elm.js`, `elm-stuff`, and `node_modules` are generated and ignored.
+`apps/frontend/www/elm.js`, `elm-stuff`, and `node_modules` are generated and ignored.
 The UI uses the local font fallback stacks specified by DESIGN.md.
 
 ```bash
@@ -137,16 +143,15 @@ From PowerShell:
 ./scripts/run.ps1 -Help
 ```
 
-Both scripts resolve the project root from their own location. They format root-level
-Haskell files and all Haskell files under `src`, `app`, and `test` in place using
-`fourmolu.yaml`, run HLint, install/build/test the Elm workspace, build the Haskell application and tests, run the Haskell test suite, and
+Both scripts resolve the project root from their own location. They format
+`apps/backend/Setup.hs` and the Haskell files under `apps/backend/src`,
+`apps/backend/app`, and `apps/backend/test` in place using `fourmolu.yaml`,
+run HLint, install, build, and test the Elm workspace, build the Haskell
+application and tests, run the Haskell test suite, and
 start `warp-t03-clean-archi-exe` at `http://localhost:8000`. Any failed command stops
 the pipeline with a nonzero exit code. The skip-run option stops after testing;
 otherwise, use Ctrl+C to stop the server.
 
-The existing `Given Lib` test calls `appRunner`, which starts a persistent server;
-that test must be changed to terminate before the pipeline can reach server startup.
-Run `stack test --test-arguments=--skip=appRunner` for the terminating Haskell tests.
 Use `npm run test:integration` for the isolated, terminating real-server CRUD check.
 
 ### Build only
@@ -172,7 +177,7 @@ stack test --fast --file-watch --watch-all
 stack test --coverage --fast --file-watch --watch-all --haddock
 
 # Using ghcid for fast feedback
-ghcid --command "stack ghci test/Spec.hs"
+ghcid --command "stack ghci apps/backend/test/Spec.hs"
 ```
 
 ## How to run
@@ -243,40 +248,35 @@ make docker-compose-down
 ## Project Structure
 
 ```
-├── app/
-│   └── Main.hs                              # Application entry point
-├── src/
-│   ├── Domain/
-│   │   └── UserModel.hs                     # User entity with JSON serialization
-│   ├── Application/
-│   │   └── UserService.hs                   # Use case interfaces (CRUD)
-│   ├── Infrastructure/
-│   │   ├── Config/
-│   │   │   └── AppConfig.hs                 # Port and DB path configuration
-│   │   └── Database/
-│   │       └── Connection.hs                # SQLite connection and table init
-│   ├── Adapters/
-│   │   ├── Repository/
-│   │   │   └── UserRepositoryAdapter.hs     # SQLite repository implementation
-│   │   └── Web/
-│   │       └── UserWebAdapter.hs            # WAI web interface with routing
-│   └── Lib.hs                               # Application orchestration
-├── test/
-│   └── Spec.hs                              # Test suite (hspec)
-├── apps/frontend/                           # Elm application workspace
-│   ├── elm.json
-│   ├── src/                                 # Domain, application, adapters, presentation
-│   └── tests/
-├── tests/browser/                           # Frontend browser tests
-├── tests/integration/                       # Real Warp and Elm CRUD check
-├── www/                                     # Web frontend assets
-│   ├── index.html
-│   ├── styles.css
-│   └── elm.js                               # Generated Elm bundle
+├── apps/
+│   ├── backend/
+│   │   ├── app/Main.hs
+│   │   ├── src/
+│   │   │   ├── Domain/
+│   │   │   ├── Application/
+│   │   │   ├── Adapters/
+│   │   │   ├── Infrastructure/
+│   │   │   └── Lib.hs
+│   │   ├── test/Spec.hs
+│   │   ├── package.yaml
+│   │   └── warp-t03-clean-archi.cabal
+│   └── frontend/
+│       ├── elm.json
+│       ├── package.json
+│       ├── src/
+│       ├── tests/
+│       └── www/
+│           ├── index.html
+│           ├── styles.css
+│           └── elm.js (generated)
+├── tests/
+│   ├── browser/
+│   └── integration/
 ├── docker/
-│   ├── Dockerfile                           # Multi-stage Docker build
-│   └── docker-compose.yaml
-└── Makefile                                 # Build automation
+├── scripts/
+├── stack.yaml
+├── package.json
+└── Makefile
 ```
 
 ## Dependencies
@@ -297,5 +297,5 @@ The application runs on port 8000 by default. The SQLite database (`users.db`) i
 For development with auto-reload:
 ```bash
 make watch-test  # Continuous testing
-ghcid --command "stack ghci test/Spec.hs"  # Fast compilation feedback
+ghcid --command "stack ghci apps/backend/test/Spec.hs"  # Fast compilation feedback
 ```

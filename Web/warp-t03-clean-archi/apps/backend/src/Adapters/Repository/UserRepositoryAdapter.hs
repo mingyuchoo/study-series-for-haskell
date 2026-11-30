@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards   #-}
+{-# LANGUAGE RecordWildCards #-}
 
 module Adapters.Repository.UserRepositoryAdapter
   ( createUser
@@ -22,7 +22,7 @@ instance FromRow User where
   fromRow = User <$> field <*> field
 
 instance ToRow User where
-  toRow (User Nothing n)  = toRow (Only n)
+  toRow (User Nothing n) = toRow (Only n)
   toRow (User (Just i) n) = toRow (i, n)
 
 createUser :: Connection -> User -> IO User
@@ -31,7 +31,7 @@ createUser conn user = do
   rows <- query conn "SELECT last_insert_rowid()" () :: IO [Only Integer]
   let newId = case rows of
         [Only n] -> fromIntegral n :: Int
-        _        -> 0
+        _ -> 0
   pure <| user {userId = Just newId}
 
 getUser :: Connection -> Int -> IO (Maybe User)
@@ -39,7 +39,7 @@ getUser conn uid = do
   results <- query conn "SELECT id, name FROM users WHERE id = ?" (Only uid)
   case results of
     [u] -> pure <| Just u
-    _   -> pure Nothing
+    _ -> pure Nothing
 
 getUsers :: Connection -> IO [User]
 getUsers conn = query_ conn "SELECT id, name FROM users"

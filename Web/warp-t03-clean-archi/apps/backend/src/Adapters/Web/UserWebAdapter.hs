@@ -36,14 +36,14 @@ import Network.Wai
   , strictRequestBody
   )
 
+import System.FilePath ((</>))
 import Text.Read (readMaybe)
 
-app :: UserService -> Application
-app svc request respond = do
+app :: FilePath -> UserService -> Application
+app assetsDir svc request respond = do
   case requestMethod request of
     method | method == methodGet -> do
       case pathInfo request of
-        [] -> respond index
         ["api", "users"] -> do
           users <- getUsers svc
           respond <| jsonResponse status200 <| encode users
@@ -55,27 +55,9 @@ app svc request respond = do
                 Just u -> respond <| jsonResponse status200 <| encode u
                 Nothing -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
-        ["styles.css"] ->
-          respond <|
-            responseFile
-              status200
-              [(hContentType, "text/css"), ("Access-Control-Allow-Origin", "*")]
-              "www/styles.css"
-              Nothing
-        ["elm.js"] ->
-          respond <|
-            responseFile
-              status200
-              [(hContentType, "application/javascript"), ("Access-Control-Allow-Origin", "*")]
-              "www/elm.js"
-              Nothing
-        _ ->
-          respond <|
-            responseFile
-              status200
-              [(hContentType, "text/html"), ("Access-Control-Allow-Origin", "*")]
-              "www/index.html"
-              Nothing
+        ["styles.css"] -> respond (staticFile "text/css" "styles.css")
+        ["elm.js"] -> respond (staticFile "application/javascript" "elm.js")
+        _ -> respond (staticFile "text/html" "index.html")
     method | method == methodPost -> do
       case pathInfo request of
         ["api", "users"] -> do
@@ -115,17 +97,16 @@ app svc request respond = do
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
     _ ->
       respond <| jsonResponse status404 <| encode (object [("error", "Method not supported")])
+  where
+    staticFile contentType fileName =
+      responseFile
+        status200
+        [(hContentType, contentType), ("Access-Control-Allow-Origin", "*")]
+        (assetsDir </> fileName)
+        Nothing
 
 jsonResponse :: Status -> LBS.ByteString -> Response
 jsonResponse status =
   responseLBS
     status
     [(hContentType, "application/json"), ("Access-Control-Allow-Origin", "*")]
-
-index :: Response
-index =
-  responseFile
-    status200
-    [(hContentType, "text/html"), ("Access-Control-Allow-Origin", "*")]
-    "www/index.html"
-    Nothing

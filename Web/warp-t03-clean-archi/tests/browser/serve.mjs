@@ -14,7 +14,7 @@ createServer(async (request, response) => {
     return;
   }
   try {
-    const body = await readFile(new URL(`../../www/${asset[0]}`, import.meta.url));
+    const body = await readFile(new URL(`../../apps/frontend/www/${asset[0]}`, import.meta.url));
     response.writeHead(200, { 'Content-Type': asset[1] }).end(body);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

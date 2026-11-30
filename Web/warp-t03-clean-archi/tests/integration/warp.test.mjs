@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,9 +30,12 @@ test('Warp serves the Elm app and supports real user CRUD in an isolated databas
     }
     await rm(workspace, { recursive: true, force: true });
   });
-  await symlink(join(root, 'www'), join(workspace, 'www'), 'junction');
   const executable = process.platform === 'win32' ? 'warp-t03-clean-archi-exe.exe' : 'warp-t03-clean-archi-exe';
-  server = spawn(join(installRoot, 'bin', executable), [], { cwd: workspace, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(join(installRoot, 'bin', executable), [], {
+    cwd: workspace,
+    env: { ...process.env, FRONTEND_ASSETS_DIR: join(root, 'apps', 'frontend', 'www') },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
   let output = '';
   server.stdout.on('data', data => { output += data; });
   server.stderr.on('data', data => { output += data; });

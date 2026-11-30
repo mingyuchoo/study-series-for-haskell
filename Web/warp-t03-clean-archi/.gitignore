@@ -1,10 +1,18 @@
-.stack-work/
 *~
+
+.stack-work/
 node_modules/
 elm-stuff/
-/www/elm.js
+/apps/frontend/www/elm.js
+
 /test-results/
 /playwright-report/
+
+/users.db
+/users.db-journal
+/users.db-shm
+/users.db-wal
+/data/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

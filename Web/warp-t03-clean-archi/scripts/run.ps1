@@ -45,10 +45,11 @@ try {
         }
     }
 
+    $backendRoot = Join-Path $projectRoot 'apps/backend'
     $sourceFiles = @(
-        Get-ChildItem -LiteralPath $projectRoot -Filter '*.hs' -File
+        Get-ChildItem -LiteralPath $backendRoot -Filter '*.hs' -File
         foreach ($sourceDirectory in @('src', 'app', 'test')) {
-            Get-ChildItem -LiteralPath (Join-Path $projectRoot $sourceDirectory) -Filter '*.hs' -File -Recurse
+            Get-ChildItem -LiteralPath (Join-Path $backendRoot $sourceDirectory) -Filter '*.hs' -File -Recurse
         }
     ) | Select-Object -ExpandProperty FullName
 
