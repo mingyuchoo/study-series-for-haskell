@@ -13,6 +13,7 @@ module Presentation.Transcript
 
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Text.Unsafe qualified as Unsafe
 import Graphics.Text.Width (safeWcwidth)
 import Graphics.Vty.Attributes (Attr)
 import Graphics.Vty.Attributes qualified as Attributes
@@ -44,7 +45,9 @@ tabWidth :: Int
 tabWidth = 4
 
 expandLine :: Text -> Text
-expandLine = Text.concatMap expand
+expandLine line
+  | Text.any isControl line = Text.concatMap expand line
+  | otherwise = line
   where
     expand character
       | character == '\t' = Text.replicate tabWidth " "
@@ -54,56 +57,60 @@ expandLine = Text.concatMap expand
 sanitize :: Text -> [Text]
 sanitize text = map expandLine (Text.split (== '\n') text)
 
-rowWidth :: [Char] -> Int
-rowWidth = sum . map charWidth
-
 textWidth :: Text -> Int
-textWidth = rowWidth . Text.unpack
+textWidth = Text.foldl' (\total character -> total + charWidth character) 0
 
-takeWidth :: Int -> [Char] -> [Char]
-takeWidth width = \case
-  character : rest
-    | charWidth character <= width ->
-        character : takeWidth (width - charWidth character) rest
-  _ -> []
+slice :: Int -> Int -> Text -> Text
+slice from to text = Unsafe.takeWord8 (to - from) (Unsafe.dropWord8 from text)
 
 fitRight :: Text -> Int -> Text
-fitRight text width = Text.pack (takeWidth (max 0 width) (Text.unpack text))
+fitRight text width = Unsafe.takeWord8 (measure 0 (max 0 width)) text
+  where
+    end = Unsafe.lengthWord8 text
+    measure position room
+      | position >= end || cells > room = position
+      | otherwise = measure (position + delta) (room - cells)
+      where
+        Unsafe.Iter character delta = Unsafe.iter text position
+        cells = charWidth character
 
 fitLeft :: Text -> Int -> Text
-fitLeft text width =
-  Text.pack (reverse (takeWidth (max 0 width) (reverse (Text.unpack text))))
-
-splitAtLastSpace :: [Char] -> Maybe ([Char], [Char])
-splitAtLastSpace = \case
-  ' ' : rest -> Just (reverse (dropWhile (== ' ') rest), [])
-  row -> search [] row
+fitLeft text width = Unsafe.dropWord8 (measure (Unsafe.lengthWord8 text - 1) (max 0 width) + 1) text
   where
-    search seen = \case
-      [] -> Nothing
-      ' ' : rest | not (null seen) -> Just (reverse rest, seen)
-      character : rest -> search (character : seen) rest
+    measure position room
+      | position < 0 || cells > room = position
+      | otherwise = measure (position + delta) (room - cells)
+      where
+        Unsafe.Iter character delta = Unsafe.reverseIter text position
+        cells = charWidth character
 
-wrapChars :: Int -> [Char] -> [[Char]]
-wrapChars requested = go [] [] 0
+wrapText :: Int -> Text -> [Text]
+wrapText requested text = go 0 0 0 (-1) 0
   where
     width = max 1 requested
-    go rows row _ [] = reverse (reverse row : rows)
-    go rows row used pending@(character : rest)
-      | used + cells <= width || null row = go rows (character : row) (used + cells) rest
-      | otherwise = case splitAtLastSpace row of
-          Just (kept, carried) -> go (kept : rows) (reverse carried) (rowWidth carried) pending
-          Nothing -> go (reverse row : rows) [] 0 pending
+    end = Unsafe.lengthWord8 text
+    go start position used space carried
+      | position >= end = [slice start position text]
+      | used + cells <= width || position == start =
+          if character == ' '
+            then go start following (used + cells) position 0
+            else go start following (used + cells) space (carried + cells)
+      | space < 0 = slice start position text : go position position 0 (-1) 0
+      | space + 1 == position =
+          Text.dropWhileEnd (== ' ') (slice start position text) : go position position 0 (-1) 0
+      | otherwise = slice start space text : go (space + 1) position carried (-1) carried
       where
+        Unsafe.Iter character delta = Unsafe.iter text position
         cells = charWidth character
+        following = position + delta
 
 wrap :: Int -> Text -> Attr -> Text -> [Line]
 wrap width prefix attr text = zipWith line (prefix : repeat indent) rows
   where
     indent = Text.replicate (textWidth prefix) " "
     available = width - textWidth prefix
-    rows = concatMap (wrapChars available . Text.unpack) (sanitize text)
-    line lead row = Line {attr, text = lead <> Text.pack row}
+    rows = concatMap (wrapText available) (sanitize text)
+    line lead row = Line {attr, text = lead <> row}
 
 blank :: Line
 blank = Line {attr = Attributes.defAttr, text = ""}

@@ -54,12 +54,15 @@ workerCount = \case
 minItemsPerChunk :: Int
 minItemsPerChunk = 32
 
+chunksPerWorker :: Int
+chunksPerWorker = 4
+
 map :: Parallel -> (a -> b) -> [a] -> [b]
 map parallel apply items = case parallel of
   Pool {workers}
     | count > minItemsPerChunk ->
         withStrategy
-          (parListChunk (max minItemsPerChunk ((count + workers - 1) `div` workers)) rseq)
+          (parListChunk (max minItemsPerChunk (count `div` (workers * chunksPerWorker))) rseq)
           (Prelude.map apply items)
   _ -> Prelude.map apply items
   where
