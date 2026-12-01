@@ -20,6 +20,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 - 제공자별 **격리 프로필**: `~/.haskell-agent/<provider>`(권한 0700)를 쓰므로 기존 CLI 프로필을 건드리지 않는다. 단, Antigravity 토큰은 `agy`가 OS 키링에 저장하므로 터미널의 `agy` 로그인과 공유된다.
 - 어시스턴트 답변의 **Markdown 구문 강조**: 제목, 코드 블록·인라인 코드, 굵게·기울임, 목록 기호, 인용, 링크·URL, 구분선에 색을 입힌다. 기호(`**`, `` ` `` 등)는 지우지 않고 흐리게 표시하므로 복사한 텍스트는 원문과 같다. 모호한 표기(`2 * 3`, `snake_case`, 닫히지 않은 기호)는 강조하지 않고, 4 KiB를 넘는 한 줄은 기본색(코드 블록 안이면 코드 색) 한 가지로 그린다.
 - **Org-mode 답변**: `/format org`로 바꾸면 런타임에 Org 문법으로 답하라는 지시를 붙이고, 답변을 Org 규칙(제목 `*`, `#+begin_src` 블록, `*굵게*` `/기울임/` `_밑줄_` `+취소선+` `=verbatim=` `~code~`, `[[대상][설명]]` 링크, `#+키워드`, `TODO`/`DONE`)으로 강조한다. 이미 받은 답변은 받을 때의 형식 그대로 둔다.
+- 제공자별 **질문 이력**: 에이전트에 보낸 질문을 `~/.haskell-agent/<provider>/history.jsonl`에 남기고, 다음 실행 때 ↑/↓로 다시 불러온다(아래 [질문 이력](#질문-이력) 참고).
 - 제공자별 **시스템 프롬프트**: `~/.haskell-agent/<provider>/system-prompt.md`가 있으면 매 턴 읽어 런타임에 넘긴다(아래 [시스템 프롬프트](#시스템-프롬프트) 참고).
 - 시작하면 세 제공자의 로그인 상태를 동시에 확인한다. 프로필 디렉터리는 이때 처음 만들어지며, 여러 제공자가 같은 루트를 동시에 만들어도 안전하다.
 - 자식 프로세스 환경에서 API 키 계열 변수(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` 등)를 제거해 구독 계정 경로만 쓴다.
@@ -111,11 +112,13 @@ scripts/release.sh
 | Enter | 전송 |
 | Ctrl-C | 대화상자가 있으면 거절 → 작업 중이면 취소 → 입력이 있으면 지우기 → 아니면 종료 |
 | Ctrl-D | 입력이 비어 있고 작업 중이 아니면 종료, 입력이 있으면 커서 위치의 글자 삭제 |
-| PgUp / PgDn | 대화 기록 스크롤 |
-| ↑ / ↓ | 이전 입력 불러오기 |
+| PgUp / PgDn, 마우스 휠 | 대화 기록 스크롤 (휠은 한 칸에 3줄) |
+| ↑ / ↓ | 이전 입력 불러오기 (지난 실행에서 보낸 질문 포함) |
 | ← / → / Home / End / Backspace / Delete / Ctrl-A / E / U / K / W | 입력 줄 편집 |
 
-도구 승인 대화상자에서는 `y`로 허용, `n` · Enter · Esc로 거절한다. 대화상자가 뜬 직후 0.5초 동안은 미리 친 키를 받지 않는다. 요청 내용이 화면보다 길면 PgUp/PgDn으로 넘겨 보며, 끝까지 본 뒤에만 허용할 수 있다. 방향 제어·폭 0 문자는 `<U+202E>`처럼 표기된다. 에이전트가 질문을 하면 선택지 번호나 직접 쓴 답을 입력하고 Enter로 보내며, Esc로 취소한다. 붙여넣은 텍스트는 승인 대화상자에 영향을 주지 않고, 줄바꿈과 탭은 공백으로 바뀐다.
+마우스 휠을 받으려고 마우스 보고 모드를 켜므로, 텍스트를 선택해 복사할 때는 수정 키를 누른 채 드래그한다(iTerm2 · Terminal.app은 Option, 그 밖의 터미널은 대개 Shift).
+
+도구 승인 대화상자에서는 `y`로 허용, `n` · Enter · Esc로 거절한다. 대화상자가 뜬 직후 0.5초 동안은 미리 친 키를 받지 않는다. 요청 내용이 화면보다 길면 PgUp/PgDn이나 마우스 휠로 넘겨 보며, 끝까지 본 뒤에만 허용할 수 있다. 방향 제어·폭 0 문자는 `<U+202E>`처럼 표기된다. 에이전트가 질문을 하면 선택지 번호나 직접 쓴 답을 입력하고 Enter로 보내며, Esc로 취소한다. 붙여넣은 텍스트는 승인 대화상자에 영향을 주지 않고, 줄바꿈과 탭은 공백으로 바뀐다.
 
 ## 시스템 프롬프트
 
@@ -137,6 +140,28 @@ scripts/release.sh
 - UTF-8이어야 하고 최대 64 KiB이며 NUL 문자를 쓸 수 없다. 조건에 맞지 않으면 런타임을 띄우기 전에 오류로 턴을 멈춘다.
 - `HASKELL_AGENT_HOME`을 바꾸면 그 루트 아래의 `<provider>/system-prompt.md`를 읽는다.
 
+## 질문 이력
+
+에이전트에 보낸 질문은 전송 직후 제공자 프로필의 `history.jsonl`(권한 0600)에 한 줄씩 덧붙는다. 응답을 기다리다 취소하거나 앱이 죽어도 질문은 남는다. 슬래시 명령과 에이전트의 답변은 저장하지 않는다.
+
+```
+~/.haskell-agent/claude/history.jsonl
+~/.haskell-agent/codex/history.jsonl
+~/.haskell-agent/antigravity/history.jsonl
+```
+
+```json
+{"time":"2026-12-02T10:15:30Z","session":"0199a213-…","cwd":"/Users/me/project","text":"질문 내용"}
+```
+
+- `time`은 UTC, `session`은 보낼 때의 세션 ID(새 세션의 첫 질문은 `null`), `cwd`는 앱을 실행한 디렉터리다.
+- 시작할 때와 `/provider`로 바꿀 때 그 제공자의 최근 1000개를 읽어 ↑/↓ 이력으로 쓴다. 연달아 같은 질문은 하나로 합치고, 파일 끝 4 MiB만 읽는다.
+- 일반 텍스트 파일이므로 직접 읽거나 고쳐도 된다. 해석할 수 없는 줄은 건너뛴다. 파일은 자동으로 줄어들지 않으니 필요하면 직접 정리한다.
+  ```bash
+  jq -r '.text' ~/.haskell-agent/claude/history.jsonl | tail -20
+  ```
+- 질문에 붙여넣은 비밀번호나 토큰도 평문으로 남는다. `HASKELL_AGENT_HISTORY=off`로 실행하면 이력을 읽지도 쓰지도 않는다.
+
 ## 환경 변수
 
 | 변수 | 기본값 | 용도 |
@@ -146,6 +171,7 @@ scripts/release.sh
 | `HASKELL_AGENT_CODEX_EXECUTABLE` | `codex` | Codex 런타임 실행 파일 |
 | `HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE` | `agy` | Antigravity 런타임 실행 파일 |
 | `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다 |
+| `HASKELL_AGENT_HISTORY` | (켜짐) | `off`이면 질문 이력을 읽지도 쓰지도 않는다 |
 | `HASKELL_AGENT_DOMAINS` | `min 8 (프로세서 수 - 1)` | 병렬 작업의 워커 수 (`0`이면 순차 실행) |
 | `HASKELL_AGENT_GHC` | `9.10.3` | `scripts/`가 요구하는 GHC 버전 |
 | `HASKELL_AGENT_SIGN_IDENTITY` | (없음) | `scripts/release.sh`의 macOS 설치 파일 서명 ID |
@@ -219,6 +245,7 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Infrastructure.Scope`, `Operation` | infrastructure | 자원 수명 범위(정리 동작 등록)와 제한 시간 |
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
 | `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽고 검증해 `Prompt` 옵션에 싣는다 |
+| `Infrastructure.History` | infrastructure | 프로필의 `history.jsonl`에 질문을 덧붙이고 최근 항목을 읽는다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |

@@ -11,10 +11,11 @@ import Control.Monad (forever, when)
 import Data.Text.Encoding (decodeUtf8With)
 import Data.Text.Encoding.Error (lenientDecode)
 import Graphics.Vty
-  ( Cursor (AbsoluteCursor)
-  , Event (EvKey, EvPaste, EvResize)
+  ( Button (BScrollDown, BScrollUp)
+  , Cursor (AbsoluteCursor)
+  , Event (EvKey, EvMouseDown, EvPaste, EvResize)
   , Image
-  , Mode (BracketedPaste)
+  , Mode (BracketedPaste, Mouse)
   , Picture (picCursor)
   , Vty
   , defaultConfig
@@ -37,7 +38,11 @@ open = do
   vty <- mkVty defaultConfig
   let output = outputIface vty
   when (supportsMode output BracketedPaste) (setMode output BracketedPaste True)
+  when (supportsMode output Mouse) (setMode output Mouse True)
   pure (Terminal vty)
+
+wheelRows :: Int
+wheelRows = 3
 
 close :: Terminal -> IO ()
 close (Terminal vty) = shutdown vty
@@ -59,4 +64,6 @@ readEvents (Terminal vty) post = forever $ do
     EvKey key modifiers -> post (App.Key key modifiers)
     EvPaste bytes -> post (App.Pasted (decodeUtf8With lenientDecode bytes))
     EvResize columns rows -> post (App.Resized columns rows)
+    EvMouseDown _ _ BScrollUp _ -> post (App.Wheel wheelRows)
+    EvMouseDown _ _ BScrollDown _ -> post (App.Wheel (negate wheelRows))
     _ -> pure ()

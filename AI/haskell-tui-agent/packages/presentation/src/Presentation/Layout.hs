@@ -77,21 +77,21 @@ extendAssistant :: Layout -> Text -> Maybe Layout
 extendAssistant layout delta = case layout.blocks of
   Block {entry = Transcript.Assistant format text, revLines, height, tail = Just previous}
     : older ->
-    Just
-      layout
-        { blocks = extended : older
-        , total = layout.total - replaced + added
-        }
-    where
-      (replaced, rows, next) = Transcript.continueAssistant layout.width previous delta
-      added = length rows
-      extended =
-        Block
-          { entry = Transcript.Assistant format (text <> delta)
-          , revLines = reverse rows <> drop replaced revLines
-          , height = height - replaced + added
-          , tail = Just next
+      Just
+        layout
+          { blocks = extended : older
+          , total = layout.total - replaced + added
           }
+      where
+        (replaced, rows, next) = Transcript.continueAssistant layout.width previous delta
+        added = length rows
+        extended =
+          Block
+            { entry = Transcript.Assistant format (text <> delta)
+            , revLines = reverse rows <> drop replaced revLines
+            , height = height - replaced + added
+            , tail = Just next
+            }
   _ -> Nothing
 
 replaceTool :: Layout -> Text -> Text -> Maybe Layout

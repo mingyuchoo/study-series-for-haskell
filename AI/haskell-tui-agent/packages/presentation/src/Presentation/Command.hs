@@ -214,6 +214,6 @@ help =
     <> concatMap sectionLines sections
     <> [ "Keys:"
        , "  Ctrl-C       cancel the running operation (quit when idle)"
-       , "  PgUp/PgDn    scroll"
+       , "  PgUp/PgDn    scroll (also the mouse wheel)"
        , "  Up/Down      recall earlier input"
        ]

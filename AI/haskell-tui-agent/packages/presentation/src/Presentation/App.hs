@@ -115,6 +115,9 @@ data Model = Model
 data Message
   = Key Key [Modifier]
   | Pasted Text
+  | Wheel Int
+  | HistoryLoaded Provider [Text]
+  | HistoryFailed Error
   | Resized Int Int
   | AgentEvent Event
   | Asked Interaction.Request
@@ -129,6 +132,7 @@ data Message
 
 data Action
   = CheckStatus [Provider]
+  | LoadHistory Provider
   | SignIn Provider Bool
   | SignOut Provider
   | ListModels Provider
@@ -163,7 +167,7 @@ start provider layoutMap size =
       , scroll = 0
       , size
       }
-  , [CheckStatus Provider.all]
+  , [CheckStatus Provider.all, LoadHistory provider]
   )
 
 activity :: Model -> Maybe Text
@@ -337,7 +341,7 @@ switchProvider model provider
             , names = ToolNames.empty
             }
           ("Switched to " <> Provider.displayName provider <> "; started a new session.")
-      , []
+      , [LoadHistory provider]
       )
 
 runsOperation :: Command -> Bool
@@ -564,11 +568,19 @@ withPending model next = case model.phase of
   Idle -> model
 
 scrollDialog :: Model -> Pending -> Int -> Model
-scrollDialog model pending pages =
+scrollDialog model pending pages = scrollDialogLines model pending (pages * dialogCapacity model)
+
+scrollDialogLines :: Model -> Pending -> Int -> Model
+scrollDialogLines model pending rows =
   withPending model pending {offset = max 0 (min limit moved)}
   where
-    moved = dialogOffset model pending + pages * dialogCapacity model
+    moved = dialogOffset model pending + rows
     limit = length (dialogBody model pending.dialog) - dialogCapacity model
+
+wheel :: Model -> Int -> Model
+wheel model rows = case find (dialogOverflows model) (pendingOf model) of
+  Just pending -> scrollDialogLines model pending (negate rows)
+  Nothing -> scroll model rows
 
 permissionKey :: Model -> Interaction.Request -> Key -> [Modifier] -> (Model, [Action])
 permissionKey model request pressed modifiers = case (pendingOf model, pressed) of
@@ -703,6 +715,11 @@ update :: Model -> Message -> (Model, [Action])
 update model = \case
   Key pressed modifiers -> key model pressed modifiers
   Pasted text -> (pasted model text, [])
+  Wheel rows -> (wheel model rows, [])
+  HistoryLoaded provider items
+    | provider == model.provider -> (model {history = items, recall = Nothing}, [])
+    | otherwise -> (model, [])
+  HistoryFailed reason -> (failure model reason, [])
   Resized columns rows -> (resized model (columns, rows), [])
   AgentEvent event -> (agentEvent model event, [])
   Asked request -> asked model request

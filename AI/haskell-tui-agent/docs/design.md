@@ -391,6 +391,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - 답변 형식은 `Prompt.Options.replyFormat`(`Chat.ReplyFormat`)에 있다. `Prompt.instructions`가 `system-prompt.md` 내용 뒤에 형식 지시문을 이어 붙이고, 세 프로토콜은 `systemPrompt` 대신 이 값을 런타임에 넘긴다. Claude와 Antigravity는 지시문을 대화 첫 요청에만 반영하므로 `/format`은 세션을 새로 시작한다.
 - 4 KiB(`maxHighlightBytes`)를 넘는 줄은 상태를 바꾸지 않고 기본 스타일 한 가지로 그린다. 스트리밍 중 마지막 논리 줄은 매 델타마다 처음부터 다시 강조하므로(닫는 기호가 나중에 오면 앞부분 색이 바뀜) 비용이 줄 길이에 비례하는데, 이 상한 덕분에 긴 한 줄은 예전처럼 마지막 행만 다시 감싼다.
 - `Transcript.Line`은 `[Segment {attr, text}]`이다. 줄바꿈은 바이트 범위(`wrapRanges`)를 계산해 구간을 범위별로 자르므로 색이 행 경계를 넘어 이어진다. 사용자·도구·알림·오류 항목은 구간 하나로 기존 색을 그대로 쓴다.
+- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. `infrastructure`는 `time`에 의존하지 않으므로 UTC 시각 문자열은 `epochTime`에서 직접 계산한다.
 - `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
 - `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.

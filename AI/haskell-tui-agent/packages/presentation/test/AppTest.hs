@@ -14,6 +14,7 @@ import Data.Text qualified as Text
 import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
 import Identity.AuthStatus (AuthStatus (AuthStatus))
 import Identity.AuthStatus qualified as AuthStatus
+import Kernel.Error qualified as Error
 import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity (ToolActivity))
@@ -91,7 +92,10 @@ tests :: [TestTree]
 tests =
   [ testCase "startup checks every provider" $ do
       let (model, actions) = initial
-      assertEqual "checks" [App.CheckStatus Provider.all] actions
+      assertEqual
+        "checks"
+        [App.CheckStatus Provider.all, App.LoadHistory Provider.Claude]
+        actions
       assertBool "busy" (App.busy model)
   , testCase "enter sends a turn" $ do
       let (model, actions) = submit idle "hi there"
@@ -122,7 +126,7 @@ tests =
         Transcript.Assistant ReplyFormat.Markdown "Done" : Transcript.Tool {line}
           : Transcript.Assistant ReplyFormat.Markdown "Hello"
           : _ ->
-          assertEqual "tool updated in place" "• Bash completed" line
+            assertEqual "tool updated in place" "• Bash completed" line
         _ -> assertFailure "unexpected transcript"
   , testCase "finished turn keeps the session" $ do
       let (sent, _) = submit idle "hi"
@@ -202,6 +206,55 @@ tests =
         "the tail of the command is shown"
         (any (Text.isInfixOf "| sh") (shownRows (pages <> [end])))
       assertEqual "allow works at the end" [Interaction.Allow] (responses lateActions)
+  , testCase "stored history is recalled and follows the provider" $ do
+      let up = App.Key KUp []
+          contents model = Editor.contents model.editor
+          (loaded, _) = apply idle [App.HistoryLoaded Provider.Claude ["newest", "older"]]
+          (recalled, _) = apply loaded [up, up]
+          (asked, _) = submit loaded "fresh"
+          (afterAsk, _) = apply asked [App.Finished, up, up]
+          (stale, _) = apply loaded [App.HistoryLoaded Provider.Codex ["other"], up]
+          (switched, actions) = submit loaded "/provider codex"
+          (replaced, _) = apply switched [App.HistoryLoaded Provider.Codex ["other"], up]
+          (failed, _) = apply idle [App.HistoryFailed (Error.ProfileUnavailable "denied")]
+      assertEqual "older entry" "older" (contents recalled)
+      assertEqual "new question goes first" "newest" (contents afterAsk)
+      assertEqual "another provider's history is ignored" "newest" (contents stale)
+      assertEqual "switching reloads" [App.LoadHistory Provider.Codex] actions
+      assertEqual "replaced" "other" (contents replaced)
+      assertBool "failure is shown" (isFailure (newest failed))
+  , testCase "the wheel scrolls the transcript within its bounds" $ do
+      let reply = Text.intercalate "\n" (replicate 100 "line")
+          (sent, _) = submit idle "hi"
+          (shown, _) = apply sent [App.AgentEvent (Event.Text reply), App.Finished]
+          (up, actions) = apply shown [App.Wheel 3, App.Wheel 3]
+          (down, _) = apply up [App.Wheel (-3)]
+          (bottom, _) = apply down [App.Wheel (-50)]
+          (top, _) = apply shown [App.Wheel 10000]
+          (short, _) = apply idle [App.Wheel 3]
+      assertEqual "no actions" [] actions
+      assertEqual "up" 6 up.scroll
+      assertEqual "down" 3 down.scroll
+      assertEqual "stops at the newest line" 0 bottom.scroll
+      assertEqual
+        "stops at the oldest line"
+        (Layout.total top.transcript - 21)
+        top.scroll
+      assertEqual "nothing to scroll" 0 short.scroll
+  , testCase "the wheel reads a long request line by line" $ do
+      let (sent, _) = submit idle "hi"
+          command = Text.unwords (replicate 2000 "word")
+          request = Interaction.CommandApproval {command = Just command, reason = Nothing}
+          (asked, _) = apply sent [App.Asked request, App.Armed 1]
+          rows = maybe [] (.rows) . App.dialogView
+          (moved, _) = apply asked [App.Wheel (-3)]
+          (back, _) = apply moved [App.Wheel 3]
+      assertEqual
+        "three lines further"
+        (drop 3 (rows asked))
+        (take (length (rows asked) - 3) (rows moved))
+      assertEqual "and back" (rows asked) (rows back)
+      assertEqual "transcript stays put" 0 moved.scroll
   , testCase "pasted text never answers a permission dialog" $ do
       let (sent, _) = submit idle "hi"
           (asked, _) = apply sent [App.Asked bashRequest, App.Armed 1]

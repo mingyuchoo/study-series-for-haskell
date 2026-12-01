@@ -3,6 +3,7 @@ module Main (main) where
 import AccountTest qualified
 import ChatTest qualified
 import ExecutableTest qualified
+import HistoryTest qualified
 import ParallelTest qualified
 import ProcessTest qualified
 import ProfileTest qualified
@@ -21,6 +22,7 @@ main = do
       [ testGroup "executable" ExecutableTest.tests
       , testGroup "profile" ProfileTest.tests
       , testGroup "system prompt" SystemPromptTest.tests
+      , testGroup "history" HistoryTest.tests
       , testGroup "process" ProcessTest.tests
       , testGroup "rpc" RpcTest.tests
       , testGroup "account" AccountTest.tests

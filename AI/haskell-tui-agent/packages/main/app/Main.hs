@@ -44,8 +44,10 @@ import Infrastructure.ClaudeAccount qualified as ClaudeAccount
 import Infrastructure.ClaudeChat qualified as ClaudeChat
 import Infrastructure.CodexAccount qualified as CodexAccount
 import Infrastructure.CodexChat qualified as CodexChat
+import Infrastructure.History qualified as History
 import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
+import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Infrastructure.RuntimeContext (RuntimeContext (RuntimeContext))
 import Infrastructure.RuntimeContext qualified as RuntimeContext
@@ -82,6 +84,7 @@ data Session = Session
   , parallel :: Parallel
   , post :: App.Message -> IO ()
   , operation :: IORef (Operation (MVar ()) (MVar Interaction.Response))
+  , history :: Bool
   }
 
 defaultTimeout :: Double
@@ -219,8 +222,30 @@ signIn session provider deviceCode =
       True
       (session.post . App.AgentEvent)
 
+withProfile :: Provider -> (Profile -> IO (Either Error a)) -> IO (Either Error a)
+withProfile provider use = guarded $ do
+  root <- Profile.defaultRoot
+  Profile.prepare root provider >>= either (pure . Left) use
+
+loadHistory :: Session -> Provider -> IO ()
+loadHistory session provider =
+  when session.history $
+    withProfile provider History.recent
+      >>= session.post . either App.HistoryFailed (App.HistoryLoaded provider)
+
+recordHistory :: Session -> Provider -> Maybe Text -> Text -> IO ()
+recordHistory session provider sessionId text =
+  when session.history $ do
+    cwd <- getCurrentDirectory
+    withProfile provider (\profile -> History.append profile cwd sessionId text)
+      >>= either (session.post . App.HistoryFailed) pure
+
+historyEnabled :: IO Bool
+historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
+
 perform :: Session -> App.Action -> IO Bool
 perform session = \case
+  App.LoadHistory provider -> loadHistory session provider >> pure True
   App.CheckStatus providers -> do
     runOperation session (checkAll session providers) $ \case
       Right () -> pure ()
@@ -245,6 +270,11 @@ perform session = \case
       (session.post . App.ModelsListed provider)
     pure True
   App.SendTurn conversation text -> do
+    recordHistory
+      session
+      (Conversation.provider conversation)
+      (Conversation.sessionId conversation)
+      text
     runOperation
       session
       ( withContext session (Conversation.provider conversation) $ \context ->
@@ -297,6 +327,7 @@ runApplication = do
   messages <- newTQueueIO
   workers <- workerCount
   operation <- newIORef Operation.idle
+  history <- historyEnabled
   let post = atomically . writeTQueue messages
   Terminal.with $ \terminal ->
     Scope.with $ \scope -> do
@@ -306,6 +337,7 @@ runApplication = do
               , parallel = Parallel.create Parallel.offloadThreshold workers
               , post
               , operation
+              , history
               }
       Scope.fork scope (Terminal.readEvents terminal post)
       race_ (runUi session terminal messages) watchSignals

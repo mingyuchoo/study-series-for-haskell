@@ -149,6 +149,7 @@ library infrastructure
     Infrastructure.CodexChat
     Infrastructure.CodexConnection
     Infrastructure.Executable
+    Infrastructure.History
     Infrastructure.JsonConnection
     Infrastructure.LineChannel
     Infrastructure.Operation
@@ -345,6 +346,7 @@ test-suite infrastructure-test
     ChatTest
     ExecutableTest
     Fixture
+    HistoryTest
     ParallelTest
     ProcessTest
     ProfileTest
