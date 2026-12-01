@@ -1,0 +1,413 @@
+cabal-version: 3.12
+name: haskell-agent
+version: 0.1.0
+synopsis:
+  Claude and ChatGPT/Codex subscription authentication and agent chat through native runtimes
+
+license: BSD-3-Clause
+license-file: LICENSE
+author: mingyuchoo <mingyuchoo@gmail.com>
+maintainer: mingyuchoo <mingyuchoo@gmail.com>
+category: Development
+build-type: Simple
+extra-source-files: packages/protocol/test/fixtures/*.jsonl
+tested-with: GHC ==9.10.3
+
+common shared
+  default-language: GHC2024
+  default-extensions:
+    DuplicateRecordFields
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-export-lists
+    -Wredundant-constraints
+    -Wunused-packages
+
+  build-depends: base ^>=4.20
+
+common threaded
+  ghc-options:
+    -threaded
+    -rtsopts
+    "-with-rtsopts=-N -A16m"
+
+common test
+  import: shared, threaded
+  build-depends: tasty
+
+library kernel
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/kernel/src
+  exposed-modules:
+    Kernel.Error
+    Kernel.Event
+    Kernel.Provider
+    Kernel.ToolActivity
+
+  build-depends:
+    text,
+
+library identity
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/identity/src
+  exposed-modules:
+    Identity.AuthStatus
+    Identity.LoginPolicy
+    Identity.Model
+    Identity.SignIn
+
+  build-depends:
+    haskell-agent:kernel,
+    text,
+
+library chat
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/chat/src
+  exposed-modules:
+    Chat.ClaudePermissionMode
+    Chat.CodexPolicy
+    Chat.Completion
+    Chat.Conversation
+    Chat.Interaction
+    Chat.Prompt
+    Chat.Turn
+
+  build-depends:
+    haskell-agent:kernel,
+    text,
+
+library protocol
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/protocol/src
+  exposed-modules:
+    Protocol.AntigravityProtocol
+    Protocol.AntigravityTurn
+    Protocol.AuthorizationUrl
+    Protocol.ClaudeProtocol
+    Protocol.ClaudeTurn
+    Protocol.CodexProtocol
+    Protocol.CodexRpc
+    Protocol.CodexTurn
+    Protocol.JsonAccess
+    Protocol.JsonLine
+    Protocol.QuestionCodec
+    Protocol.RuntimeEnvironment
+
+  build-depends:
+    aeson,
+    bytestring,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    text,
+
+library application
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/application/src
+  exposed-modules:
+    Application.Contexts.ManageAccount
+    Application.Contexts.SignIn
+    Application.Contexts.TakeTurn
+    Application.Operation
+    Application.Roles.AccountKeeper
+    Application.Roles.Agent
+    Application.Roles.Authorizer
+    Application.Roles.Operator
+
+  build-depends:
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    text,
+
+library infrastructure
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/infrastructure/src
+  exposed-modules:
+    Infrastructure.AntigravityAccount
+    Infrastructure.AntigravityChat
+    Infrastructure.AntigravityConnection
+    Infrastructure.ClaudeAccount
+    Infrastructure.ClaudeChat
+    Infrastructure.ClaudeCli
+    Infrastructure.CodexAccount
+    Infrastructure.CodexChat
+    Infrastructure.CodexConnection
+    Infrastructure.Executable
+    Infrastructure.JsonConnection
+    Infrastructure.LineChannel
+    Infrastructure.Operation
+    Infrastructure.Parallel
+    Infrastructure.Process
+    Infrastructure.Profile
+    Infrastructure.Rpc
+    Infrastructure.RuntimeContext
+    Infrastructure.Scope
+    Infrastructure.SignInDriver
+    Infrastructure.SystemBrowser
+
+  build-depends:
+    aeson,
+    async,
+    bytestring,
+    deepseq,
+    directory,
+    filepath,
+    haskell-agent:application,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    haskell-agent:protocol,
+    parallel,
+    process,
+    stm,
+    text,
+    transformers,
+    unix,
+
+library presentation
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/presentation/src
+  exposed-modules:
+    Presentation.App
+    Presentation.AppInfo
+    Presentation.Approval
+    Presentation.Command
+    Presentation.Editor
+    Presentation.Layout
+    Presentation.Render
+    Presentation.ToolNames
+    Presentation.Transcript
+    Presentation.View
+
+  build-depends:
+    containers,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    text,
+    vty,
+
+executable haskell-agent
+  import: shared, threaded
+  hs-source-dirs: packages/main/app
+  main-is: Main.hs
+  other-modules: Terminal
+  build-depends:
+    async,
+    directory,
+    haskell-agent:application,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:infrastructure,
+    haskell-agent:kernel,
+    haskell-agent:presentation,
+    stm,
+    text,
+    unix,
+    vty,
+    vty-crossplatform,
+
+executable fake-runtime
+  import: shared
+  scope: private
+  hs-source-dirs: packages/infrastructure/fake
+  main-is: Main.hs
+  ghc-options: -threaded
+  build-depends:
+    aeson,
+    bytestring,
+    directory,
+    filepath,
+    process,
+    text,
+    unix,
+
+test-suite kernel-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/kernel/test
+  main-is: Main.hs
+  other-modules:
+    ProviderTest
+
+  build-depends:
+    haskell-agent:kernel,
+    tasty-hunit,
+    text,
+
+test-suite identity-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/identity/test
+  main-is: Main.hs
+  other-modules:
+    LoginPolicyTest
+    SignInTest
+
+  build-depends:
+    haskell-agent:kernel,
+    haskell-agent:identity,
+    tasty-hunit,
+    text,
+
+test-suite chat-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/chat/test
+  main-is: Main.hs
+  other-modules:
+    ConversationTest
+    InteractionTest
+    PolicyTest
+    PromptTest
+    TurnTest
+
+  build-depends:
+    haskell-agent:chat,
+    haskell-agent:kernel,
+    tasty-hunit,
+    text,
+
+test-suite protocol-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/protocol/test
+  main-is: Main.hs
+  other-modules:
+    AntigravityProtocolTest
+    AntigravityTurnTest
+    AuthorizationUrlTest
+    ClaudeProtocolTest
+    ClaudeTurnTest
+    CodexProtocolTest
+    CodexTurnTest
+    Fixture
+    JsonLineTest
+    RuntimeEnvironmentTest
+
+  build-depends:
+    aeson,
+    bytestring,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    haskell-agent:protocol,
+    tasty-hunit,
+    text,
+
+test-suite application-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/application/test
+  main-is: Main.hs
+  other-modules:
+    AuthenticationTest
+    ChatTest
+    OperationTest
+
+  build-depends:
+    haskell-agent:application,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    tasty-hunit,
+    text,
+
+test-suite infrastructure-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/infrastructure/test
+  main-is: Main.hs
+  other-modules:
+    AccountTest
+    ChatTest
+    ExecutableTest
+    Fixture
+    ParallelTest
+    ProcessTest
+    ProfileTest
+    RpcTest
+    Support
+
+  build-tool-depends: haskell-agent:fake-runtime
+  build-depends:
+    aeson,
+    async,
+    bytestring,
+    directory,
+    filepath,
+    haskell-agent:application,
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:infrastructure,
+    haskell-agent:kernel,
+    haskell-agent:protocol,
+    tasty-hunit,
+    text,
+    time,
+    unix,
+
+test-suite presentation-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/presentation/test
+  main-is: Main.hs
+  other-modules:
+    AppTest
+    ApprovalTest
+    CommandTest
+    EditorTest
+    LayoutTest
+    RenderTest
+    TranscriptTest
+    ViewTest
+
+  build-depends:
+    haskell-agent:chat,
+    haskell-agent:identity,
+    haskell-agent:kernel,
+    haskell-agent:presentation,
+    tasty-hunit,
+    tasty-quickcheck,
+    text,
+    vty,
+
+test-suite architecture-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: tests/architecture
+  main-is: Main.hs
+  build-depends:
+    directory,
+    filepath,
+    tasty-hunit,
+
+benchmark haskell-agent-bench
+  import: shared, threaded
+  type: exitcode-stdio-1.0
+  hs-source-dirs: bench
+  main-is: Main.hs
+  ghc-options: -O2
+  build-depends:
+    async,
+    bytestring,
+    haskell-agent:infrastructure,
+    haskell-agent:presentation,
+    haskell-agent:protocol,
+    text,

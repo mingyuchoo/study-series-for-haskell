@@ -1,6 +1,5 @@
 # Stack build artifacts
 .stack-work/
-*.cabal
 stack.yaml.lock
 
 # Haskell artifacts
