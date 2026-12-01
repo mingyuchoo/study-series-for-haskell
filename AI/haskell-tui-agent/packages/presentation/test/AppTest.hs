@@ -1,0 +1,195 @@
+module AppTest (tests) where
+
+import Chat.CodexPolicy qualified as CodexPolicy
+import Chat.Completion (Completion (Completion))
+import Chat.Completion qualified as Completion
+import Chat.Conversation qualified as Conversation
+import Chat.Interaction (Question (Question))
+import Chat.Interaction qualified as Interaction
+import Chat.Prompt qualified as Prompt
+import Data.Maybe (isJust, isNothing, listToMaybe)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
+import Identity.AuthStatus (AuthStatus (AuthStatus))
+import Identity.AuthStatus qualified as AuthStatus
+import Kernel.Event qualified as Event
+import Kernel.Provider qualified as Provider
+import Kernel.ToolActivity (ToolActivity (ToolActivity))
+import Kernel.ToolActivity qualified as ToolActivity
+import Presentation.App qualified as App
+import Presentation.Editor qualified as Editor
+import Presentation.Layout qualified as Layout
+import Presentation.Transcript qualified as Transcript
+import Test.Tasty (TestTree)
+import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
+
+type Run = (App.Model, [App.Action])
+
+initial :: Run
+initial = App.start Provider.Claude Layout.sequential (80, 24)
+
+apply :: App.Model -> [App.Message] -> Run
+apply model = foldl advance (model, [])
+  where
+    advance (current, actions) message =
+      let (next, more) = App.update current message
+       in (next, actions <> more)
+
+idle :: App.Model
+idle = fst (App.update (fst initial) App.Finished)
+
+typed :: Text -> [App.Message]
+typed text = [App.Key (KChar character) [] | character <- Text.unpack text]
+
+enter :: App.Message
+enter = App.Key KEnter []
+
+ctrl :: Char -> App.Message
+ctrl character = App.Key (KChar character) [MCtrl]
+
+submit :: App.Model -> Text -> Run
+submit model text = apply model (typed text <> [enter])
+
+sentText :: [App.Action] -> Maybe Text
+sentText = \case
+  [App.SendTurn _ text] -> Just text
+  _ -> Nothing
+
+responses :: [App.Action] -> [Interaction.Response]
+responses actions = [response | App.Respond response <- actions]
+
+newest :: App.Model -> Maybe Transcript.Entry
+newest = listToMaybe . App.entries
+
+isNotice :: Maybe Transcript.Entry -> Bool
+isNotice = \case
+  Just (Transcript.Notice _) -> True
+  _ -> False
+
+isFailure :: Maybe Transcript.Entry -> Bool
+isFailure = \case
+  Just (Transcript.Failure _) -> True
+  _ -> False
+
+tool :: ToolActivity.Status -> App.Message
+tool status =
+  App.AgentEvent (Event.Tool ToolActivity {id = "t", name = Just "Bash", status})
+
+question :: Text -> Question
+question identifier =
+  Question {id = identifier, text = "Pick?", options = ["A", "B"], multiSelect = False}
+
+bashRequest :: Interaction.Request
+bashRequest = Interaction.ToolPermission {tool = "Bash", input = "{}"}
+
+tests :: [TestTree]
+tests =
+  [ testCase "startup checks every provider" $ do
+      let (model, actions) = initial
+      assertEqual "checks" [App.CheckStatus Provider.all] actions
+      assertBool "busy" (App.busy model)
+  , testCase "enter sends a turn" $ do
+      let (model, actions) = submit idle "hi there"
+      assertEqual "sent" (Just "hi there") (sentText actions)
+      assertEqual "echoed" (Just (Transcript.User "hi there")) (newest model)
+      assertBool "busy" (App.busy model)
+      assertBool "editor cleared" (Editor.isEmpty model.editor)
+  , testCase "busy blocks new operations" $ do
+      let (model, actions) = submit (fst initial) "hi"
+      assertEqual "no actions" [] actions
+      assertBool "notice" (isNotice (newest model))
+  , testCase "text streams into one entry" $ do
+      let (sent, _) = submit idle "hi"
+          (streaming, _) =
+            apply sent [App.AgentEvent (Event.Text "Hel"), App.AgentEvent (Event.Text "lo")]
+          (finished, _) =
+            apply
+              streaming
+              [ tool ToolActivity.Running
+              , tool ToolActivity.Completed
+              , App.AgentEvent (Event.Text "Done")
+              ]
+      assertEqual "joined" (Just (Transcript.Assistant "Hello")) (newest streaming)
+      case App.entries finished of
+        Transcript.Assistant "Done" : Transcript.Tool {line} : Transcript.Assistant "Hello" : _ ->
+          assertEqual "tool updated in place" "• Bash completed" line
+        _ -> assertFailure "unexpected transcript"
+  , testCase "finished turn keeps the session" $ do
+      let (sent, _) = submit idle "hi"
+          completion = Completion {sessionId = "s1", text = "answer"}
+          conversation = Conversation.record sent.conversation "hi" completion
+          (model, _) = apply sent [App.TurnFinished (Right (conversation, completion)), App.Finished]
+      assertEqual "session" (Just "s1") (Conversation.sessionId model.conversation)
+      assertEqual
+        "unstreamed answer shown"
+        (Just (Transcript.Assistant "answer"))
+        (newest model)
+      assertBool "idle" (not (App.busy model))
+  , testCase "permission dialog" $ do
+      let (sent, _) = submit idle "hi"
+          (asked, _) = apply sent [App.Asked bashRequest]
+          (allowed, allowActions) = apply asked [App.Key (KChar 'y') []]
+          (_, denyActions) = apply asked [enter]
+          (_, otherActions) = apply asked [App.Key (KChar 'x') []]
+      assertBool "dialog" (isJust (App.dialog asked))
+      assertEqual "allow" [Interaction.Allow] (responses allowActions)
+      assertBool "closed" (isNothing (App.dialog allowed))
+      assertEqual "enter denies" [Interaction.Deny] (responses denyActions)
+      assertEqual "other keys ignored" [] otherActions
+  , testCase "pasted text never answers a permission dialog" $ do
+      let (sent, _) = submit idle "hi"
+          (asked, _) = apply sent [App.Asked bashRequest]
+          (after, actions) = apply asked [App.Pasted "y\n"]
+      assertEqual "no actions" [] actions
+      assertBool "still asking" (isJust (App.dialog after))
+  , testCase "pasted line breaks become spaces" $ do
+      let (model, actions) = apply idle [App.Pasted "one\ntwo\tthree\ESC"]
+      assertEqual "no actions" [] actions
+      assertEqual "editor" "one two three" (Editor.contents model.editor)
+  , testCase "questions are answered in turn" $ do
+      let (sent, _) = submit idle "hi"
+          (asked, _) =
+            apply sent [App.Asked (Interaction.Questions [question "q1", question "q2"])]
+          (second, first) = submit asked "2"
+          (model, actions) = submit second "other"
+      assertEqual "waits for second" [] first
+      assertEqual
+        "answers"
+        [Interaction.Answers [("q1", ["B"]), ("q2", ["other"])]]
+        (responses actions)
+      assertBool "closed" (isNothing (App.dialog model))
+  , testCase "Ctrl-C cancels then quits" $ do
+      let (working, _) = submit idle "hi"
+          (_, cancelActions) = apply working [ctrl 'c']
+          (typing, _) = apply idle (typed "draft")
+          (cleared, clearActions) = apply typing [ctrl 'c']
+          (_, quitActions) = apply cleared [ctrl 'c']
+      assertEqual "cancel" [App.Cancel] cancelActions
+      assertEqual "clears input" [] clearActions
+      assertBool "input cleared" (Editor.isEmpty cleared.editor)
+      assertEqual "quit" [App.Quit] quitActions
+  , testCase "settings follow the provider" $ do
+      let (rejected, _) = submit idle "/sandbox workspace-write"
+          (switched, _) = submit rejected "/provider codex"
+          (model, _) = submit switched "/sandbox workspace-write"
+      assertBool "rejected on Claude" (isFailure (newest rejected))
+      assertEqual "codex" Provider.Codex model.provider
+      assertEqual
+        "applied"
+        CodexPolicy.WorkspaceWrite
+        (Conversation.options model.conversation).codexPolicy.sandbox
+  , testCase "history is recalled" $ do
+      let (sent, _) = submit idle "/new"
+          (recalled, _) = apply sent [App.Key KUp []]
+          (back, _) = apply recalled [App.Key KDown []]
+      assertEqual "recalled" "/new" (Editor.contents recalled.editor)
+      assertBool "back to empty" (Editor.isEmpty back.editor)
+  , testCase "sign-in results update auth" $ do
+      let (signing, actions) = submit idle "/login"
+          status = AuthStatus {authenticated = True, account = Just "me", authMethod = Nothing}
+          (model, _) =
+            apply signing [App.SignInFinished Provider.Claude (Right status), App.Finished]
+      assertEqual "sign in" [App.SignIn Provider.Claude False] actions
+      assertEqual "signed in" (App.SignedIn status) (App.authOf model Provider.Claude)
+  ]

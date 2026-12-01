@@ -1,0 +1,7 @@
+- arguments:
+    - -XGHC2024
+    - -XDuplicateRecordFields
+    - -XNoFieldSelectors
+    - -XOverloadedRecordDot
+    - -XOverloadedStrings
+    - -XStrictData

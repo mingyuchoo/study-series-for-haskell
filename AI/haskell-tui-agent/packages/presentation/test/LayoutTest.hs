@@ -1,0 +1,89 @@
+module LayoutTest (tests) where
+
+import Data.Maybe (fromJust)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Presentation.Layout (Layout)
+import Presentation.Layout qualified as Layout
+import Presentation.Transcript qualified as Transcript
+import Test.Tasty (TestTree)
+import Test.Tasty.HUnit (assertEqual, testCase)
+import Test.Tasty.QuickCheck
+  ( Gen
+  , chooseInt
+  , elements
+  , forAll
+  , testProperty
+  , vectorOf
+  , withNumTests
+  , (.&&.)
+  , (===)
+  )
+
+alphabet :: [Text]
+alphabet = ["a", "bc", " ", "  ", "세", "界", "\n", "\t", "word", "é"]
+
+chunks :: Gen [Text]
+chunks = do
+  count <- chooseInt (1, 40)
+  vectorOf count $ do
+    pieces <- chooseInt (1, 4)
+    Text.concat <$> vectorOf pieces (elements alphabet)
+
+everything :: Layout -> [Text]
+everything layout = map (.text) (Layout.window layout (Layout.total layout + 1) 0)
+
+streamed :: Int -> [Text] -> Layout
+streamed width = \case
+  [] -> Layout.empty width
+  first : rest ->
+    foldl
+      (\layout chunk -> fromJust (Layout.extendAssistant layout chunk))
+      (Layout.push (Layout.empty width) (Transcript.Assistant first))
+      rest
+
+notices :: Int -> [Transcript.Entry]
+notices count = [Transcript.Notice (Text.pack (show index)) | index <- [0 .. count - 1]]
+
+tests :: [TestTree]
+tests =
+  [ testProperty "incremental wrapping matches full wrapping" $
+      withNumTests 2000 $
+        forAll ((,) <$> chooseInt (1, 24) <*> chunks) $ \(width, pieces) ->
+          let incremental = streamed width pieces
+              full = Layout.ofEntries Layout.sequential width [Transcript.Assistant (Text.concat pieces)]
+           in everything incremental === everything full
+                .&&. Layout.total incremental === Layout.total full
+  , testCase "resize matches a fresh layout" $ do
+      let entries =
+            [ Transcript.Assistant "a long reply that wraps over several rows"
+            , Transcript.Tool {id = "t", line = "Bash running"}
+            , Transcript.User "hello there"
+            , Transcript.Notice "greeting"
+            ]
+          resized = Layout.resize Layout.sequential (Layout.ofEntries Layout.sequential 80 entries) 12
+      assertEqual
+        "lines"
+        (everything (Layout.ofEntries Layout.sequential 12 entries))
+        (everything resized)
+  , testCase "parallel map gives the same layout" $ do
+      let reversedTwice = Layout.Map (\apply items -> reverse (map apply (reverse items)))
+          entries = notices 50
+      assertEqual
+        "lines"
+        (everything (Layout.ofEntries Layout.sequential 20 entries))
+        (everything (Layout.ofEntries reversedTwice 20 entries))
+  , testCase "replacing a tool keeps the total consistent" $ do
+      let layout =
+            Layout.ofEntries
+              Layout.sequential
+              10
+              [Transcript.Tool {id = "t", line = "short"}, Transcript.Notice "n"]
+          replaced = fromJust (Layout.replaceTool layout "t" "a much longer tool line")
+      assertEqual "total" (length (everything replaced)) (Layout.total replaced)
+      assertEqual "missing tool" Nothing (Layout.replaceTool layout "x" "-")
+  , testCase "window shows the scrolled slice" $ do
+      let layout = Layout.ofEntries Layout.sequential 20 (notices 10)
+      assertEqual "newest" ["1", "0"] (map (.text) (Layout.window layout 2 0))
+      assertEqual "scrolled" ["3", "2"] (map (.text) (Layout.window layout 2 2))
+  ]

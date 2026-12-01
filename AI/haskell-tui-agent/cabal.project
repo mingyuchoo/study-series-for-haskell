@@ -1,0 +1,5 @@
+packages: .
+tests: True
+
+package haskell-agent
+  ghc-options: -Werror

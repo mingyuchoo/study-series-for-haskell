@@ -1,0 +1,144 @@
+module Presentation.View
+  ( render
+  ) where
+
+import Chat.Conversation qualified as Conversation
+import Chat.Prompt qualified as Prompt
+import Data.Maybe (fromMaybe, maybeToList)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Graphics.Vty.Attributes (Attr)
+import Graphics.Vty.Attributes qualified as Attributes
+import Graphics.Vty.Image (Image)
+import Graphics.Vty.Image qualified as Image
+import Identity.AuthStatus qualified as AuthStatus
+import Kernel.Provider qualified as Provider
+import Presentation.App (Model)
+import Presentation.App qualified as App
+import Presentation.AppInfo qualified as AppInfo
+import Presentation.Approval qualified as Approval
+import Presentation.Editor qualified as Editor
+import Presentation.Layout qualified as Layout
+import Presentation.Transcript qualified as Transcript
+
+lineImage :: Int -> Attr -> Text -> Image
+lineImage width attr text = Image.text' attr (Transcript.fitRight text width)
+
+bar :: Int -> Attr -> Text -> Image
+bar width attr text =
+  Image.horizCat [label, Image.charFill attr ' ' (width - Image.imageWidth label) 1]
+  where
+    label = lineImage width attr text
+
+foreground :: Attributes.Color -> Attr
+foreground = Attributes.withForeColor Attributes.defAttr
+
+authSummary :: App.Auth -> Text
+authSummary = \case
+  App.Unknown -> "checking…"
+  App.SignedIn status -> maybe "signed in" ("signed in as " <>) status.account
+  App.SignedOut -> "signed out"
+  App.Unavailable -> "unavailable"
+
+shortSession :: Text -> Text
+shortSession session
+  | Text.length session > 12 = Text.take 12 session <> "…"
+  | otherwise = session
+
+header :: Model -> Int -> Image
+header model width =
+  bar
+    width
+    (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
+    (Text.intercalate " · " fields)
+  where
+    options = Conversation.options model.conversation
+    session =
+      maybe
+        "new session"
+        (\current -> "session " <> shortSession current)
+        (Conversation.sessionId model.conversation)
+    fields =
+      [ " " <> AppInfo.name
+      , Provider.displayName model.provider
+      , authSummary (App.authOf model model.provider)
+      , "model " <> fromMaybe "default" options.model
+      , session
+      ]
+
+dialogLines :: App.Dialog -> [Text]
+dialogLines = \case
+  App.Permission request ->
+    Approval.describe request
+      <> ["Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"]
+  App.Questions {remaining = question : _} ->
+    Approval.questionLines question <> ["Type an answer and press Enter (Esc: cancel)"]
+  App.Questions {remaining = []} -> []
+
+dialogImage :: Int -> App.Dialog -> Image
+dialogImage width current = Image.vertCat (lineImage width attr (Text.replicate width "-") : rows)
+  where
+    attr = foreground Attributes.brightMagenta
+    rows =
+      [lineImage width attr row | line <- dialogLines current, row <- Transcript.sanitize line]
+
+statusLine :: Model -> Int -> Image
+statusLine model width =
+  bar
+    width
+    (foreground Attributes.brightBlack `Attributes.withStyle` Attributes.reverseVideo)
+    text
+  where
+    text = case (App.dialog model, App.activity model) of
+      (Just _, _) -> " Waiting for your answer"
+      (Nothing, Just activity) -> " " <> activity <> "… (Ctrl-C to cancel)"
+      (Nothing, Nothing)
+        | model.scroll > 0 ->
+            " Scrolled up " <> Text.pack (show model.scroll) <> " lines (PgDn to return)"
+        | otherwise -> " Enter: send · /help: commands · Ctrl-C: quit"
+
+prompt :: Text
+prompt = "› "
+
+inputLine :: Model -> Int -> (Image, Int)
+inputLine model width =
+  ( Image.horizCat
+      [ Image.text'
+          (foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold)
+          prompt
+      , Image.text' Attributes.defAttr visibleBefore
+      , Image.text' Attributes.defAttr visibleAfter
+      ]
+  , cursor
+  )
+  where
+    before = Editor.beforeCursor model.editor
+    after = Text.drop (Text.length before) (Editor.contents model.editor)
+    room = max 1 (width - Transcript.textWidth prompt - 1)
+    visibleBefore = Transcript.fitLeft before room
+    cursor = Transcript.textWidth prompt + Transcript.textWidth visibleBefore
+    visibleAfter = Transcript.fitRight after (width - cursor)
+
+transcript :: Model -> Int -> Int -> Image
+transcript model width height =
+  Image.resizeHeight
+    height
+    (Image.pad 0 (max 0 (height - Image.imageHeight image)) 0 0 image)
+  where
+    visible = Layout.window model.transcript height model.scroll
+    image = Image.vertCat [lineImage width line.attr line.text | line <- visible]
+
+render :: Model -> (Image, (Int, Int))
+render model = (Image.resizeHeight height image, (cursor, height - 1))
+  where
+    width = max 10 (fst model.size)
+    height = max 4 (snd model.size)
+    dialog = dialogImage width <$> App.dialog model
+    dialogHeight = maybe 0 Image.imageHeight dialog
+    (input, cursor) = inputLine model width
+    bodyHeight = max 1 (height - 3 - dialogHeight)
+    image =
+      Image.vertCat $
+        [header model width, transcript model width bodyHeight]
+          <> maybeToList dialog
+          <> [statusLine model width, input]

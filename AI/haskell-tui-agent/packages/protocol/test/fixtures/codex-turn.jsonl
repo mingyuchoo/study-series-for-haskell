@@ -1,0 +1,10 @@
+{"method":"turn/started","params":{"threadId":"codex-session","turn":{"id":"turn1"}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"other","turnId":"turn1","delta":"wrong"}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"turn1","item":{"type":"commandExecution","id":"cmd-1","command":"ls","status":"inProgress"}}}
+{"id":"approval-1","method":"item/commandExecution/requestApproval","params":{"threadId":"codex-session","turnId":"turn1","itemId":"cmd-1","command":"ls","reason":"list files"}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"turn1","item":{"type":"commandExecution","id":"cmd-1","command":"ls","status":"completed","exitCode":0}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"turn1","item":{"type":"agentMessage","id":"msg-1"}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"codex-session","turnId":"turn1","delta":"Hello "}}
+{"method":"item/agentMessage/delta","params":{"threadId":"codex-session","turnId":"turn1","delta":"세계"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"codex-session","turnId":"turn2","delta":"stale"}}
+{"method":"turn/completed","params":{"threadId":"codex-session","turn":{"id":"turn1","status":"completed"}}}

@@ -1,0 +1,449 @@
+# haskell-agent 설계: Claude·Codex·Antigravity 인증과 간단한 에이전트 채팅
+
+## 1. 목표와 범위
+
+OCaml로 작성한 `ocaml-agent`를 Haskell(GHC 9.10.3)로 옮긴다. `ocaml-agent`는 `gpui-agent`(Rust)의 **구독 계정 인증**과 **스트리밍 대화** 중 Claude, ChatGPT/Codex, Antigravity 부분을 옮긴 것이고, 이 문서는 그 설계를 Haskell 기준으로 다시 적은 것이다. 결과물은 터미널 UI 애플리케이션 하나다.
+
+### 포함
+
+| 기능 | Claude | Codex | Antigravity |
+| --- | --- | --- | --- |
+| 로그인 | `claude auth login` 출력에서 OAuth URL 추출 → 브라우저 열기 | `codex app-server` JSON-RPC `account/login/start` (브라우저 / 디바이스 코드) | `agy acp` ACP `authenticate`(`oauth-personal`). 런타임이 브라우저를 직접 연다 |
+| 상태 | `claude auth status --json` | `account/read` | `session/list` (`-32000`이면 로그아웃 상태) |
+| 로그아웃 | `claude auth logout` | `account/logout` | `logout` |
+| 모델 목록 | 고정 별칭 `sonnet`·`opus`·`haiku` | `model/list` (커서 페이지네이션) | `session/new` 응답의 `models.availableModels` (조회 후 `session/close`) |
+| 채팅 턴 | `claude -p --output-format stream-json …` | `thread/start` → `turn/start` | `session/new` → (`session/set_model`) → `session/prompt` |
+| 대화 이어가기 | `--resume <session_id>` | `thread/resume` | `session/resume` |
+| 도구 승인 | `control_request`/`can_use_tool` → TUI 대화상자 | `item/commandExecution/requestApproval` 등 → TUI 대화상자 | `session/request_permission` → TUI 대화상자 |
+
+### 제외
+
+Antigravity 권한 모드(`session/set_mode`)·디바이스 코드 로그인, HTTP/MCP 서버, 내구성 잡 큐, SQLite 대화 이력, 지침(AGENTS.md)·스킬·플러그인, MCP 서버 주입과 MCP OAuth, 첨부 파일·이미지, Codex 실시간 steering, 사용량 집계, 데스크톱/웹 UI, Windows 지원.
+설계는 이후 이 기능들을 **어댑터 추가**로 붙일 수 있도록 포트 경계를 남긴다.
+
+## 2. 핵심 결정
+
+| # | 결정 | 근거 |
+| --- | --- | --- |
+| D1 | **네이티브 CLI를 자식 프로세스로 구동**한다. OAuth·토큰 갱신·API 호출을 직접 구현하지 않는다. | 구독 인증은 각 제공자 CLI만 공식 지원하며 토큰 형식·갱신 정책을 소유하지 않아도 된다. |
+| D2 | 제공자별 **격리 프로필**: `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `agy acp --gemini-dir`을 `~/.haskell-agent/<provider>`(권한 0700)로 지정한다. | 사용자의 기존 CLI 프로필과 `ocaml-agent` 프로필을 건드리지 않는다. |
+| D3 | 자식 환경에서 API 키 계열 변수를 **제거**한다 (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` 등). | 구독 계정이 아닌 경로로 새는 것을 막는다. |
+| D4 | 동시성은 **GHC 경량 스레드**(`async`, `stm`)를 쓴다. 자원 수명은 `Infrastructure.Scope`로 묶고, 취소는 비동기 예외로 전달한다. CPU 병렬성은 스파크(`parallel`)와 별도 스레드로 나눈다(4.6). | stdout/stderr 동시 읽기, 취소 시 자식 종료, 타임아웃(`System.Timeout`)을 콜백 없이 표현한다. 승인 요청에 대한 사용자 응답은 블로킹 호출로 모델링한다. |
+| D5 | JSON은 `aeson`, 터미널 UI는 `vty`(순수 이미지·키 타입)와 `vty-crossplatform`(입출력), 테스트는 `tasty`. 명령줄 인터페이스는 두지 않는다. | `vty`가 raw 모드·대체 화면·붙여넣기 모드·키 해석·크기 변경 이벤트를 맡는다. |
+| D6 | 프로토콜 인코딩/디코딩은 **I/O 없는 순수 모듈**로 분리한다. | 녹화된 JSONL 픽스처만으로 프로토콜을 단위 테스트할 수 있다. |
+| D7 | 오류는 예외 대신 `Either Error a`로 경계를 넘긴다. 비동기 예외(취소·타임아웃)만 예외로 전파한다. | 명시적 오류 처리 규칙. 어댑터 내부에서만 `ExceptT Error IO`로 합성한다. |
+| D8 | 소스에 주석을 쓰지 않고 모든 모듈에 export 목록을 둔다. | 원본 규칙과 동일. `-Wmissing-export-lists` + `-Werror`와 아키텍처 테스트가 강제한다. |
+| D9 | 문자열은 `Text`, 와이어 바이트는 `ByteString`, 파일 경로는 `FilePath`. `StrictData`를 전역으로 켠다. | 길이 상한은 UTF-8 바이트 기준으로 검사한다. 스트리밍 상태에 thunk가 쌓이지 않게 한다. |
+| D10 | 레코드는 `DuplicateRecordFields` + `NoFieldSelectors` + `OverloadedRecordDot`로 쓴다. | `id`·`text`·`sessionId` 같은 필드 이름을 여러 타입에서 쓰고 `value.field`로 접근한다. |
+
+## 3. 저장소 구조
+
+cabal 패키지 하나(`haskell-agent.cabal`)에 **바운디드 컨텍스트별·계층별 내부 라이브러리**를 둔다. 각 라이브러리의 `build-depends`가 계층 경계이고, 이 경계는 `tests/architecture`가 강제한다.
+
+```
+haskell-agent/
+├── haskell-agent.cabal          ; 내부 라이브러리 7개, 실행 파일 2개, 테스트 8개, 벤치 1개
+├── cabal.project                ; -Werror, tests: True
+├── cabal.project.freeze         ; 의존성 버전 고정
+├── Makefile
+├── fourmolu.yaml, .hlint.yaml   ; 포맷·린트 설정
+├── docs/design.md
+├── scripts/                     ; run.sh, release.sh
+├── tests/architecture/          ; 의존성 방향·순수성·주석 금지 규칙 검사
+├── bench/                       ; 성능 측정(make bench)
+└── packages/
+    ├── kernel/                  ; 공유 커널. 의존성: 없음
+    │   └── src/Kernel/          Provider Error ToolActivity Event
+    ├── identity/                ; 바운디드 컨텍스트 "계정". 의존성: kernel
+    │   └── src/Identity/        AuthStatus LoginPolicy Model SignIn(상태 머신)
+    ├── chat/                    ; 바운디드 컨텍스트 "대화". 의존성: kernel
+    │   └── src/Chat/            Prompt Interaction Completion Conversation Turn(상태 머신)
+    │                            ClaudePermissionMode CodexPolicy
+    ├── protocol/                ; 순수 와이어 코덱 + 제공자별 순수 상태 머신
+    │   └── src/Protocol/        JsonLine JsonAccess QuestionCodec AuthorizationUrl
+    │                            RuntimeEnvironment ClaudeProtocol CodexProtocol
+    │                            ClaudeTurn CodexTurn CodexRpc
+    │                            AntigravityProtocol AntigravityTurn
+    ├── application/             ; DCI: 역할과 컨텍스트. 의존성: kernel identity chat
+    │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer}
+    │                            Contexts/{SignIn,ManageAccount,TakeTurn}
+    │                            Operation(작업 수명주기 상태 머신)
+    ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
+    │   ├── src/Infrastructure/  Scope Operation Profile Executable Process LineChannel
+    │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver
+    │   │                        ClaudeCli ClaudeAccount ClaudeChat
+    │   │                        CodexConnection CodexAccount CodexChat
+    │   │                        AntigravityConnection AntigravityAccount AntigravityChat
+    │   │                        SystemBrowser
+    │   └── fake/Main.hs         ; 테스트용 가짜 런타임(scope: private 실행 파일)
+    ├── presentation/            ; 순수 TUI (Elm 방식 model/update/view)
+    │   └── src/Presentation/    App View Layout Command Editor Transcript Render
+    │                            Approval ToolNames AppInfo
+    └── main/                    ; 조합 루트. 유일한 공개 실행 파일
+        └── app/                 Main.hs Terminal.hs
+```
+
+### 의존성 방향
+
+```
+                    main (app, 부수효과: IO·스레드·터미널)
+                   ╱        │          ╲
+       infrastructure   presentation    application
+        │      │  ╲          │         ╱
+        │  protocol ╲        │        ╱
+        │      │     ╲       │       ╱
+        └──────┴──▶ identity   chat ◀─┘      (서로 모름: 낮은 결합)
+                         ╲    ╱
+                         kernel
+```
+
+- 화살표는 모두 안쪽(`kernel`)을 향한다. `identity`와 `chat`은 서로 의존하지 않는다.
+- `kernel`·`identity`·`chat`·`protocol`·`application`·`presentation`은 `async`·`stm`·`process`·`unix`·`directory`·`vty-crossplatform`·`vty-unix`·`infrastructure`에 의존하지 않는다. 라이브러리마다 허용된 의존성 목록이 있고, 목록에 없는 패키지를 추가하면 테스트가 실패한다.
+- 같은 순수 라이브러리들의 소스에는 `IO`·`IORef`·`MVar`·`TVar`·`STM`·`ST`·`STRef`·`unsafePerformIO`·`unsafeDupablePerformIO`·`unsafeInterleaveIO`·`unsafeCoerce`·`trace`가 나오지 않는다.
+- 공개 실행 파일은 `packages/main/app`의 `haskell-agent` 하나뿐이다. 가짜 런타임은 `scope: private`이다.
+- [`tests/architecture`](../tests/architecture/Main.hs)가 위 규칙을 `haskell-agent.cabal`의 `build-depends`와 소스 스캔으로 검사한다.
+
+## 4. 설계 원칙: DDD · DCI · 함수형 · ADT 상태 머신
+
+### 4.1 도메인 주도 설계 (DDD)
+
+| 바운디드 컨텍스트 | 라이브러리 | 유비쿼터스 언어 | 애그리거트/값 객체 |
+| --- | --- | --- | --- |
+| 공유 커널 | `kernel` | 제공자, 오류, 도구 활동, 에이전트 이벤트 | `Provider`, `Error`, `Event`, `ToolActivity` |
+| 계정 | `identity` | 로그인, 인증 상태, 링크 제시, 검증 | `AuthStatus`, `Model`, **`SignIn`** |
+| 대화 | `chat` | 프롬프트, 턴, 승인 요청, 대화 이어가기 | **`Conversation`**(애그리거트 루트, 생성자 비공개), `Prompt`, `Interaction`, **`Turn`** |
+
+- 도메인 불변식은 생성·전이 함수 안에 있다: `Prompt.validate`, `Interaction.validateQuestions`, `LoginPolicy.validate`, `SignIn.accept`(로그인 완료 후 미인증이면 `LoginFailed`), `SignIn.resume`(이미 인증된 계정은 로그인 흐름을 건너뜀), `SignIn.conclude`(끝나지 않은 흐름은 실패로 확정), `AuthStatus.requireSignedIn`(턴 시작 전 인증 요구).
+- 로그인 정책(`LoginPolicy.validate`)은 `SignIn` 컨텍스트 한 곳에서만 검사한다. 어댑터(`*Account`)는 정책을 다시 판단하지 않는다.
+- 프로토콜(와이어 형식)은 도메인 바깥 `protocol`이 맡는 **부패 방지 계층(ACL)** 이다. 제공자 JSON은 여기서 도메인 신호로 번역된다.
+
+### 4.2 DCI (Data · Context · Interaction)
+
+- **Data**: `identity`·`chat`의 불변 값. 행위 없이 데이터와 불변식만 가진다.
+- **Role**: `Application.Roles.*`의 함수 레코드. 모나드 `m`에 다형이라 누가 어떤 효과로 그 역할을 연기하는지 모른다.
+
+  | 역할 | 책임 | 연기자(조합 루트가 `m = IO`로 주입) |
+  | --- | --- | --- |
+  | `AccountKeeper m` | 로그인·상태·로그아웃·모델 목록 | `ClaudeAccount`, `CodexAccount`, `AntigravityAccount` |
+  | `Agent m` | 프롬프트에 답하며 이벤트를 흘리고 결정을 묻는다 | `ClaudeChat`, `CodexChat`, `AntigravityChat` |
+  | `Operator m` | 이벤트를 보고(`emit`), 승인 요청에 답한다(`respond`) | TUI 세션(`main`) |
+  | `Authorizer m` | 인증 링크를 사용자 브라우저로 연다 | `SystemBrowser` |
+
+- **Context**: `Application.Contexts.*`. 유스케이스마다 역할들의 협력을 기술하고 `Monad m`만 요구한다.
+
+  | 컨텍스트 | 협력 |
+  | --- | --- |
+  | `SignIn.run keeper authorizer deviceCode openBrowser emit` | Keeper가 정책을 통과 → 로그인하며 링크를 내면 Authorizer가 표시·열기(실패 시 `Status` 안내만 추가하고 로그인은 계속) → `SignIn.accept`로 결과 검증 |
+  | `ManageAccount` | Keeper에게 상태·로그아웃·모델 목록 위임 |
+  | `TakeTurn.run agent operator conversation text` | Conversation이 프롬프트를 작성 → `Prompt.validate` → Agent가 Operator와 협력하며 답 → Conversation이 턴을 기억. 잘못된 입력은 런타임을 시작하지 않는다 |
+
+### 4.3 함수형 프로그래밍
+
+- 순수 계층의 함수에는 `IO`가 없다. OCaml 원본은 "의존 패키지와 소스 스캔"으로 순수성을 지켰지만, Haskell에서는 타입이 먼저 강제하고 아키텍처 테스트가 한 번 더 확인한다.
+- `application`은 효과를 쓰되 구체 모나드를 모른다(`Monad m =>`). 테스트는 `IORef`로 호출을 기록하는 `IO` 레코드를 주입한다.
+- 오류는 `Either Error a`이고 `Either` 모나드의 `do`로 합성한다(원본의 `Result_syntax` 모듈은 필요 없어졌다).
+- 부수효과(프로세스·파이프·잠금·시계·터미널)는 `infrastructure`와 `main`에만 있다. 이 계층은 **명령을 해석**할 뿐 결정을 내리지 않는다.
+
+### 4.4 ADT 상태 머신과 순수 전이 함수
+
+모든 장기 실행 흐름은 같은 모양을 따른다.
+
+```haskell
+data State   -- 가능한 단계만 표현
+data Input   -- 바깥에서 들어오는 사실
+data Command -- 해석기가 실행할 부수효과 기술
+step :: State -> Input -> (State, [Command])  -- 순수
+need :: State -> Need                          -- 다음에 필요한 입력
+```
+
+| 머신 | 위치 | 상태 | 입력 → 명령 |
+| --- | --- | --- | --- |
+| `Identity.SignIn` | identity | `AwaitingLink` → `LinkShown` → `Verifying` → `SignedIn` \| `Failed` | `LinkOffered`(같은 URL은 무시) · `RuntimeSucceeded` · `StatusRead` · `Broke` → `[Event]` |
+| `Chat.Turn` | chat | `Streaming{sessionId, chunks, streamed}` → `Completed` \| `Failed` | `SessionOpened` · `TextStreamed` · `ToolReported` · `Finished{summary}` · `Broke` → `[Event]` |
+| `Protocol.ClaudeTurn` | protocol | `Initializing{held}` → `Conversing Turn` ⇄ `Deciding{resume}` → `Closing` → `Halted` | `Received json` · `Decided response` · `Exited` → `Send` · `Emit` · `CloseInput` |
+| `Protocol.CodexTurn` | protocol | `CheckingAccount` → `OpeningThread` → `StartingTurn` → `Following` ⇄ `Deciding` → `Halted` | `Received json` · `Decided response` → `Send` · `Emit` |
+| `Protocol.AntigravityTurn` | protocol | `OpeningSession` → (`SelectingModel`) → `Prompting` ⇄ `Deciding` → `Halted` | `Received json` · `Decided response` → `Send` · `Emit` |
+| `Application.Operation` | application | `Idle` → `Running{cancel}` ⇄ `Asking{cancel, answer}` → `Idle` | `Started` · `Asked` · `Answered` · `Cancelled` · `Finished` → `None` \| `Cancel` \| `Answer` |
+| `Presentation.App` | presentation | `Phase = Idle \| Working{activity, pending}`, `Reply = Silent \| Streaming \| Interrupted` | `Message` → `[Action]` |
+
+- 제공자 머신은 도메인 `Chat.Turn`을 **내장**하고 와이어 메시지를 도메인 신호로 번역한다(Claude: 초기화 전 메시지 보류 후 재생, Codex: JSON-RPC 응답 상관관계와 알림 보류는 순수 `CodexRpc` 값으로).
+- 해석기(`ClaudeChat`·`CodexChat`·`AntigravityChat`)는 같은 루프를 돈다: 명령 실행 → `need`에 따라 한 줄 읽기 / `Operator.respond` 호출 / 프로세스 종료 대기 → `step`. 판단 로직은 하나도 없다.
+- 로그인 해석기(`*Account`)는 공용 `SignInDriver.advance`(전이 + 이벤트 방출)로 `Identity.SignIn`을 돌린다.
+- 조합 루트(`main`)의 취소·승인 응답 슬롯은 `Application.Operation` 값 하나로 표현한다. `main`은 `MVar`를 매개변수로 넣어 `step`을 호출하고, 반환된 `Release`에 담긴 `MVar`만 채운다. 가변 상태는 이 `IORef` 하나뿐이고 UI 스레드와 작업 스레드가 원자적으로 갱신한다.
+- "작업 없이 열린 대화상자"처럼 **불가능한 상태**는 ADT로 표현할 수 없게 했다.
+
+### 4.5 도메인 모델 시그니처 (요약)
+
+```haskell
+-- kernel
+data Provider = Claude | Codex | Antigravity      -- ofText는 별칭 chatgpt(Codex), agy(Antigravity)도 받는다
+data Error = RuntimeNotFound Text | SignedOut Provider | ... ; toMessage :: Error -> Text
+data Event = Authorization {url, code} | Session Text | Text Text | Tool ToolActivity | Status Text
+
+-- identity
+data AuthStatus = AuthStatus {authenticated :: Bool, account :: Maybe Text, authMethod :: Maybe Text}
+data SignIn = AwaitingLink | LinkShown {url, code} | Verifying | SignedIn AuthStatus | Failed Error
+step   :: SignIn -> Signal -> (SignIn, [Event])
+accept :: AuthStatus -> Either Error AuthStatus
+
+-- chat
+data Conversation                                  -- 애그리거트 루트, 생성자 비공개
+start  :: Maybe Text -> Provider -> Prompt.Options -> Conversation
+prompt :: Conversation -> Text -> Prompt
+record :: Conversation -> Text -> Completion -> Conversation
+data Turn = Streaming {..} | Completed Completion | Failed Error
+step   :: Turn -> Signal -> (Turn, [Event])
+```
+
+### 4.6 동시성과 병렬성
+
+이 앱의 시간은 대부분 **자식 프로세스 I/O 대기**에 쓰인다. 측정(`make bench`)으로 확인한 병목만 다음 세 가지로 나눠 다룬다.
+
+| 종류 | 도구 | 적용 위치 |
+| --- | --- | --- |
+| 알고리즘 | 순수 캐시 `Presentation.Layout` | 블록별 줄바꿈 결과·높이·전체 줄 수를 불변 값으로 보관한다. 스트리밍 델타는 **마지막 행만** 다시 감싼다(탐욕적 줄바꿈은 확정된 행이 바뀌지 않으므로 전체를 다시 감싼 결과와 같다. QuickCheck 2,000건 동등성 테스트로 검증). 스크롤 한계는 O(1)이다 |
+| I/O 동시성 | GHC 경량 스레드 | 시작 시 세 제공자의 상태 확인을 `mapConcurrently_`로 동시에 실행. 프로세스 stdout/stderr 읽기는 스코프에 묶인 스레드 |
+| CPU 병렬성 | `Infrastructure.Parallel` | ① **JSON 디코딩 파이프라인**: `JsonConnection`이 64 KiB 이상 줄을 별도 스레드에서 `force`까지 디코딩하고, 대기 동작을 FIFO 큐(용량 64)에 넣는다. 여러 줄이 병렬로 디코딩되지만 소비 순서는 보존된다. ② **리사이즈 재배치**: `Layout.resize`에 스파크 기반 병렬 `map`(`parListChunk`)을 주입한다 |
+
+- 병렬로 실행되는 작업(`JsonLine.decode`, `Transcript.entryLines`)은 모두 **순수 함수**라서 데이터 경쟁이 없다.
+- 순수 계층은 병렬성을 모른다. `Layout.Map`은 `newtype Map = Map (forall a b. (a -> b) -> [a] -> [b])` 전략 값이고, 기본값은 `map`이다. `Parallel.map`이 순수 함수(스파크)라서 `unsafePerformIO` 없이 조합 루트가 주입한다.
+- 워커 수는 `min 8 (프로세서 수 - 1)`이다. `HASKELL_AGENT_DOMAINS=0`이면 순차 실행한다. 실행 파일은 `-threaded -with-rtsopts=-N`으로 빌드한다.
+- 작은 입력(32개 이하 목록, 64 KiB 미만 줄)은 호출한 스레드에서 바로 처리한다.
+- 지연 평가 때문에 병렬 작업은 결과를 명시적으로 평가한다: 디코딩은 `force`, 재배치는 `rseq`(블록의 필드가 엄격하고 높이 계산이 줄 목록의 뼈대를 강제한다).
+
+측정 결과(Apple Silicon 12코어, 워커 8개, `make bench`). "기준"은 캐시·병렬화 없는 구현이다.
+
+| 항목 | 기준 | 최적화 |
+| --- | --- | --- |
+| 스크롤 한계 계산(항목 2,000개) | 53 ms | < 0.01 ms (O(1)) |
+| 스트리밍 델타 3,000개 + 화면 창 계산 | 2,400 ms | 18 ms (×130) |
+| 리사이즈 재배치(항목 2,000개) | 84–93 ms | 18 ms (×5) |
+| 4 MiB JSON 줄 16개 디코딩 | 285 ms | 59–65 ms (×4.5) |
+| 8 MiB 줄 디코딩 중 1 ms 타이머의 최대 지연 | 3–6 ms | 3–7 ms |
+
+마지막 항목은 OCaml 원본에서 큰 차이(61 ms → 1.8 ms)가 났던 부분이다. GHC는 선점형 스레드와 여러 캐퍼빌리티를 쓰므로 같은 스레드에서 디코딩해도 다른 스레드가 멈추지 않아, 여기서는 별도 스레드로 옮기는 효과가 측정 잡음 수준이다. 남는 지연은 주로 GC 일시 정지다.
+
+## 5. 프로토콜 코덱 (`packages/protocol`, 순수)
+
+| 모듈 | 책임 |
+| --- | --- |
+| `JsonLine` | 한 줄(`ByteString`, 최대 16 MiB) → 객체인 `Value` 검증, 값 → 줄 인코딩 |
+| `JsonAccess` | 예외 없는 필드 접근(`member`, `path`, `requiredString`)과 값 생성 도우미 |
+| `QuestionCodec` | Claude(질문 문장이 ID)·Codex(`id` 필드) 질문 목록 디코딩 |
+| `AuthorizationUrl` | Claude 로그인 출력에서 `https://(claude.com\|claude.ai\|platform.claude.com)/…oauth/authorize`만 추출(OSC 8 하이퍼링크 이스케이프 처리), Codex URL 검증. `Text`로 직접 파싱한다: `https://` 접두, `@` 없음, 포트 없음 또는 443, 호스트 완전 일치 |
+| `RuntimeEnvironment` | 제공자별 제거할 환경 변수 목록과 추가 변수 계산(Claude: `CLAUDE_CONFIG_DIR`·`DISABLE_AUTOUPDATER`·`DISABLE_UPDATES`, Codex: `CODEX_HOME`, Antigravity: 없음). 이름은 대소문자를 구분하지 않고 비교한다. 입력·출력은 `(이름, 값)` 쌍 목록 |
+| `ClaudeProtocol` | `initialize` control_request, `user` 메시지, `control_response`(allow/deny/answers) 인코딩. `system/init`, `stream_event … text_delta`, `result`, `control_request can_use_tool` 디코딩. `auth status --json` 파싱 |
+| `CodexProtocol` | JSON-RPC 요청/알림/응답 인코딩, 메시지 분류(`Response`, `Notification`, `ServerRequest`), 계정·로그인·모델·스레드·턴 결과 디코딩, 승인 요청 → `Interaction.Request`, 승인 응답 인코딩 |
+| `ClaudeTurn` | Claude stream-json 턴의 순수 상태 머신. 초기화 응답 전 메시지 보류·재생(최대 1024), 권한 요청 대기, 종료 대기 |
+| `CodexRpc` | JSON-RPC 요청 ID 발급과 알림 보류 큐(최대 1024)를 불변 값으로 관리 |
+| `CodexTurn` | Codex 턴의 순수 상태 머신. 계정 확인 → 스레드 열기 → 턴 시작 → 알림 추적, 서버 요청은 결정 대기 |
+| `AntigravityProtocol` | ACP 요청 인코딩(`"jsonrpc":"2.0"` 봉투), 초기화·세션·모델·업데이트·중단 사유 디코딩, 권한 요청과 응답 |
+| `AntigravityTurn` | Antigravity 턴의 순수 상태 머신 |
+
+`aeson`은 객체 키 순서를 보존하지 않는다(정렬해서 인코딩한다). 와이어 의미는 같고, 도구 승인 대화상자에 보이는 입력 JSON만 키 정렬 순서로 표시된다. 테스트는 문자열이 아니라 `Value`로 비교한다.
+
+## 6. 역할과 컨텍스트 (`packages/application`, DCI)
+
+```haskell
+data Operator m = Operator
+  { emit :: Event -> m ()
+  , respond :: Interaction.Request -> m Interaction.Response
+  }
+
+data AccountKeeper m = AccountKeeper
+  { provider :: Provider
+  , login :: Bool -> (Event -> m ()) -> m (Either Error AuthStatus)
+  , status :: m (Either Error AuthStatus)
+  , logout :: m (Either Error ())
+  , models :: m (Either Error [Model])
+  }
+
+data Agent m = Agent
+  { provider :: Provider
+  , prompt :: Prompt -> Operator m -> m (Either Error Completion)
+  }
+
+newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
+```
+
+- `Operator.respond`는 **블로킹**이다. 작업 스레드에서 호출되며, 그동안 런타임의 stdout 리더 스레드는 계속 줄을 큐에 넣는다.
+- 어떤 연기자를 쓸지는 조합 루트(`packages/main/app/Main.hs`)만 안다.
+
+## 7. 인프라 어댑터 (`packages/infrastructure`)
+
+### 7.1 `Scope`, `Operation`
+- `Scope.with`: 자원 수명 범위(Eio `Switch`에 해당). 범위가 끝나면 `onRelease`로 등록된 정리 동작을 **역순**으로 실행한다. 동기 예외는 무시하고 비동기 예외는 다시 던진다.
+- `Scope.async` / `Scope.fork`: 범위에 묶인 스레드. 범위가 끝나면 취소된다.
+- `Operation.run seconds f`: `System.Timeout.timeout` 안에서 `Scope.with f`를 실행한다. 시간 초과·오류·정상 종료 모두 범위 해제로 자식을 정리하고, 시간 초과는 `TimedOut`.
+
+### 7.2 `Profile`
+- `defaultRoot` = `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`. `prepare root provider`가 `<root>/claude|codex|antigravity`를 만들고 권한을 0700으로 맞춘다. 실패하면 `ProfileUnavailable`.
+- 디렉터리 생성은 **동시 호출에 안전**하다. 시작 시 세 제공자가 같은 루트를 동시에 준비하므로(4.6), 없는 것을 확인한 뒤 만드는 사이에 다른 스레드나 프로세스가 먼저 만들 수 있다. 그래서 "이미 존재" 오류는 그 경로가 디렉터리이면 성공으로 본다. 같은 이름의 일반 파일이 있으면 그대로 `ProfileUnavailable`이다.
+- `withLock profile f`: `home/.operation.lock`에 `fcntl` 쓰기 잠금(`setLock`). 다른 프로세스가 쥐고 있으면 `ProfileBusy`.
+- `withLockWaiting onWait profile f`: 채팅 턴용. 10 ms 간격으로 재시도하며 처음 기다릴 때 한 번만 `onWait`을 호출한다.
+- 제약: `fcntl` 잠금은 프로세스 단위라 **같은 프로세스 안**의 두 작업은 서로 막지 못한다. TUI는 한 번에 한 작업만 실행하므로 다른 프로세스 간 직렬화만 보장한다. 시작 시의 상태 확인만 여러 스레드로 동시에 돌지만, 제공자마다 프로필과 잠금 파일이 달라 서로 겹치지 않는다.
+
+### 7.3 `Executable`, `Process`
+- `Executable.candidates`(순수): `/`가 있으면 현재 디렉터리 기준 절대 경로 하나, 없으면 정리된 환경의 `PATH` 중 **절대 경로 항목만** 후보로 쓴다. `resolve`는 실행 가능한 일반 파일을 고르고, 없으면 `RuntimeNotFound`.
+- `Process.spec profile executable cwd arguments`: `RuntimeEnvironment.prepare`로 환경을 정리한 뒤 실행 파일을 찾는다.
+- `Process.spawn`: `createProcess`에 파이프 세 개, `create_group = True`, `close_fds = True`를 준다. 실행 파일은 절대 경로로 넘긴다.
+- 자식은 **새 프로세스 그룹**의 리더가 되고 호출자의 `Scope`에 묶인다. 범위가 해제되면 그룹 전체에 `SIGKILL`을 보내고 리더를 회수한 뒤 핸들을 닫아, 런타임이 띄운 손자 프로세스(도구 실행 등)까지 정리한다(통합 테스트로 확인).
+- 런타임이 다른 프로세스 그룹에 있으므로 터미널의 Ctrl-C는 이 프로그램만 받는다.
+- 종료 처리: 0 → 성공, 0이 아니면 `ProcessFailed code`, 시그널 종료는 `ProcessTerminated`.
+- `SIGPIPE`는 무시한다. 런타임이 먼저 종료한 뒤 쓰면 `Process.write`가 오류를 돌려준다.
+
+### 7.4 `LineChannel`, `JsonConnection`, `Rpc`
+- `LineChannel.start`: stdout과 stderr를 각각 스레드로 읽어 `TBQueue`(용량 64)에 넣는다. 64 KiB 청크로 읽어 줄 단위로 자르고, 한 줄 상한(기본 16 MiB)을 넘으면 `Failed`. 끝의 `\r`은 제거한다. stderr는 항상 비워 자식이 막히지 않게 하고, `keepStderr`가 참인 줄만 전달한다(Claude 로그인 URL 탐지용).
+- `JsonConnection`: JSON 줄 송수신. 빈 줄과 stderr는 건너뛰고, stdout이 닫히면 `ProtocolViolation "native runtime closed stdout"`. 이후의 수신은 계속 같은 오류를 돌려준다.
+- `Rpc`: Codex JSON-RPC 클라이언트. 상태(마지막 ID, 보류 알림)는 순수 값 `Protocol.CodexRpc`이고 `Rpc`는 그것을 `IORef`로 감싼 얇은 어댑터다. `request`는 같은 ID 응답까지 수신하며 그 사이 알림은 보류하고 서버 요청은 `serve`가 만든 응답을 즉시 보낸다. `connectSealed`는 모든 송신에 봉투를 씌운다(ACP용).
+
+### 7.5 `RuntimeContext`
+- 조합 루트가 만드는 값: `Profile`, 실행 파일, 작업 디렉터리, 타임아웃, 클라이언트 버전, `Parallel`.
+- `runExclusive context f`: `Operation.run` 안에서 `Profile.withLock`을 잡고 `f scope`를 실행한다. 모든 계정 작업이 이 경로를 쓴다.
+- `runTurn context onWait f`: 대화 턴용. 잠금을 기다리며 처음 기다릴 때 `Status` 이벤트를 한 번 보낸다.
+
+### 7.6 Claude 어댑터 (`ClaudeCli`, `ClaudeAccount`, `ClaudeChat`)
+
+```
+status : spawn [claude auth status --json] → stdout 전체(≤16 MiB) → ClaudeProtocol.parseAuthStatus
+         종료 코드: 0, 또는 loggedIn=false 이면서 1 허용
+login  : spawn [claude auth login] → stdout/stderr 줄마다 AuthorizationUrl.claudeLoginUrl
+         → 새 URL이면 emit Authorization → 프로세스 성공 확인 → status → authenticated 확인
+logout : spawn [claude auth logout]
+models : [sonnet, opus, haiku]
+prompt : status로 로그인 확인
+         spawn [claude -p --output-format stream-json --verbose --include-partial-messages
+                --input-format stream-json --permission-prompt-tool stdio
+                --settings {"disableAllHooks":true} --strict-mcp-config --mcp-config <파일>
+                --permission-mode <mode> [--model m] [--resume id]]
+         → Protocol.ClaudeTurn 해석
+```
+
+MCP를 쓰지 않으므로 `{"mcpServers":{}}` 임시 파일(`mcp-*.json`)을 프로필 홈에 만들어 넘기고 턴 종료 시 삭제한다. `--allow-dangerously-skip-permissions`는 `bypassPermissions` 모드일 때만 넘긴다.
+
+### 7.7 Codex 어댑터 (`CodexConnection`, `CodexAccount`, `CodexChat`)
+
+```
+connect : spawn [codex app-server --listen stdio://]
+          → request initialize {clientInfo:{name:"haskell_agent",title:"Haskell Agent",version}}
+          → notify initialized
+status  : connect → account/read {refreshToken:true} → account null 여부
+login   : connect → account/login/start {type:"chatgpt" | "chatgptDeviceCode"}
+          → loginId, authUrl | verificationUrl(+userCode) → URL 검증 → emit Authorization
+          → 알림 account/login/completed(loginId 일치) 대기 → success면 account/read
+logout  : connect → account/logout
+models  : connect → model/list {cursor,limit:100} 반복 (동일 커서·1만 개 초과 시 중단)
+prompt  : connect → Protocol.CodexTurn 해석
+          (account/read → thread/start|resume → turn/start → 알림 추적, 승인 요청은 Operator에게)
+```
+
+Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며 TUI 명령 `/approval`·`/sandbox`로 바꾼다.
+
+### 7.8 Antigravity 어댑터 (`AntigravityConnection`, `AntigravityAccount`, `AntigravityChat`)
+
+공식 `agy` CLI의 `agy acp --gemini-dir <프로필 홈>`(Agent Client Protocol, stdio JSON-RPC 2.0)을 구동한다. Codex와 같은 `Rpc`·`CodexRpc`·`CodexProtocol.classify`를 재사용한다.
+
+- **연결**: `initialize`(프로토콜 버전 1)를 보내고 `authMethods`에 `oauth-personal`이 있는지 확인한다.
+- **상태**: `session/list`가 성공하면 로그인 상태, `-32000`이면 로그아웃 상태다. ACP는 계정 이메일을 주지 않으므로 `account = Nothing`이다.
+- **로그인**: 이미 로그인돼 있으면 그대로 반환한다. 아니면 `authenticate`를 보내고 응답을 기다린다. 런타임이 브라우저를 직접 열기 때문에 URL은 TUI에 오지 않고 `Status` 이벤트로 안내한다. 완료 후 `session/list`로 검증한다.
+- **자격 증명 위치**: 토큰은 `agy`가 OS 키링에 저장한다. `--gemini-dir`은 세션·설정만 격리하므로 같은 OS 사용자의 `agy` 로그인과 **공유**된다. 여기서 `/logout`하면 터미널의 `agy`도 로그아웃된다.
+- **턴**: `session/new|resume` → 선택적 `session/set_model` → `session/prompt`. `session/request_permission`은 `allow_once`/`reject_once` 옵션을 고른다. `stopReason`이 `end_turn`이 아니면 `TurnFailed`다.
+
+### 7.9 `SystemBrowser`
+- `System.Info.os`가 `darwin`이면 `open`, 아니면 `xdg-open`을 실행한다. URL은 런타임 어댑터가 `AuthorizationUrl`로 검증한 것만 들어온다.
+
+## 8. 터미널 UI (`packages/presentation`, `packages/main`)
+
+명령줄 인터페이스는 없다. `haskell-agent`는 인자를 받지 않으며(인자가 있으면 종료 코드 2), 표준 입출력이 TTY가 아니면 종료 코드 1로 끝난다.
+
+### 화면
+
+```
+ haskell-agent · Claude · signed in as me@example.com · model default · session 1a2b…   ; 헤더
+ (대화 기록: 사용자 입력, 스트리밍 응답, 도구 진행, 안내, 오류)                        ; 스크롤 영역
+ --------------------------------------------------------------------------------
+ Tool request: Bash                                                                  ; 승인 대화상자(필요할 때)
+ Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)
+  Waiting for Claude… (Ctrl-C to cancel)                                             ; 상태 줄
+ › 입력 줄
+```
+
+### 명령과 키
+
+명령은 `Command.sections` 한 곳에 묶음별로 정의한다. `/help` 출력과 `Usage:` 오류 안내가 모두 이 표에서 나오고, 선택지 목록은 도메인 타입에서 생성한다. 명령과 키 목록은 [README](../README.md#사용법)를 본다.
+
+### 구조 (Elm 방식)
+- `App`(순수): `start`, `update :: Model -> Message -> (Model, [Action])`. 메시지는 키 입력·붙여넣기·리사이즈·런타임 이벤트·작업 결과이고, 액션은 `CheckStatus`·`SignIn`·`SignOut`·`ListModels`·`SendTurn`·`Respond`·`Cancel`·`Quit`이다. 작업 중에는 런타임을 쓰는 명령을 막고 안내만 남긴다.
+- 붙여넣기는 `Pasted Text` 메시지 하나로 온다. 줄바꿈·탭은 공백으로, 나머지 제어 문자는 버린다. 승인 대화상자가 열려 있으면 붙여넣기를 무시해, 붙여넣은 `y`가 도구 요청을 허용하지 못하게 한다.
+- `View`(순수): `render :: Model -> (Image, (Int, Int))`. `Transcript`가 줄바꿈(공백 우선, 넓은 문자 폭 반영)과 제어 문자 제거를 맡는다.
+- `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
+- `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
+- `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.
+
+### 설정
+- 프로필 루트: `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`.
+- 런타임 실행 파일: 기본은 `PATH`의 `claude`/`codex`/`agy`. `HASKELL_AGENT_CLAUDE_EXECUTABLE`·`HASKELL_AGENT_CODEX_EXECUTABLE`·`HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE`로 바꿀 수 있다.
+- 작업 디렉터리는 실행한 현재 디렉터리, 작업 제한 시간은 300초.
+- 워커 수: `HASKELL_AGENT_DOMAINS`.
+
+## 9. 오류·보안·신뢰성 규칙
+
+- 토큰·프롬프트·응답을 로그나 오류 메시지에 넣지 않는다. 오류는 `Error`의 고정 문구 + 제공자가 준 짧은 사유만.
+- 브라우저로 여는 URL은 허용 호스트·https·사용자정보 없음·443 포트를 모두 만족해야 한다.
+- 모든 외부 줄 입력은 16 MiB 상한, 대기 큐 1024 상한, 모델 1만 개 상한.
+- 모든 작업은 제한 시간(300초) 안에서 실행되며 초과 시 범위 해제로 자식을 정리하고 `TimedOut`.
+- 프로필 디렉터리는 0700, 동시 작업은 프로필 잠금으로 직렬화. 프로필 디렉터리 생성은 경쟁 상태에서도 실패하지 않는다(7.2).
+
+## 10. 테스트 전략
+
+| 계층 | 방식 | 예 |
+| --- | --- | --- |
+| kernel·identity·chat | `tasty-hunit` 단위 테스트, 상태 머신은 신호 열을 접어 결과 비교 | `Conversation.record`가 세션 ID를 갱신, `Prompt.validate` 경계값(멀티바이트 포함), `SignIn`이 같은 링크를 한 번만 알림 |
+| protocol | 녹화 JSONL 픽스처 → 디코딩 결과 비교, 인코딩 결과 `Value` 비교, **프로세스 없이** 턴 상태 머신 구동 | Claude 초기화 전 메시지 보류, Codex 승인 요청 → `Decided` → `accept` 응답, 악성 호스트 URL 거부 |
+| application | 가짜 역할 레코드(`IORef`로 호출 기록) | 로그인 후 미인증이면 `LoginFailed`, 브라우저 실패 시에도 URL 표시 |
+| infrastructure | **가짜 실행 파일**: 시나리오를 재생하는 `fake-runtime`을 실행 파일 경로로 주입. 환경 변수와 프로필을 공유하므로 이 스위트만 순차 실행 | 승인 요청 → deny 응답 왕복, 타임아웃 시 자식과 손자 프로세스 종료, 잘못된 JSON → `ProtocolViolation`, 새 루트에서 모든 제공자 프로필을 동시에 준비해도 실패 없음 |
+| presentation | `Command`·`Editor`·`Transcript`·`App.update`·`View.render` 순수 테스트, 줄바꿈 캐시는 QuickCheck | 명령 파싱, 스트리밍 텍스트 합치기, 승인 대화상자 응답, Ctrl-C 단계별 동작, 화면 크기 맞춤 |
+| architecture | `haskell-agent.cabal`·소스 스캔 | 의존성 방향, 바운디드 컨텍스트 독립성, 순수 계층의 효과·가변 상태 금지, export 목록, 주석 금지, 공개 실행 파일은 하나 |
+
+`main`에는 자동 테스트가 없다. 가짜 런타임을 붙여 가상 터미널에서 구동하는 방식으로 시작·턴·승인·취소·종료 시 프로세스 정리를 확인했고, 실제 계정을 쓰는 확인은 `make run`으로 TUI를 열어 `/login`과 메시지 전송을 해 보는 체크리스트로 둔다.
+
+## 11. OCaml 원본과 달라진 점
+
+| 항목 | OCaml (`ocaml-agent`) | Haskell (`haskell-agent`) |
+| --- | --- | --- |
+| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 패키지 하나, 내부 라이브러리 7개 |
+| 동시성 | Eio 파이버·`Switch`·`Promise`·`Stream` | GHC 스레드·`Scope`·`MVar`·`TBQueue`/`TQueue` |
+| 취소 | `Eio.Cancel.Cancelled` | 비동기 예외(`async`의 취소, `System.Timeout`) |
+| CPU 병렬 | `Eio.Executor_pool`(도메인 풀) | 스파크(`parListChunk`)와 스레드 + `force` |
+| 역할 | 1급 모듈 시그니처 | 모나드에 다형인 함수 레코드 |
+| 순수성 강제 | 의존 패키지와 소스 스캔 | 타입(`IO` 없음) + 같은 스캔 |
+| 공개 표면 | `.mli` | export 목록(`-Wmissing-export-lists`) |
+| JSON | `yojson`(키 순서 보존) | `aeson`(키 순서 비보존) |
+| URL 검증 | `uri` + `re` | `Text` 직접 파싱 |
+| 터미널 | `notty-community` + 직접 구현한 raw 모드·입력 루프·크기 폴링 | `vty`가 전부 처리, 크기 변경은 이벤트 |
+| 붙여넣기 | 시작/끝 신호와 낱개 키, `pasting` 상태 | `Pasted Text` 메시지 하나, 승인 대화상자 중에는 무시 |
+| 프로필 잠금 | `lockf` | `fcntl` 잠금 |
+| 브라우저 명령 선택 | `uname -s` 실행 | `System.Info.os` |
+| 이름 | `OCAML_AGENT_*`, `~/.ocaml-agent` | `HASKELL_AGENT_*`, `~/.haskell-agent` |
+| Windows | `run.ps1`·`release.ps1` 제공 | 지원하지 않음 |
+
+## 12. 구현 순서 (증분)
+
+| 단계 | 내용 | 완료 기준 |
+| --- | --- | --- |
+| H0 | cabal 패키지, 디렉터리 뼈대, `Makefile`, 포맷·린트 설정 | 빈 테스트 통과 |
+| H1 | `kernel`·`identity`·`chat`과 테스트 | 상태 머신 단위 테스트 통과 |
+| H2 | `protocol`과 픽스처 테스트 | 프로토콜 테스트 통과 |
+| H3 | `application`과 가짜 역할 테스트 | 통과 |
+| H4 | `presentation`과 테스트 | 순수 테스트와 QuickCheck 통과 |
+| H5 | `infrastructure` 기반과 가짜 런타임 | 왕복·타임아웃·손자 프로세스 정리 테스트 통과 |
+| H6 | 제공자 어댑터와 `SystemBrowser` | 가짜 런타임 통합 테스트 통과 |
+| H7 | `main` 조합 루트와 터미널 루프 | 가상 터미널에서 턴·승인·취소·종료 확인 |
+| H8 | 아키텍처 테스트, 벤치, 문서, 스크립트 | 규칙 검사와 벤치 수치 기록 |
+
+## 13. 열린 질문
+
+1. **실제 CLI 검증**: `claude`·`codex`·`agy` 실제 런타임과 실제 계정으로는 아직 확인하지 않았다. 가짜 런타임과 녹화 픽스처로만 검증했다.
+2. **Linux 패키지 의존성**: `release.sh`의 `.deb` 의존성(`libc6, libgmp10, libtinfo6`)은 Linux에서 빌드해 확인하지 않았다.
+3. **Codex 일시 오류**: 원본에서 로그인 직후 첫 턴의 `thread/start`가 `-32603 workspace routing discovery timed out`으로 실패한 적이 있다. 재현되면 이 오류만 한 번 재시도할지 검토한다.
+4. **턴 해석 루프 중복**: `CodexChat`과 `AntigravityChat`의 해석 루프가 거의 같다. 머신 타입이 달라 그대로 뒀다.
