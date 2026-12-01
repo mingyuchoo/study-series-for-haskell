@@ -1,6 +1,9 @@
 module Presentation.Transcript
   ( Entry (..)
+  , Segment (..)
   , Line (..)
+  , Tail
+  , lineText
   , lines
   , count
   , textWidth
@@ -10,15 +13,18 @@ module Presentation.Transcript
   , printable
   , wrapPlain
   , entryLines
+  , entryLayout
   , continueAssistant
   ) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe qualified as Unsafe
 import Graphics.Text.Width (safeWcwidth)
 import Graphics.Vty.Attributes (Attr)
 import Graphics.Vty.Attributes qualified as Attributes
+import Presentation.Markdown qualified as Markdown
 import Prelude hiding (lines)
 
 data Entry
@@ -29,11 +35,27 @@ data Entry
   | Failure Text
   deriving stock (Eq, Show)
 
-data Line = Line
+data Segment = Segment
   { attr :: Attr
   , text :: Text
   }
   deriving stock (Eq, Show)
+
+newtype Line = Line
+  { segments :: [Segment]
+  }
+  deriving stock (Eq, Show)
+
+data Tail = Tail
+  { state :: Markdown.State
+  , source :: Text
+  , rows :: Int
+  , final :: Maybe Line
+  }
+  deriving stock (Eq, Show)
+
+lineText :: Line -> Text
+lineText line = Text.concat (map (.text) line.segments)
 
 isControl :: Char -> Bool
 isControl character = character < ' ' || (character >= '\DEL' && character < '\xa0')
@@ -91,59 +113,123 @@ fitLeft text width = Unsafe.dropWord8 (measure (Unsafe.lengthWord8 text - 1) (ma
         Unsafe.Iter character delta = Unsafe.reverseIter text position
         cells = charWidth character
 
-wrapText :: Int -> Text -> [Text]
-wrapText requested text = go 0 0 0 (-1) 0
+wrapRanges :: Int -> Text -> [(Int, Int)]
+wrapRanges requested text = go 0 0 0 (-1) 0
   where
     width = max 1 requested
     end = Unsafe.lengthWord8 text
+    trimmed start finish =
+      start + Unsafe.lengthWord8 (Text.dropWhileEnd (== ' ') (slice start finish text))
     go start position used space carried
-      | position >= end = [slice start position text]
+      | position >= end = [(start, position)]
       | used + cells <= width || position == start =
           if character == ' '
             then go start following (used + cells) position 0
             else go start following (used + cells) space (carried + cells)
-      | space < 0 = slice start position text : go position position 0 (-1) 0
-      | space + 1 == position =
-          Text.dropWhileEnd (== ' ') (slice start position text) : go position position 0 (-1) 0
-      | otherwise = slice start space text : go (space + 1) position carried (-1) carried
+      | space < 0 = (start, position) : go position position 0 (-1) 0
+      | space + 1 == position = (start, trimmed start position) : go position position 0 (-1) 0
+      | otherwise = (start, space) : go (space + 1) position carried (-1) carried
       where
         Unsafe.Iter character delta = Unsafe.iter text position
         cells = charWidth character
         following = position + delta
 
+wrapText :: Int -> Text -> [Text]
+wrapText width text = [slice from to text | (from, to) <- wrapRanges width text]
+
 wrapPlain :: Int -> Text -> [Text]
 wrapPlain width text = concatMap (wrapText width) (sanitize text)
 
-wrap :: Int -> Text -> Attr -> Text -> [Line]
-wrap width prefix attr text = zipWith line (prefix : repeat indent) rows
+cut :: [Segment] -> (Int, Int) -> [Segment]
+cut segments (from, to) =
+  [ Segment
+      { attr = segment.attr
+      , text = slice (max from offset - offset) (min to finish - offset) segment.text
+      }
+  | (offset, segment) <- zip offsets segments
+  , let finish = offset + Unsafe.lengthWord8 segment.text
+  , max from offset < min to finish
+  ]
+  where
+    offsets = scanl (\total segment -> total + Unsafe.lengthWord8 segment.text) 0 segments
+
+layoutSegments :: Int -> Text -> Attr -> [Segment] -> [Line]
+layoutSegments width prefix attr segments = zipWith row (prefix : repeat indent) ranges
   where
     indent = Text.replicate (textWidth prefix) " "
-    available = width - textWidth prefix
-    rows = wrapPlain available text
-    line lead row = Line {attr, text = lead <> row}
+    ranges = wrapRanges (width - textWidth prefix) (Text.concat (map (.text) segments))
+    row lead range =
+      Line ([Segment {attr, text = lead} | not (Text.null lead)] <> cut segments range)
+
+wrap :: Int -> Text -> Attr -> Text -> [Line]
+wrap width prefix attr text =
+  concatMap (layoutSegments width prefix attr . pure . Segment attr) (sanitize text)
 
 blank :: Line
-blank = Line {attr = Attributes.defAttr, text = ""}
+blank = Line []
 
 foreground :: Attributes.Color -> Attr
 foreground = Attributes.withForeColor Attributes.defAttr
 
-assistantAttr :: Attr
-assistantAttr = Attributes.defAttr
+styled :: Attributes.Color -> Attributes.Style -> Attr
+styled color = Attributes.withStyle (foreground color)
+
+styleAttr :: Markdown.Style -> Attr
+styleAttr = \case
+  Markdown.Plain -> Attributes.defAttr
+  Markdown.Heading -> styled Attributes.brightBlue Attributes.bold
+  Markdown.Marker -> foreground Attributes.brightBlack
+  Markdown.Code -> foreground Attributes.green
+  Markdown.CodeBlock -> foreground Attributes.green
+  Markdown.Strong -> Attributes.withStyle Attributes.defAttr Attributes.bold
+  Markdown.Emphasis -> Attributes.withStyle Attributes.defAttr Attributes.italic
+  Markdown.Quote -> foreground Attributes.magenta
+  Markdown.Bullet -> foreground Attributes.cyan
+  Markdown.Link -> styled Attributes.cyan Attributes.underline
+  Markdown.Url -> foreground Attributes.blue
+  Markdown.Rule -> foreground Attributes.brightBlack
+
+highlighted :: Int -> Markdown.State -> Text -> (Markdown.State, [Line])
+highlighted width state source = (next, layoutSegments width "" Attributes.defAttr segments)
+  where
+    (next, spans) = Markdown.highlight state (expandLine source)
+    segments = [Segment {attr = styleAttr span_.style, text = span_.text} | span_ <- spans]
+
+assistant :: Int -> Markdown.State -> Text -> ([Line], Tail)
+assistant width initial text = go initial (Text.split (== '\n') text)
+  where
+    go state = \case
+      [] -> ([], Tail {state, source = Text.empty, rows = 0, final = Nothing})
+      [source] ->
+        let rendered = snd (highlighted width state source)
+            final
+              | Unsafe.lengthWord8 (expandLine source) > Markdown.maxHighlightBytes =
+                  lastLine rendered
+              | otherwise = Nothing
+         in (rendered, Tail {state, source, rows = length rendered, final})
+      source : rest ->
+        let (next, rendered) = highlighted width state source
+            (later, tail_) = go next rest
+         in (rendered <> later, tail_)
+
+entryLayout :: Int -> Entry -> ([Line], Maybe Tail)
+entryLayout width = \case
+  User text ->
+    ( blank
+        : wrap
+          width
+          "› "
+          (foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold)
+          text
+    , Nothing
+    )
+  Assistant text -> Just <$> assistant width Markdown.start text
+  Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
+  Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
+  Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
 
 entryLines :: Int -> Entry -> [Line]
-entryLines width = \case
-  User text ->
-    blank
-      : wrap
-        width
-        "› "
-        (foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold)
-        text
-  Assistant text -> wrap width "" assistantAttr text
-  Tool {line} -> wrap width "  " (foreground Attributes.brightBlack) line
-  Notice text -> wrap width "" (foreground Attributes.yellow) text
-  Failure text -> wrap width "" (foreground Attributes.brightRed) text
+entryLines width = fst . entryLayout width
 
 lines :: [Entry] -> Int -> Int -> [Line]
 lines entries width limit = drop (length collected - limit) collected
@@ -159,5 +245,24 @@ lines entries width limit = drop (length collected - limit) collected
 count :: [Entry] -> Int -> Int
 count entries width = sum (map (length . entryLines width) entries)
 
-continueAssistant :: Int -> Line -> Text -> [Line]
-continueAssistant width final delta = wrap width "" assistantAttr (final.text <> delta)
+lastLine :: [Line] -> Maybe Line
+lastLine = foldr (\line later -> Just (fromMaybe line later)) Nothing
+
+continueAssistant :: Int -> Tail -> Text -> (Int, [Line], Tail)
+continueAssistant width tail_ delta = case tail_.final of
+  Just final
+    | not (Text.any (== '\n') delta) ->
+        let attr = styleAttr (Markdown.baseStyle tail_.state)
+            rendered =
+              layoutSegments width "" attr [Segment {attr, text = lineText final <> expandLine delta}]
+         in ( 1
+            , rendered
+            , tail_
+                { source = tail_.source <> delta
+                , rows = tail_.rows - 1 + length rendered
+                , final = lastLine rendered
+                }
+            )
+  _ ->
+    let (rendered, next) = assistant width tail_.state (tail_.source <> delta)
+     in (tail_.rows, rendered, next)

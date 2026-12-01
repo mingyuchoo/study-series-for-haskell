@@ -159,6 +159,7 @@ library infrastructure
     Infrastructure.Scope
     Infrastructure.SignInDriver
     Infrastructure.SystemBrowser
+    Infrastructure.SystemPrompt
 
   build-depends:
     aeson,
@@ -190,6 +191,7 @@ library presentation
     Presentation.Command
     Presentation.Editor
     Presentation.Layout
+    Presentation.Markdown
     Presentation.Render
     Presentation.ToolNames
     Presentation.Transcript
@@ -344,6 +346,7 @@ test-suite infrastructure-test
     ProfileTest
     RpcTest
     Support
+    SystemPromptTest
 
   build-tool-depends: haskell-agent:fake-runtime
   build-depends:
@@ -374,6 +377,7 @@ test-suite presentation-test
     CommandTest
     EditorTest
     LayoutTest
+    MarkdownTest
     RenderTest
     TranscriptTest
     ViewTest

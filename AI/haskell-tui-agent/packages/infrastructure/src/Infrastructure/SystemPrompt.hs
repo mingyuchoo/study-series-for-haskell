@@ -1,0 +1,60 @@
+module Infrastructure.SystemPrompt
+  ( fileName
+  , path
+  , load
+  , attach
+  ) where
+
+import Chat.Prompt (Prompt)
+import Chat.Prompt qualified as Prompt
+import Control.Exception (IOException, try)
+import Data.Bifunctor (first)
+import Data.ByteString qualified as ByteString
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Text.Encoding (decodeUtf8')
+import Infrastructure.Profile (Profile)
+import Infrastructure.Profile qualified as Profile
+import Kernel.Error (Error)
+import Kernel.Error qualified as Error
+import System.Directory (doesFileExist)
+import System.FilePath ((</>))
+
+fileName :: FilePath
+fileName = "system-prompt.md"
+
+path :: Profile -> FilePath
+path profile = Profile.home profile </> fileName
+
+unreadable :: FilePath -> Text -> Error
+unreadable location reason =
+  Error.InvalidInput ("Could not use " <> Text.pack location <> ": " <> reason)
+
+readBytes :: FilePath -> IO (Either Error ByteString.ByteString)
+readBytes location =
+  first (unreadable location . Text.pack . show @IOException)
+    <$> try (ByteString.readFile location)
+
+decode :: FilePath -> ByteString.ByteString -> Either Error (Maybe Text)
+decode location bytes = do
+  text <-
+    first (const (unreadable location "the file is not valid UTF-8")) (decodeUtf8' bytes)
+  let trimmed = Text.strip text
+  if Text.null trimmed
+    then Right Nothing
+    else
+      Just
+        <$> first (unreadable location . Error.toMessage) (Prompt.validateSystemPrompt trimmed)
+
+load :: Profile -> IO (Either Error (Maybe Text))
+load profile = do
+  let location = path profile
+  exists <- doesFileExist location
+  if not exists
+    then pure (Right Nothing)
+    else (>>= decode location) <$> readBytes location
+
+attach :: Profile -> Prompt -> IO (Either Error Prompt)
+attach profile prompt =
+  fmap (\systemPrompt -> prompt {Prompt.options = prompt.options {Prompt.systemPrompt}})
+    <$> load profile

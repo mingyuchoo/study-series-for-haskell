@@ -87,8 +87,12 @@ ask :: State -> Text -> Turn -> (State, [Command])
 ask state sessionId turn =
   invoke
     state
-    (Acp.prompt sessionId state.prompt.text)
+    (Acp.prompt sessionId text)
     (\number -> Prompting {id = number, sessionId, turn})
+  where
+    text = case state.prompt.sessionId of
+      Nothing -> Acp.withInstructions state.prompt.options.systemPrompt state.prompt.text
+      Just _ -> state.prompt.text
 
 opened :: State -> Text -> (State, [Command])
 opened state sessionId = (next, map Emit events <> commands)

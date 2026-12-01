@@ -18,6 +18,8 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 | 도구 승인 | TUI 대화상자 | TUI 대화상자 | TUI 대화상자 |
 
 - 제공자별 **격리 프로필**: `~/.haskell-agent/<provider>`(권한 0700)를 쓰므로 기존 CLI 프로필을 건드리지 않는다. 단, Antigravity 토큰은 `agy`가 OS 키링에 저장하므로 터미널의 `agy` 로그인과 공유된다.
+- 어시스턴트 답변의 **Markdown 구문 강조**: 제목, 코드 블록·인라인 코드, 굵게·기울임, 목록 기호, 인용, 링크·URL, 구분선에 색을 입힌다. 기호(`**`, `` ` `` 등)는 지우지 않고 흐리게 표시하므로 복사한 텍스트는 원문과 같다. 모호한 표기(`2 * 3`, `snake_case`, 닫히지 않은 기호)는 강조하지 않고, 4 KiB를 넘는 한 줄은 기본색(코드 블록 안이면 코드 색) 한 가지로 그린다.
+- 제공자별 **시스템 프롬프트**: `~/.haskell-agent/<provider>/system-prompt.md`가 있으면 매 턴 읽어 런타임에 넘긴다(아래 [시스템 프롬프트](#시스템-프롬프트) 참고).
 - 시작하면 세 제공자의 로그인 상태를 동시에 확인한다. 프로필 디렉터리는 이때 처음 만들어지며, 여러 제공자가 같은 루트를 동시에 만들어도 안전하다.
 - 자식 프로세스 환경에서 API 키 계열 변수(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` 등)를 제거해 구독 계정 경로만 쓴다.
 - 모든 작업은 제한 시간 300초 안에서 실행되고, 취소·시간 초과·종료 시 런타임의 프로세스 그룹 전체를 정리한다.
@@ -113,6 +115,26 @@ scripts/release.sh
 
 도구 승인 대화상자에서는 `y`로 허용, `n` · Enter · Esc로 거절한다. 대화상자가 뜬 직후 0.5초 동안은 미리 친 키를 받지 않는다. 요청 내용이 화면보다 길면 PgUp/PgDn으로 넘겨 보며, 끝까지 본 뒤에만 허용할 수 있다. 방향 제어·폭 0 문자는 `<U+202E>`처럼 표기된다. 에이전트가 질문을 하면 선택지 번호나 직접 쓴 답을 입력하고 Enter로 보내며, Esc로 취소한다. 붙여넣은 텍스트는 승인 대화상자에 영향을 주지 않고, 줄바꿈과 탭은 공백으로 바뀐다.
 
+## 시스템 프롬프트
+
+각 런타임은 자체 기본 시스템 프롬프트를 쓴다. 제공자 프로필 디렉터리에 `system-prompt.md`를 두면 그 내용을 덧붙인다. 파일은 매 턴 시작 시 읽으므로 고친 내용은 재시작 없이 다음 턴부터 적용된다.
+
+```
+~/.haskell-agent/claude/system-prompt.md
+~/.haskell-agent/codex/system-prompt.md
+~/.haskell-agent/antigravity/system-prompt.md
+```
+
+| 제공자 | 전달 방식 | 세션 재개 시 |
+| --- | --- | --- |
+| Claude | `claude -p --append-system-prompt=<내용>` (기본 프롬프트 뒤에 추가) | Claude가 대화 첫 요청의 시스템 프롬프트를 기록해 재사용하므로, 파일을 고쳐도 새 대화부터 반영된다 |
+| Codex | `thread/start` · `thread/resume`의 `developerInstructions` | 재개할 때도 현재 파일 내용을 다시 보낸다 |
+| Antigravity | ACP에 해당 필드가 없어 새 세션의 첫 메시지 앞에 `<system-instructions>…</system-instructions>`로 붙인다 | 이미 대화 기록에 있으므로 다시 붙이지 않는다 |
+
+- 파일이 없거나 공백뿐이면 런타임 기본값을 그대로 쓴다. 앞뒤 공백은 잘라낸다.
+- UTF-8이어야 하고 최대 64 KiB이며 NUL 문자를 쓸 수 없다. 조건에 맞지 않으면 런타임을 띄우기 전에 오류로 턴을 멈춘다.
+- `HASKELL_AGENT_HOME`을 바꾸면 그 루트 아래의 `<provider>/system-prompt.md`를 읽는다.
+
 ## 환경 변수
 
 | 변수 | 기본값 | 용도 |
@@ -194,11 +216,13 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Infrastructure.*Account` / `*Chat` | infrastructure | 제공자별 `AccountKeeper IO` · `Agent IO` 구현 |
 | `Infrastructure.Scope`, `Operation` | infrastructure | 자원 수명 범위(정리 동작 등록)와 제한 시간 |
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
+| `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽고 검증해 `Prompt` 옵션에 싣는다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])` |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
+| `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |
 | `Presentation.Command` | presentation | 슬래시 명령 파싱과 도움말 |
 | `Presentation.Editor`, `Approval` | presentation | 입력 줄 편집기, 승인 · 질문 대화상자의 문구와 응답 해석 |
 

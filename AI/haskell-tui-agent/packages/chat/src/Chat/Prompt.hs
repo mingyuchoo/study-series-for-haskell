@@ -4,7 +4,9 @@ module Chat.Prompt
   , defaultOptions
   , maxTextBytes
   , maxSessionIdBytes
+  , maxSystemPromptBytes
   , validate
+  , validateSystemPrompt
   ) where
 
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
@@ -21,6 +23,7 @@ data Options = Options
   { model :: Maybe Text
   , claudePermissionMode :: ClaudePermissionMode
   , codexPolicy :: CodexPolicy
+  , systemPrompt :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -37,6 +40,7 @@ defaultOptions =
     { model = Nothing
     , claudePermissionMode = ClaudePermissionMode.Default
     , codexPolicy = CodexPolicy.default_
+    , systemPrompt = Nothing
     }
 
 maxTextBytes :: Int
@@ -47,6 +51,9 @@ maxSessionIdBytes = 512
 
 maxModelBytes :: Int
 maxModelBytes = 256
+
+maxSystemPromptBytes :: Int
+maxSystemPromptBytes = 64 * 1024
 
 isBlank :: Text -> Bool
 isBlank = Text.all (`elem` [' ', '\t', '\n', '\r', '\f'])
@@ -72,6 +79,15 @@ validSessionId = validArgument maxSessionIdBytes
 validModel :: Maybe Text -> Bool
 validModel = validArgument maxModelBytes
 
+validateSystemPrompt :: Text -> Either Error Text
+validateSystemPrompt text
+  | isBlank text = Left (Error.InvalidInput "System prompt must contain nonempty text")
+  | lengthWord8 text > maxSystemPromptBytes =
+      Left (Error.InvalidInput "System prompt must be at most 65536 bytes")
+  | Text.any (== '\NUL') text =
+      Left (Error.InvalidInput "System prompt must not contain NUL characters")
+  | otherwise = Right text
+
 validate :: Prompt -> Either Error Prompt
 validate prompt
   | not (validText prompt.text) =
@@ -80,4 +96,7 @@ validate prompt
       Left (Error.InvalidInput "Invalid session ID")
   | not (validModel prompt.options.model) =
       Left (Error.InvalidInput "Invalid model ID")
+  | Just failure <- systemPromptError prompt.options.systemPrompt = Left failure
   | otherwise = Right prompt
+  where
+    systemPromptError = either Just (const Nothing) . traverse validateSystemPrompt

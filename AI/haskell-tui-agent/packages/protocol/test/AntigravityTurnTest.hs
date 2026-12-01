@@ -28,6 +28,23 @@ prompt sessionId model text =
 fresh :: Prompt
 fresh = prompt Nothing Nothing "hello"
 
+instructed :: Maybe Text -> Prompt
+instructed sessionId =
+  (prompt sessionId Nothing "hello")
+    { Prompt.options = Prompt.defaultOptions {Prompt.systemPrompt = Just "Be brief."}
+    }
+
+sentPrompt :: Prompt -> Text -> Maybe Text
+sentPrompt request reply =
+  case [ json | Machine.Send json <- commands, Json.member "method" json == String "session/prompt"
+       ] of
+    [json] -> Json.string (Json.member "text" (head' (Json.path ["params", "prompt"] json)))
+    _ -> Nothing
+  where
+    (state, _) = Machine.start CodexRpc.empty "/work" request
+    (_, commands) = Machine.step state (Machine.Received (Fixture.parse reply))
+    head' value = maybe Null (foldr const Null) (Json.list value)
+
 showCommand :: Machine.Command -> Text
 showCommand = \case
   Machine.Send json
@@ -109,6 +126,16 @@ tests =
         , "send session/prompt"
         ]
         history
+  , testCase "new sessions frame the system prompt before the message" $ do
+      assertEqual
+        "new"
+        (Just "<system-instructions>\nBe brief.\n</system-instructions>\n\nhello")
+        (sentPrompt (instructed Nothing) opened)
+      assertEqual
+        "resumed"
+        (Just "hello")
+        (sentPrompt (instructed (Just "agy-session")) "{'jsonrpc':'2.0','id':1,'result':{}}")
+      assertEqual "without" (Just "hello") (sentPrompt fresh opened)
   , testCase "signed-out session halts" $ do
       let (state, _) =
             receive

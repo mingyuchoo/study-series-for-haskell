@@ -13,6 +13,7 @@ module Protocol.AntigravityProtocol
   , sessionClose
   , setModel
   , prompt
+  , withInstructions
   , initialized
   , describeError
   , accountStatus
@@ -116,6 +117,12 @@ prompt session text =
     [ ("sessionId", String session)
     , ("prompt", Json.array [object [("type", "text"), ("text", String text)]])
     ]
+
+withInstructions :: Maybe Text -> Text -> Text
+withInstructions instructions text = case instructions of
+  Nothing -> text
+  Just body ->
+    "<system-instructions>\n" <> body <> "\n</system-instructions>\n\n" <> text
 
 offersLogin :: Value -> Bool
 offersLogin result =

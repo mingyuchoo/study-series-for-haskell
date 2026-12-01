@@ -22,6 +22,7 @@ import Infrastructure.Profile qualified as Profile
 import Infrastructure.RuntimeContext (RuntimeContext)
 import Infrastructure.RuntimeContext qualified as RuntimeContext
 import Infrastructure.Scope (Scope)
+import Infrastructure.SystemPrompt qualified as SystemPrompt
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Event (Event)
@@ -84,9 +85,10 @@ runTurn context scope prompt operator mcpConfig = runExceptT $ do
 answer :: RuntimeContext -> Prompt -> Operator IO -> IO (Either Error Completion)
 answer context prompt operator =
   RuntimeContext.runTurn context (operator.emit profileBusy) $ \scope -> runExceptT $ do
+    configured <- ExceptT (SystemPrompt.attach context.profile prompt)
     status <- ExceptT (ClaudeCli.readStatus context scope)
     except (AuthStatus.requireSignedIn Provider.Claude status)
-    ExceptT (withMcpConfig context (runTurn context scope prompt operator))
+    ExceptT (withMcpConfig context (runTurn context scope configured operator))
 
 make :: RuntimeContext -> Agent IO
 make context = Agent {provider = Provider.Claude, prompt = answer context}

@@ -16,7 +16,7 @@ module Presentation.Layout
   ) where
 
 import Data.Text (Text)
-import Presentation.Transcript (Entry, Line)
+import Presentation.Transcript (Entry, Line, Tail)
 import Presentation.Transcript qualified as Transcript
 
 newtype Map = Map (forall a b. (a -> b) -> [a] -> [b])
@@ -25,6 +25,7 @@ data Block = Block
   { entry :: Entry
   , revLines :: [Line]
   , height :: Int
+  , tail :: Maybe Tail
   }
   deriving stock (Eq, Show)
 
@@ -39,9 +40,9 @@ sequential :: Map
 sequential = Map map
 
 block :: Int -> Entry -> Block
-block columns entry = Block {entry, revLines = reverse rows, height = length rows}
+block columns entry = Block {entry, revLines = reverse rows, height = length rows, tail = tail_}
   where
-    rows = Transcript.entryLines columns entry
+    (rows, tail_) = Transcript.entryLayout columns entry
 
 empty :: Int -> Layout
 empty columns = Layout {width = columns, blocks = [], total = 0}
@@ -74,20 +75,21 @@ push layout entry =
 
 extendAssistant :: Layout -> Text -> Maybe Layout
 extendAssistant layout delta = case layout.blocks of
-  Block {entry = Transcript.Assistant text, revLines = final : earlier, height} : older ->
+  Block {entry = Transcript.Assistant text, revLines, height, tail = Just previous} : older ->
     Just
       layout
         { blocks = extended : older
-        , total = layout.total - 1 + added
+        , total = layout.total - replaced + added
         }
     where
-      tail_ = Transcript.continueAssistant layout.width final delta
-      added = length tail_
+      (replaced, rows, next) = Transcript.continueAssistant layout.width previous delta
+      added = length rows
       extended =
         Block
           { entry = Transcript.Assistant (text <> delta)
-          , revLines = reverse tail_ <> earlier
-          , height = height - 1 + added
+          , revLines = reverse rows <> drop replaced revLines
+          , height = height - replaced + added
+          , tail = Just next
           }
   _ -> Nothing
 

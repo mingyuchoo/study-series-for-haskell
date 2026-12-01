@@ -210,6 +210,16 @@ tests =
             "/profile/mcp.json"
             (prompt (Just "s1") (Just "opus") ClaudePermissionMode.BypassPermissions)
         )
+  , testCase "system prompt is appended as a single argument" $ do
+      let configured =
+            (prompt Nothing Nothing ClaudePermissionMode.Default)
+              { Prompt.options =
+                  Prompt.defaultOptions {Prompt.systemPrompt = Just "- Answer in Korean.\n- Be brief."}
+              }
+      assertEqual
+        "with system prompt"
+        (commonArguments <> ["default", "--append-system-prompt=- Answer in Korean.\n- Be brief."])
+        (Claude.turnArguments "/profile/mcp.json" configured)
   , testCase "auth status is parsed" $ do
       assertEqual
         "signed in"

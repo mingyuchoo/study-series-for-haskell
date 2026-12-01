@@ -491,8 +491,9 @@ acpPermission home = do
   recordIn home "outcome" (object [("jsonrpc", member "jsonrpc" reply), ("option", option)])
   pure (option == String "allow")
 
-acpPrompt :: FilePath -> Value -> IO ()
-acpPrompt home identifier = do
+acpPrompt :: FilePath -> Value -> Value -> IO ()
+acpPrompt home identifier params = do
+  recordIn home "prompt" params
   acpChunk "other" "wrong"
   acpUpdate "agy-session" (acpTool "tool_call" "in_progress")
   allowed <- acpPermission home
@@ -555,7 +556,7 @@ handleAcp home identifier method params = do
     "session/resume" -> acpSession home identifier method params
     "session/set_model" -> recordIn home "model" params >> acpRespond identifier (object [])
     "session/close" -> recordIn home "closed" params >> acpRespond identifier (object [])
-    "session/prompt" -> acpPrompt home identifier
+    "session/prompt" -> acpPrompt home identifier params
     _ -> acpFail identifier (-32601) "Method not found"
 
 acp :: FilePath -> IO ()

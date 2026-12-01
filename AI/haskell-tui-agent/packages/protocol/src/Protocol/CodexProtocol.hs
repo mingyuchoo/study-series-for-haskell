@@ -247,6 +247,7 @@ threadOpen cwd prompt =
           ]
             <> optionalField "model" prompt.options.model
             <> optionalField "threadId" prompt.sessionId
+            <> optionalField "developerInstructions" prompt.options.systemPrompt
     }
   where
     policy = prompt.options.codexPolicy

@@ -10,11 +10,12 @@ import Chat.Interaction qualified as Interaction
 import Chat.Prompt (Prompt (Prompt))
 import Chat.Prompt qualified as Prompt
 import Data.Aeson (Value (String))
+import Data.ByteString qualified as ByteString
 import Data.Either (isRight)
 import Data.Foldable (for_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Fixture qualified
 import Infrastructure.AntigravityChat qualified as AntigravityChat
@@ -25,6 +26,7 @@ import Infrastructure.Parallel qualified as Parallel
 import Infrastructure.Profile qualified as Profile
 import Infrastructure.RuntimeContext (RuntimeContext)
 import Infrastructure.RuntimeContext qualified as RuntimeContext
+import Infrastructure.SystemPrompt qualified as SystemPrompt
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Event (Event)
@@ -116,6 +118,11 @@ antigravity name = do
 
 follows :: Text -> Text -> [Text] -> Bool
 follows flag value arguments = (flag, value) `elem` zip arguments (drop 1 arguments)
+
+isInvalidInput :: Error -> Bool
+isInvalidInput = \case
+  Error.InvalidInput _ -> True
+  _ -> False
 
 strings :: Value -> [Text]
 strings = mapMaybe Json.string . fromMaybe [] . Json.list
@@ -211,6 +218,43 @@ tests =
       assertBool "resume" (follows "--resume" "claude-session" arguments)
       assertBool "model" (follows "--model" "opus" arguments)
       assertEqual "temporary MCP config removed" [] leftovers
+  , testCase "profile system prompt reaches every runtime" $ do
+      let configure context =
+            writeFile (SystemPrompt.path context.profile) "\n- Answer in Korean.\n"
+      (claudeContext, claudeChat) <- claude "claude-system-prompt"
+      configure claudeContext
+      claudeTurn <- run claudeChat Interaction.Allow
+      arguments <- strings <$> Support.recorded claudeContext "arguments"
+      assertBool "claude completed" (isRight claudeTurn.result)
+      assertBool
+        "claude argument"
+        ("--append-system-prompt=- Answer in Korean." `elem` arguments)
+      (codexContext, codexChat) <- codex "codex-system-prompt"
+      configure codexContext
+      codexTurn <- run codexChat Interaction.Allow
+      thread <- Support.recorded codexContext "thread"
+      assertBool "codex completed" (isRight codexTurn.result)
+      assertEqual
+        "codex instructions"
+        (String "- Answer in Korean.")
+        (Json.path ["params", "developerInstructions"] thread)
+      (agyContext, agyChat) <- antigravity "agy-system-prompt"
+      configure agyContext
+      agyTurn <- run agyChat Interaction.Allow
+      sent <- Support.recorded agyContext "prompt"
+      assertBool "antigravity completed" (isRight agyTurn.result)
+      assertEqual
+        "antigravity framed message"
+        (Just "<system-instructions>\n- Answer in Korean.\n</system-instructions>\n\nhello")
+        ( Json.string . Json.member "text"
+            =<< (listToMaybe =<< Json.list (Json.member "prompt" sent))
+        )
+  , testCase "invalid system prompt stops the turn before the runtime starts" $ do
+      (context, chat) <- claude "claude-bad-system-prompt"
+      ByteString.writeFile (SystemPrompt.path context.profile) "\xff\xfe"
+      turn <- run chat Interaction.Allow
+      assertBool "rejected" (either isInvalidInput (const False) turn.result)
+      assertEqual "events" [] turn.events
   , testCase "Claude failure is reported" . Support.withScenario "failed" $ do
       (_, chat) <- claude "claude-failed"
       turn <- run chat Interaction.Allow

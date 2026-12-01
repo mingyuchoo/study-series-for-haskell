@@ -84,6 +84,11 @@ optionalFlag flag = \case
   Just value -> [flag, value]
   Nothing -> []
 
+appendSystemPrompt :: Maybe Text -> [Text]
+appendSystemPrompt = \case
+  Just text -> ["--append-system-prompt=" <> text]
+  Nothing -> []
+
 skipPermissionsFlag :: ClaudePermissionMode -> [Text]
 skipPermissionsFlag = \case
   ClaudePermissionMode.BypassPermissions -> ["--allow-dangerously-skip-permissions"]
@@ -113,6 +118,7 @@ turnArguments mcpConfig prompt =
     <> skipPermissionsFlag mode
     <> optionalFlag "--model" prompt.options.model
     <> optionalFlag "--resume" prompt.sessionId
+    <> appendSystemPrompt prompt.options.systemPrompt
   where
     mode = prompt.options.claudePermissionMode
 

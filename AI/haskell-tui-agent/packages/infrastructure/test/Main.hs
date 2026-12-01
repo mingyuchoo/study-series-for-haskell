@@ -8,6 +8,7 @@ import ProcessTest qualified
 import ProfileTest qualified
 import RpcTest qualified
 import System.Environment (setEnv)
+import SystemPromptTest qualified
 import Test.Tasty (defaultMain, localOption, testGroup)
 import Test.Tasty.Runners (NumThreads (NumThreads))
 
@@ -19,6 +20,7 @@ main = do
       "infrastructure"
       [ testGroup "executable" ExecutableTest.tests
       , testGroup "profile" ProfileTest.tests
+      , testGroup "system prompt" SystemPromptTest.tests
       , testGroup "process" ProcessTest.tests
       , testGroup "rpc" RpcTest.tests
       , testGroup "account" AccountTest.tests

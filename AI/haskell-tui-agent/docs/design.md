@@ -202,7 +202,7 @@ step   :: Turn -> Signal -> (Turn, [Event])
 | 종류 | 도구 | 적용 위치 |
 | --- | --- | --- |
 | 알고리즘 | `Text` 슬라이스 줄바꿈 `Presentation.Transcript` | 줄바꿈·폭 계산은 `[Char]`로 풀지 않고 UTF-8 바이트 오프셋(`Data.Text.Unsafe`의 `iter`/`takeWord8`)으로 한 번 훑는다. 각 행은 원본 `Text`를 복사 없이 가리키는 슬라이스이고, 제어 문자가 없는 줄은 정리 단계에서 복사하지 않는다 |
-| 알고리즘 | 순수 캐시 `Presentation.Layout` | 블록별 줄바꿈 결과·높이·전체 줄 수를 불변 값으로 보관한다. 스트리밍 델타는 **마지막 행만** 다시 감싼다(탐욕적 줄바꿈은 확정된 행이 바뀌지 않으므로 전체를 다시 감싼 결과와 같다. QuickCheck 2,000건 동등성 테스트로 검증). 스크롤 한계는 O(1)이다 |
+| 알고리즘 | 순수 캐시 `Presentation.Layout` | 블록별 줄바꿈 결과·높이·전체 줄 수를 불변 값으로 보관한다. 스트리밍 델타는 어시스턴트 답변의 **마지막 논리 줄만** 다시 강조·줄바꿈하고, 4 KiB를 넘는 줄은 **마지막 행만** 다시 감싼다(탐욕적 줄바꿈은 확정된 행이 바뀌지 않으므로 전체를 다시 그린 결과와 같다. 색까지 비교하는 QuickCheck 동등성 테스트 2,000건 + 긴 줄 200건으로 검증). 스크롤 한계는 O(1)이다 |
 | I/O 동시성 | GHC 경량 스레드 | 시작 시 세 제공자의 상태 확인을 `mapConcurrently_`로 동시에 실행. 프로세스 stdout/stderr 읽기는 스코프에 묶인 스레드 |
 | CPU 병렬성 | `Infrastructure.Parallel` | ① **JSON 디코딩 파이프라인**: `JsonConnection`이 64 KiB 이상 줄을 별도 스레드에서 `force`까지 디코딩하고, 대기 동작을 FIFO 큐(용량 64)에 넣는다. 여러 줄이 병렬로 디코딩되지만 소비 순서는 보존된다. ② **리사이즈 재배치**: `Layout.resize`에 스파크 기반 병렬 `map`(`parListChunk`)을 주입한다 |
 
@@ -285,6 +285,12 @@ newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
 - `withLock profile f`: `home/.operation.lock`에 `fcntl` 쓰기 잠금(`setLock`). 다른 프로세스가 쥐고 있으면 `ProfileBusy`.
 - `withLockWaiting onWait profile f`: 채팅 턴용. 10 ms 간격으로 재시도하며 처음 기다릴 때 한 번만 `onWait`을 호출한다.
 - 제약: `fcntl` 잠금은 프로세스 단위라 **같은 프로세스 안**의 두 작업은 서로 막지 못한다. TUI는 한 번에 한 작업만 실행하므로 다른 프로세스 간 직렬화만 보장한다. 시작 시의 상태 확인만 여러 스레드로 동시에 돌지만, 제공자마다 프로필과 잠금 파일이 달라 서로 겹치지 않는다.
+
+### 7.2.1 `SystemPrompt`
+- `path profile` = `home/system-prompt.md`. `attach profile prompt`가 매 턴 시작 시(프로필 잠금 안, 런타임을 띄우기 전) 파일을 읽어 `Prompt.options.systemPrompt`에 싣는다.
+- 파일이 없거나 공백뿐이면 `Nothing`(런타임 기본값 유지). 내용은 앞뒤 공백을 자르고 `Prompt.validateSystemPrompt`(UTF-8, 64 KiB 이하, NUL 없음)를 통과해야 하며, 실패하면 `InvalidInput`.
+- 64 KiB 상한은 Claude에 명령행 인자로 넘기므로 Linux의 인자당 한도(128 KiB)보다 충분히 작게 잡은 값이다.
+- 프로토콜별 반영: Claude는 `--append-system-prompt=<text>`(값이 `-`로 시작해도 옵션으로 해석되지 않도록 `=` 형식), Codex는 `thread/start` · `thread/resume`의 `developerInstructions`, Antigravity는 ACP에 해당 필드가 없어 새 세션(`sessionId`가 없을 때)의 첫 `session/prompt` 앞에 `<system-instructions>` 블록으로 붙인다.
 
 ### 7.3 `Executable`, `Process`
 - `Executable.candidates`(순수): `/`가 있으면 현재 디렉터리 기준 절대 경로 하나, 없으면 정리된 환경의 `PATH` 중 **절대 경로 항목만** 후보로 쓴다. `resolve`는 실행 가능한 일반 파일을 고르고, 없으면 `RuntimeNotFound`.
@@ -379,6 +385,9 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - `App`(순수): `start`, `update :: Model -> Message -> (Model, [Action])`. 메시지는 키 입력·붙여넣기·리사이즈·런타임 이벤트·작업 결과이고, 액션은 `CheckStatus`·`SignIn`·`SignOut`·`ListModels`·`SendTurn`·`Respond`·`Cancel`·`Quit`이다. 작업 중에는 런타임을 쓰는 명령을 막고 안내만 남긴다.
 - 붙여넣기는 `Pasted Text` 메시지 하나로 온다. 줄바꿈·탭은 공백으로, 나머지 제어 문자는 버린다. 승인 대화상자가 열려 있으면 붙여넣기를 무시해, 붙여넣은 `y`가 도구 요청을 허용하지 못하게 한다.
 - `View`(순수): `render :: Model -> (Image, (Int, Int))`. `Transcript`가 줄바꿈(공백 우선, 넓은 문자 폭 반영)과 제어 문자 제거를 맡는다.
+- `Markdown`(순수): `highlight :: State -> Text -> (State, [Span])`. 논리 줄 하나를 스타일 구간으로 나누고, 상태(`Prose` / `Fenced 문자 길이`)를 다음 줄로 넘긴다. 구간 텍스트를 이어 붙이면 항상 입력 줄과 같다(기호를 지우지 않음, QuickCheck로 검증). 블록 규칙은 펜스(```` ``` ````/`~~~`, 여는 것 이상 길이로 닫음) → 제목 → 구분선 → 인용(중첩, 내부는 인용 색) → 목록 기호 → 인라인 순이다. 인라인은 코드 스팬(같은 길이의 백틱으로 닫음), `**`/`__`, `*`/`_`(내용 앞뒤 공백 불가, `_`는 단어 경계 필요), `[text](url)`/`![alt](src)`, `<http…>`, 맨 URL, 백슬래시 이스케이프를 인식하고 닫는 기호가 없으면 일반 텍스트로 둔다.
+- 4 KiB(`maxHighlightBytes`)를 넘는 줄은 상태를 바꾸지 않고 기본 스타일 한 가지로 그린다. 스트리밍 중 마지막 논리 줄은 매 델타마다 처음부터 다시 강조하므로(닫는 기호가 나중에 오면 앞부분 색이 바뀜) 비용이 줄 길이에 비례하는데, 이 상한 덕분에 긴 한 줄은 예전처럼 마지막 행만 다시 감싼다.
+- `Transcript.Line`은 `[Segment {attr, text}]`이다. 줄바꿈은 바이트 범위(`wrapRanges`)를 계산해 구간을 범위별로 자르므로 색이 행 경계를 넘어 이어진다. 사용자·도구·알림·오류 항목은 구간 하나로 기존 색을 그대로 쓴다.
 - `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
 - `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.

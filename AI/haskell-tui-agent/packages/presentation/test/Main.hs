@@ -5,6 +5,7 @@ import ApprovalTest qualified
 import CommandTest qualified
 import EditorTest qualified
 import LayoutTest qualified
+import MarkdownTest qualified
 import RenderTest qualified
 import Test.Tasty (defaultMain, testGroup)
 import TranscriptTest qualified
@@ -16,6 +17,7 @@ main =
     testGroup
       "presentation"
       [ testGroup "layout" LayoutTest.tests
+      , testGroup "markdown" MarkdownTest.tests
       , testGroup "render" RenderTest.tests
       , testGroup "approval" ApprovalTest.tests
       , testGroup "command" CommandTest.tests

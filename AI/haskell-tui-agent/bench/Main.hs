@@ -61,7 +61,7 @@ deltas :: [Text]
 deltas = ["token" <> Text.pack (show index) <> " " | index <- [0 .. 2999 :: Int]]
 
 visible :: [Transcript.Line] -> Int
-visible = sum . map (\line -> Text.length line.text)
+visible = sum . map (Text.length . Transcript.lineText)
 
 streamFullRewrap :: IO Int
 streamFullRewrap = go Text.empty 0 deltas

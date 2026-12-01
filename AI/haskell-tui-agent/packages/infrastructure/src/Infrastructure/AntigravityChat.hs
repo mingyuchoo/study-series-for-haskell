@@ -18,6 +18,7 @@ import Infrastructure.Rpc (Rpc)
 import Infrastructure.Rpc qualified as Rpc
 import Infrastructure.RuntimeContext (RuntimeContext)
 import Infrastructure.RuntimeContext qualified as RuntimeContext
+import Infrastructure.SystemPrompt qualified as SystemPrompt
 import Kernel.Error (Error)
 import Kernel.Event (Event)
 import Kernel.Event qualified as Event
@@ -54,10 +55,11 @@ runTurn context prompt operator rpc = do
 
 answer :: RuntimeContext -> Prompt -> Operator IO -> IO (Either Error Completion)
 answer context prompt operator =
-  RuntimeContext.runTurn
-    context
-    (operator.emit profileBusy)
-    (AntigravityConnection.withConnection context (runTurn context prompt operator))
+  RuntimeContext.runTurn context (operator.emit profileBusy) $ \scope ->
+    SystemPrompt.attach context.profile prompt >>= \case
+      Left failure -> pure (Left failure)
+      Right configured ->
+        AntigravityConnection.withConnection context (runTurn context configured operator) scope
 
 make :: RuntimeContext -> Agent IO
 make context = Agent {provider = Provider.Antigravity, prompt = answer context}

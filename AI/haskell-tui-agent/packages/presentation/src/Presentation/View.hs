@@ -23,6 +23,17 @@ import Presentation.Transcript qualified as Transcript
 lineImage :: Int -> Attr -> Text -> Image
 lineImage width attr text = Image.text' attr (Transcript.fitRight (Transcript.printable text) width)
 
+segmentsImage :: Int -> [Transcript.Segment] -> Image
+segmentsImage width = \case
+  [] -> Image.text' Attributes.defAttr Text.empty
+  segments -> Image.horizCat (go width segments)
+  where
+    go room = \case
+      [] -> []
+      segment : rest ->
+        let fitted = Transcript.fitRight (Transcript.printable segment.text) room
+         in Image.text' segment.attr fitted : go (room - Transcript.textWidth fitted) rest
+
 bar :: Int -> Attr -> Text -> Image
 bar width attr text =
   Image.horizCat [label, Image.charFill attr ' ' (width - Image.imageWidth label) 1]
@@ -116,7 +127,7 @@ transcript model width height =
     (Image.pad 0 (max 0 (height - Image.imageHeight image)) 0 0 image)
   where
     visible = Layout.window model.transcript height model.scroll
-    image = Image.vertCat [lineImage width line.attr line.text | line <- visible]
+    image = Image.vertCat [segmentsImage width line.segments | line <- visible]
 
 render :: Model -> (Image, (Int, Int))
 render model = (Image.resizeHeight height image, (cursor, height - 1))

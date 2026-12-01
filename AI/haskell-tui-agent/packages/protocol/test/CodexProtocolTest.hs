@@ -191,6 +191,25 @@ tests =
             "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','model':'gpt','threadId':'t1'}"
         )
         resumed.params
+  , testCase "threads carry the system prompt as developer instructions" $ do
+      let configured systemPrompt sessionId =
+            (prompt sessionId Nothing)
+              { Prompt.options = Prompt.defaultOptions {Prompt.systemPrompt}
+              }
+          started = Codex.threadOpen "/work" (configured (Just "Be brief.") Nothing)
+          resumed = Codex.threadOpen "/work" (configured (Just "Be brief.") (Just "t1"))
+      assertEqual
+        "start params"
+        ( Fixture.parse
+            "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','developerInstructions':'Be brief.'}"
+        )
+        started.params
+      assertEqual
+        "resume params"
+        ( Fixture.parse
+            "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','threadId':'t1','developerInstructions':'Be brief.'}"
+        )
+        resumed.params
   , testCase "recorded turn is scoped" $ do
       recorded <- Fixture.messages "codex-turn.jsonl"
       assertEqual

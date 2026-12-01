@@ -58,4 +58,21 @@ tests =
       assertEqual "model like an option" False (accepted (withModel (Just "--resume")))
       assertEqual "ordinary model" True (accepted (withModel (Just "claude-opus-4-1[1m]")))
       assertEqual "default model" True (accepted (withModel Nothing))
+  , testCase "system prompt limits are enforced" $ do
+      let withSystem text =
+            (prompt Nothing "hi")
+              { Prompt.options = Prompt.defaultOptions {Prompt.systemPrompt = text}
+              }
+      assertEqual "none" True (accepted (withSystem Nothing))
+      assertEqual "ordinary" True (accepted (withSystem (Just "- Answer in Korean.")))
+      assertEqual "blank" False (accepted (withSystem (Just " \n")))
+      assertEqual "nul" False (accepted (withSystem (Just "a\NULb")))
+      assertEqual
+        "at limit"
+        True
+        (accepted (withSystem (Just (Text.replicate Prompt.maxSystemPromptBytes "x"))))
+      assertEqual
+        "over limit"
+        False
+        (accepted (withSystem (Just (Text.replicate (Prompt.maxSystemPromptBytes + 1) "x"))))
   ]

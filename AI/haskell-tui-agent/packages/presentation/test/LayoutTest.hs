@@ -21,7 +21,28 @@ import Test.Tasty.QuickCheck
   )
 
 alphabet :: [Text]
-alphabet = ["a", "bc", " ", "  ", "세", "界", "\n", "\t", "word", "é"]
+alphabet =
+  [ "a"
+  , "bc"
+  , " "
+  , "  "
+  , "세"
+  , "界"
+  , "\n"
+  , "\t"
+  , "word"
+  , "é"
+  , "**"
+  , "*"
+  , "_"
+  , "`"
+  , "```"
+  , "# "
+  , "- "
+  , "> "
+  , "[a](b)"
+  , "https://x.y"
+  ]
 
 chunks :: Gen [Text]
 chunks = do
@@ -30,8 +51,8 @@ chunks = do
     pieces <- chooseInt (1, 4)
     Text.concat <$> vectorOf pieces (elements alphabet)
 
-everything :: Layout -> [Text]
-everything layout = map (.text) (Layout.window layout (Layout.total layout + 1) 0)
+everything :: Layout -> [Transcript.Line]
+everything layout = Layout.window layout (Layout.total layout + 1) 0
 
 streamed :: Int -> [Text] -> Layout
 streamed width = \case
@@ -42,6 +63,14 @@ streamed width = \case
       (Layout.push (Layout.empty width) (Transcript.Assistant first))
       rest
 
+longChunks :: Gen [Text]
+longChunks = do
+  count <- chooseInt (1, 30)
+  vectorOf count $ do
+    repeats <- chooseInt (1, 400)
+    piece <- elements alphabet
+    pure (Text.replicate repeats piece)
+
 notices :: Int -> [Transcript.Entry]
 notices count = [Transcript.Notice (Text.pack (show index)) | index <- [0 .. count - 1]]
 
@@ -50,6 +79,13 @@ tests =
   [ testProperty "incremental wrapping matches full wrapping" $
       withNumTests 2000 $
         forAll ((,) <$> chooseInt (1, 24) <*> chunks) $ \(width, pieces) ->
+          let incremental = streamed width pieces
+              full = Layout.ofEntries Layout.sequential width [Transcript.Assistant (Text.concat pieces)]
+           in everything incremental === everything full
+                .&&. Layout.total incremental === Layout.total full
+  , testProperty "incremental wrapping matches full wrapping for long lines" $
+      withNumTests 200 $
+        forAll ((,) <$> chooseInt (1, 40) <*> longChunks) $ \(width, pieces) ->
           let incremental = streamed width pieces
               full = Layout.ofEntries Layout.sequential width [Transcript.Assistant (Text.concat pieces)]
            in everything incremental === everything full
@@ -84,6 +120,6 @@ tests =
       assertEqual "missing tool" Nothing (Layout.replaceTool layout "x" "-")
   , testCase "window shows the scrolled slice" $ do
       let layout = Layout.ofEntries Layout.sequential 20 (notices 10)
-      assertEqual "newest" ["1", "0"] (map (.text) (Layout.window layout 2 0))
-      assertEqual "scrolled" ["3", "2"] (map (.text) (Layout.window layout 2 2))
+      assertEqual "newest" ["1", "0"] (map Transcript.lineText (Layout.window layout 2 0))
+      assertEqual "scrolled" ["3", "2"] (map Transcript.lineText (Layout.window layout 2 2))
   ]
