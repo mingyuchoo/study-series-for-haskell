@@ -7,6 +7,7 @@ import Chat.Conversation qualified as Conversation
 import Chat.Interaction (Question (Question))
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt qualified as Prompt
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -113,9 +114,14 @@ tests =
               , tool ToolActivity.Completed
               , App.AgentEvent (Event.Text "Done")
               ]
-      assertEqual "joined" (Just (Transcript.Assistant "Hello")) (newest streaming)
+      assertEqual
+        "joined"
+        (Just (Transcript.Assistant ReplyFormat.Markdown "Hello"))
+        (newest streaming)
       case App.entries finished of
-        Transcript.Assistant "Done" : Transcript.Tool {line} : Transcript.Assistant "Hello" : _ ->
+        Transcript.Assistant ReplyFormat.Markdown "Done" : Transcript.Tool {line}
+          : Transcript.Assistant ReplyFormat.Markdown "Hello"
+          : _ ->
           assertEqual "tool updated in place" "• Bash completed" line
         _ -> assertFailure "unexpected transcript"
   , testCase "finished turn keeps the session" $ do
@@ -126,9 +132,33 @@ tests =
       assertEqual "session" (Just "s1") (Conversation.sessionId model.conversation)
       assertEqual
         "unstreamed answer shown"
-        (Just (Transcript.Assistant "answer"))
+        (Just (Transcript.Assistant ReplyFormat.Markdown "answer"))
         (newest model)
       assertBool "idle" (not (App.busy model))
+  , testCase "format switches the reply syntax and starts a new session" $ do
+      let (sent, _) = submit idle "hi"
+          completion = Completion {sessionId = "s1", text = "answer"}
+          conversation = Conversation.record sent.conversation "hi" completion
+          (answered, _) = apply sent [App.TurnFinished (Right (conversation, completion)), App.Finished]
+          (switched, actions) = submit answered "/format org"
+          (streaming, _) = apply (fst (submit switched "again")) [App.AgentEvent (Event.Text "* Title")]
+          (same, _) = submit switched "/format org"
+      assertEqual "no actions" [] actions
+      assertEqual "session dropped" Nothing (Conversation.sessionId switched.conversation)
+      assertEqual
+        "option"
+        ReplyFormat.Org
+        (Conversation.options switched.conversation).replyFormat
+      assertEqual
+        "org entry"
+        (Just (Transcript.Assistant ReplyFormat.Org "* Title"))
+        (newest streaming)
+      assertEqual
+        "earlier reply keeps its format"
+        [Transcript.Assistant ReplyFormat.Markdown "answer"]
+        [entry | entry@(Transcript.Assistant _ _) <- App.entries switched]
+      assertBool "already selected" (isNotice (newest same))
+      assertEqual "unchanged" switched.conversation same.conversation
   , testCase "permission dialog" $ do
       let (sent, _) = submit idle "hi"
           (asked, askActions) = apply sent [App.Asked bashRequest, App.Armed 1]

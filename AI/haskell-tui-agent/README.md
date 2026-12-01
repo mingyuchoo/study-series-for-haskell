@@ -19,6 +19,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 
 - 제공자별 **격리 프로필**: `~/.haskell-agent/<provider>`(권한 0700)를 쓰므로 기존 CLI 프로필을 건드리지 않는다. 단, Antigravity 토큰은 `agy`가 OS 키링에 저장하므로 터미널의 `agy` 로그인과 공유된다.
 - 어시스턴트 답변의 **Markdown 구문 강조**: 제목, 코드 블록·인라인 코드, 굵게·기울임, 목록 기호, 인용, 링크·URL, 구분선에 색을 입힌다. 기호(`**`, `` ` `` 등)는 지우지 않고 흐리게 표시하므로 복사한 텍스트는 원문과 같다. 모호한 표기(`2 * 3`, `snake_case`, 닫히지 않은 기호)는 강조하지 않고, 4 KiB를 넘는 한 줄은 기본색(코드 블록 안이면 코드 색) 한 가지로 그린다.
+- **Org-mode 답변**: `/format org`로 바꾸면 런타임에 Org 문법으로 답하라는 지시를 붙이고, 답변을 Org 규칙(제목 `*`, `#+begin_src` 블록, `*굵게*` `/기울임/` `_밑줄_` `+취소선+` `=verbatim=` `~code~`, `[[대상][설명]]` 링크, `#+키워드`, `TODO`/`DONE`)으로 강조한다. 이미 받은 답변은 받을 때의 형식 그대로 둔다.
 - 제공자별 **시스템 프롬프트**: `~/.haskell-agent/<provider>/system-prompt.md`가 있으면 매 턴 읽어 런타임에 넘긴다(아래 [시스템 프롬프트](#시스템-프롬프트) 참고).
 - 시작하면 세 제공자의 로그인 상태를 동시에 확인한다. 프로필 디렉터리는 이때 처음 만들어지며, 여러 제공자가 같은 루트를 동시에 만들어도 안전하다.
 - 자식 프로세스 환경에서 API 키 계열 변수(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` 등)를 제거해 구독 계정 경로만 쓴다.
@@ -96,6 +97,7 @@ scripts/release.sh
 | | `/logout`, `/status` | 로그아웃, 로그인 상태 확인 |
 | Provider and session | `/provider claude\|codex\|antigravity` | 제공자 전환 (새 세션 시작). `chatgpt`는 `codex`, `agy`는 `antigravity`의 별칭이다 |
 | | `/new`, `/resume ID` | 새 세션, 이전 세션 이어가기 |
+| | `/format markdown\|org` | 답변 문법과 구문 강조 방식 (새 세션 시작, 기본 `markdown`) |
 | Model | `/models`, `/model [ID]` | 모델 목록, 모델 지정 (ID가 없으면 기본 모델) |
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
@@ -223,6 +225,8 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])` |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |
+| `Presentation.Org` | presentation | 어시스턴트 답변의 Org-mode 구문 강조(같은 줄 단위 인터페이스) |
+| `Presentation.Highlight`, `Syntax` | presentation | 두 강조기가 함께 쓰는 스타일 · 구간 타입, 답변 형식에 따른 강조기 선택 |
 | `Presentation.Command` | presentation | 슬래시 명령 파싱과 도움말 |
 | `Presentation.Editor`, `Approval` | presentation | 입력 줄 편집기, 승인 · 질문 대화상자의 문구와 응답 해석 |
 

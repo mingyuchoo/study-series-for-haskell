@@ -81,6 +81,7 @@ library chat
     Chat.Conversation
     Chat.Interaction
     Chat.Prompt
+    Chat.ReplyFormat
     Chat.Turn
 
   build-depends:
@@ -190,9 +191,12 @@ library presentation
     Presentation.Approval
     Presentation.Command
     Presentation.Editor
+    Presentation.Highlight
     Presentation.Layout
     Presentation.Markdown
+    Presentation.Org
     Presentation.Render
+    Presentation.Syntax
     Presentation.ToolNames
     Presentation.Transcript
     Presentation.View
@@ -378,6 +382,7 @@ test-suite presentation-test
     EditorTest
     LayoutTest
     MarkdownTest
+    OrgTest
     RenderTest
     TranscriptTest
     ViewTest
@@ -411,6 +416,7 @@ benchmark haskell-agent-bench
   build-depends:
     async,
     bytestring,
+    haskell-agent:chat,
     haskell-agent:infrastructure,
     haskell-agent:presentation,
     haskell-agent:protocol,

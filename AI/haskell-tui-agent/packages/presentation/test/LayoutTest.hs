@@ -1,5 +1,6 @@
 module LayoutTest (tests) where
 
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (fromJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -60,7 +61,7 @@ streamed width = \case
   first : rest ->
     foldl
       (\layout chunk -> fromJust (Layout.extendAssistant layout chunk))
-      (Layout.push (Layout.empty width) (Transcript.Assistant first))
+      (Layout.push (Layout.empty width) (Transcript.Assistant ReplyFormat.Markdown first))
       rest
 
 longChunks :: Gen [Text]
@@ -80,19 +81,27 @@ tests =
       withNumTests 2000 $
         forAll ((,) <$> chooseInt (1, 24) <*> chunks) $ \(width, pieces) ->
           let incremental = streamed width pieces
-              full = Layout.ofEntries Layout.sequential width [Transcript.Assistant (Text.concat pieces)]
+              full =
+                Layout.ofEntries
+                  Layout.sequential
+                  width
+                  [Transcript.Assistant ReplyFormat.Markdown (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
   , testProperty "incremental wrapping matches full wrapping for long lines" $
       withNumTests 200 $
         forAll ((,) <$> chooseInt (1, 40) <*> longChunks) $ \(width, pieces) ->
           let incremental = streamed width pieces
-              full = Layout.ofEntries Layout.sequential width [Transcript.Assistant (Text.concat pieces)]
+              full =
+                Layout.ofEntries
+                  Layout.sequential
+                  width
+                  [Transcript.Assistant ReplyFormat.Markdown (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
   , testCase "resize matches a fresh layout" $ do
       let entries =
-            [ Transcript.Assistant "a long reply that wraps over several rows"
+            [ Transcript.Assistant ReplyFormat.Markdown "a long reply that wraps over several rows"
             , Transcript.Tool {id = "t", line = "Bash running"}
             , Transcript.User "hello there"
             , Transcript.Notice "greeting"

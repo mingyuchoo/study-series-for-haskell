@@ -17,6 +17,7 @@ module Presentation.Transcript
   , continueAssistant
   ) where
 
+import Chat.ReplyFormat (ReplyFormat)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -24,12 +25,13 @@ import Data.Text.Unsafe qualified as Unsafe
 import Graphics.Text.Width (safeWcwidth)
 import Graphics.Vty.Attributes (Attr)
 import Graphics.Vty.Attributes qualified as Attributes
-import Presentation.Markdown qualified as Markdown
+import Presentation.Highlight qualified as Highlight
+import Presentation.Syntax qualified as Syntax
 import Prelude hiding (lines)
 
 data Entry
   = User Text
-  | Assistant Text
+  | Assistant ReplyFormat Text
   | Tool {id :: Text, line :: Text}
   | Notice Text
   | Failure Text
@@ -47,7 +49,7 @@ newtype Line = Line
   deriving stock (Eq, Show)
 
 data Tail = Tail
-  { state :: Markdown.State
+  { state :: Syntax.State
   , source :: Text
   , rows :: Int
   , final :: Maybe Line
@@ -174,28 +176,34 @@ foreground = Attributes.withForeColor Attributes.defAttr
 styled :: Attributes.Color -> Attributes.Style -> Attr
 styled color = Attributes.withStyle (foreground color)
 
-styleAttr :: Markdown.Style -> Attr
+styleAttr :: Highlight.Style -> Attr
 styleAttr = \case
-  Markdown.Plain -> Attributes.defAttr
-  Markdown.Heading -> styled Attributes.brightBlue Attributes.bold
-  Markdown.Marker -> foreground Attributes.brightBlack
-  Markdown.Code -> foreground Attributes.green
-  Markdown.CodeBlock -> foreground Attributes.green
-  Markdown.Strong -> Attributes.withStyle Attributes.defAttr Attributes.bold
-  Markdown.Emphasis -> Attributes.withStyle Attributes.defAttr Attributes.italic
-  Markdown.Quote -> foreground Attributes.magenta
-  Markdown.Bullet -> foreground Attributes.cyan
-  Markdown.Link -> styled Attributes.cyan Attributes.underline
-  Markdown.Url -> foreground Attributes.blue
-  Markdown.Rule -> foreground Attributes.brightBlack
+  Highlight.Plain -> Attributes.defAttr
+  Highlight.Heading -> styled Attributes.brightBlue Attributes.bold
+  Highlight.Marker -> foreground Attributes.brightBlack
+  Highlight.Code -> foreground Attributes.green
+  Highlight.CodeBlock -> foreground Attributes.green
+  Highlight.Strong -> Attributes.withStyle Attributes.defAttr Attributes.bold
+  Highlight.Emphasis -> Attributes.withStyle Attributes.defAttr Attributes.italic
+  Highlight.Underline -> Attributes.withStyle Attributes.defAttr Attributes.underline
+  Highlight.Strike -> Attributes.withStyle Attributes.defAttr Attributes.strikethrough
+  Highlight.Quote -> foreground Attributes.magenta
+  Highlight.Bullet -> foreground Attributes.cyan
+  Highlight.Link -> styled Attributes.cyan Attributes.underline
+  Highlight.Url -> foreground Attributes.blue
+  Highlight.Rule -> foreground Attributes.brightBlack
+  Highlight.Meta -> foreground Attributes.brightBlack
+  Highlight.Comment -> styled Attributes.brightBlack Attributes.italic
+  Highlight.Todo -> styled Attributes.brightRed Attributes.bold
+  Highlight.Done -> styled Attributes.green Attributes.bold
 
-highlighted :: Int -> Markdown.State -> Text -> (Markdown.State, [Line])
+highlighted :: Int -> Syntax.State -> Text -> (Syntax.State, [Line])
 highlighted width state source = (next, layoutSegments width "" Attributes.defAttr segments)
   where
-    (next, spans) = Markdown.highlight state (expandLine source)
+    (next, spans) = Syntax.highlight state (expandLine source)
     segments = [Segment {attr = styleAttr span_.style, text = span_.text} | span_ <- spans]
 
-assistant :: Int -> Markdown.State -> Text -> ([Line], Tail)
+assistant :: Int -> Syntax.State -> Text -> ([Line], Tail)
 assistant width initial text = go initial (Text.split (== '\n') text)
   where
     go state = \case
@@ -203,7 +211,7 @@ assistant width initial text = go initial (Text.split (== '\n') text)
       [source] ->
         let rendered = snd (highlighted width state source)
             final
-              | Unsafe.lengthWord8 (expandLine source) > Markdown.maxHighlightBytes =
+              | Unsafe.lengthWord8 (expandLine source) > Highlight.maxHighlightBytes =
                   lastLine rendered
               | otherwise = Nothing
          in (rendered, Tail {state, source, rows = length rendered, final})
@@ -223,7 +231,7 @@ entryLayout width = \case
           text
     , Nothing
     )
-  Assistant text -> Just <$> assistant width Markdown.start text
+  Assistant format text -> Just <$> assistant width (Syntax.start format) text
   Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
@@ -252,7 +260,7 @@ continueAssistant :: Int -> Tail -> Text -> (Int, [Line], Tail)
 continueAssistant width tail_ delta = case tail_.final of
   Just final
     | not (Text.any (== '\n') delta) ->
-        let attr = styleAttr (Markdown.baseStyle tail_.state)
+        let attr = styleAttr (Syntax.baseStyle tail_.state)
             rendered =
               layoutSegments width "" attr [Segment {attr, text = lineText final <> expandLine delta}]
          in ( 1

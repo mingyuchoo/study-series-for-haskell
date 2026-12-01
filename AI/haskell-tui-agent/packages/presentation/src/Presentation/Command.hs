@@ -10,6 +10,8 @@ module Presentation.Command
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy qualified as CodexPolicy
+import Chat.ReplyFormat (ReplyFormat)
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernel.Provider (Provider)
@@ -25,6 +27,7 @@ data Command
   | NewSession
   | Resume Text
   | SetModel (Maybe Text)
+  | SetFormat ReplyFormat
   | SetPermissionMode ClaudePermissionMode
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
@@ -77,6 +80,13 @@ newSession = Entry {syntax = "/new", summary = "start a new session"}
 resume :: Entry
 resume = Entry {syntax = "/resume ID", summary = "continue an earlier session"}
 
+format :: Entry
+format =
+  Entry
+    { syntax = "/format " <> alternatives ReplyFormat.toText ReplyFormat.all
+    , summary = "reply syntax and its highlighting (starts a new session)"
+    }
+
 models :: Entry
 models = Entry {syntax = "/models", summary = "list available models"}
 
@@ -114,7 +124,7 @@ quit = Entry {syntax = "/quit", summary = "leave (also /exit)"}
 sections :: [Section]
 sections =
   [ Section {title = "Account", entries = [login, loginDevice, logout, status]}
-  , Section {title = "Provider and session", entries = [provider, newSession, resume]}
+  , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
   , Section {title = "General", entries = [showHelp, quit]}
@@ -147,6 +157,9 @@ parseCommand = \case
   ["/model"] -> SetModel Nothing
   ["/model", chosen] -> SetModel (Just chosen)
   "/model" : _ -> usage model
+  ["/format", name] ->
+    pick "format" ReplyFormat.ofText ReplyFormat.toText ReplyFormat.all SetFormat name
+  "/format" : _ -> usage format
   ["/provider", name] ->
     pick "provider" Provider.ofText Provider.name Provider.all SwitchProvider name
   "/provider" : _ -> usage provider

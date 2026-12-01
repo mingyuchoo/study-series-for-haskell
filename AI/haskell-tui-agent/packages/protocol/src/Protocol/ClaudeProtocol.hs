@@ -118,7 +118,7 @@ turnArguments mcpConfig prompt =
     <> skipPermissionsFlag mode
     <> optionalFlag "--model" prompt.options.model
     <> optionalFlag "--resume" prompt.sessionId
-    <> appendSystemPrompt prompt.options.systemPrompt
+    <> appendSystemPrompt (Prompt.instructions prompt.options)
   where
     mode = prompt.options.claudePermissionMode
 

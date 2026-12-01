@@ -91,7 +91,7 @@ ask state sessionId turn =
     (\number -> Prompting {id = number, sessionId, turn})
   where
     text = case state.prompt.sessionId of
-      Nothing -> Acp.withInstructions state.prompt.options.systemPrompt state.prompt.text
+      Nothing -> Acp.withInstructions (Prompt.instructions state.prompt.options) state.prompt.text
       Just _ -> state.prompt.text
 
 opened :: State -> Text -> (State, [Command])

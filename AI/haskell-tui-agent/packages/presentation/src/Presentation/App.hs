@@ -28,6 +28,8 @@ import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt qualified as Prompt
+import Chat.ReplyFormat (ReplyFormat)
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Char (isControl)
 import Data.Foldable (find)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -309,6 +311,19 @@ setCodexPolicy model policy description =
     "/approval and /sandbox"
     (notice (withOptions model (options model) {Prompt.codexPolicy = policy}) description, [])
 
+setFormat :: Model -> ReplyFormat -> (Model, [Action])
+setFormat model format
+  | format == (options model).replyFormat =
+      (notice model ("Already replying in " <> ReplyFormat.toText format), [])
+  | otherwise =
+      ( notice
+          (withOptions fresh (options model) {Prompt.replyFormat = format})
+          ("Reply format: " <> ReplyFormat.toText format <> "; started a new session.")
+      , []
+      )
+  where
+    fresh = model {conversation = Conversation.reset model.conversation}
+
 switchProvider :: Model -> Provider -> (Model, [Action])
 switchProvider model provider
   | provider == model.provider =
@@ -336,6 +351,7 @@ runsOperation = \case
   Command.NewSession -> True
   Command.Resume _ -> True
   Command.SetModel _ -> True
+  Command.SetFormat _ -> True
   Command.SetPermissionMode _ -> True
   Command.SetApproval _ -> True
   Command.SetSandbox _ -> True
@@ -381,6 +397,7 @@ execute model command
             (Render.modelChoice chosen)
         , []
         )
+      Command.SetFormat format -> setFormat model format
       Command.SetPermissionMode mode -> setPermissionMode model mode
       Command.SetApproval approval ->
         setCodexPolicy
@@ -589,7 +606,8 @@ appendText model delta = case extended of
   Just transcript -> model {transcript}
   Nothing ->
     model
-      { transcript = Layout.push model.transcript (Transcript.Assistant delta)
+      { transcript =
+          Layout.push model.transcript (Transcript.Assistant (options model).replyFormat delta)
       , reply = Streaming
       }
   where
@@ -667,7 +685,8 @@ turnFinished :: Model -> Either Error (Conversation, Completion) -> Model
 turnFinished model = \case
   Right (conversation, completion)
     | streamed || Text.null completion.text -> settled
-    | otherwise -> push settled (Transcript.Assistant completion.text)
+    | otherwise ->
+        push settled (Transcript.Assistant (options model).replyFormat completion.text)
     where
       streamed = model.reply /= Silent
       settled = model {conversation, reply = closeReply model.reply}

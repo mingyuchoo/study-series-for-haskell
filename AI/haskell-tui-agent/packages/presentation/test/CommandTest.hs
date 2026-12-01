@@ -2,6 +2,7 @@ module CommandTest (tests) where
 
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy qualified as CodexPolicy
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Foldable (for_)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -29,8 +30,9 @@ tests =
         , "Usage: /approval untrusted|on-request|never"
         , "Usage: /sandbox read-only|workspace-write|danger-full-access"
         , "Usage: /resume ID"
+        , "Usage: /format markdown|org"
         ]
-        (map usage ["/provider", "/approval", "/sandbox a b", "/resume"])
+        (map usage ["/provider", "/approval", "/sandbox a b", "/resume", "/format"])
   , testCase "help is grouped and complete" $ do
       assertEqual
         "sections"
@@ -65,6 +67,7 @@ tests =
         , ("/model  opus ", Command.SetModel (Just "opus"))
         , ("/provider chatgpt", Command.SwitchProvider Provider.Codex)
         , ("/provider antigravity", Command.SwitchProvider Provider.Antigravity)
+        , ("/format org", Command.SetFormat ReplyFormat.Org)
         , ("/permission-mode plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
         , ("/approval never", Command.SetApproval CodexPolicy.Never)
         , ("/sandbox workspace-write", Command.SetSandbox CodexPolicy.WorkspaceWrite)
@@ -72,6 +75,13 @@ tests =
       $ \(input, expected) -> assertEqual (Text.unpack input) expected (Command.parse input)
   , testCase "mistakes are invalid"
       $ for_
-        ["/model a b", "/unknown x", "/provider gemini", "/sandbox open", "/login now", "/resume"]
+        [ "/model a b"
+        , "/unknown x"
+        , "/provider gemini"
+        , "/sandbox open"
+        , "/login now"
+        , "/resume"
+        , "/format html"
+        ]
       $ \input -> assertBool (Text.unpack input) (isInvalid (Command.parse input))
   ]

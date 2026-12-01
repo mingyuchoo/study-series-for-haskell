@@ -9,31 +9,21 @@ module Presentation.Markdown
   ) where
 
 import Control.Monad (guard)
-import Data.Char (isAlphaNum, isDigit, isPunctuation, isSpace, isSymbol)
+import Data.Char (isDigit, isPunctuation, isSpace, isSymbol)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe (lengthWord8)
-
-data Style
-  = Plain
-  | Heading
-  | Marker
-  | Code
-  | CodeBlock
-  | Strong
-  | Emphasis
-  | Quote
-  | Bullet
-  | Link
-  | Url
-  | Rule
-  deriving stock (Eq, Show)
-
-data Span = Span
-  { style :: Style
-  , text :: Text
-  }
-  deriving stock (Eq, Show)
+import Presentation.Highlight
+  ( Span (..)
+  , Style (..)
+  , angleUrl
+  , bareUrl
+  , isWordCharacter
+  , maxHighlightBytes
+  , merge
+  , spans
+  , startsUrl
+  )
 
 data State
   = Prose
@@ -42,9 +32,6 @@ data State
 
 start :: State
 start = Prose
-
-maxHighlightBytes :: Int
-maxHighlightBytes = 4096
 
 baseStyle :: State -> Style
 baseStyle = \case
@@ -68,9 +55,6 @@ structured state line = case state of
   Prose -> case fenceOf line of
     Just (character, run, _) -> (Fenced character run, spans Marker line)
     Nothing -> (Prose, merge (block Plain line))
-
-spans :: Style -> Text -> [Span]
-spans style text = [Span {style, text} | not (Text.null text)]
 
 indentOf :: Text -> Maybe (Text, Text)
 indentOf line = do
@@ -144,14 +128,6 @@ block base line
       spans base indent <> spans Bullet marker <> inline base rest
   | otherwise = inline base line
 
-merge :: [Span] -> [Span]
-merge = \case
-  first : second : rest
-    | first.style == second.style ->
-        merge (Span {style = first.style, text = first.text <> second.text} : rest)
-  first : rest -> first : merge rest
-  [] -> []
-
 findRun :: Char -> Int -> Text -> Maybe (Text, Text)
 findRun character size = search Text.empty
   where
@@ -162,9 +138,6 @@ findRun character size = search Text.empty
       where
         (before, from) = Text.break (== character) text
         (run, after) = Text.span (== character) from
-
-isWordCharacter :: Maybe Char -> Bool
-isWordCharacter = maybe False isAlphaNum
 
 isSpecial :: Char -> Bool
 isSpecial character = character `elem` ['\\', '`', '*', '_', '[', '!', '<', 'h']
@@ -187,8 +160,9 @@ inline base = go Nothing
         '<' -> autolink previous text
         'h'
           | not (isWordCharacter previous)
-          , "http://" `Text.isPrefixOf` text || "https://" `Text.isPrefixOf` text ->
-              bareUrl text
+          , startsUrl text ->
+              let (url, after) = bareUrl text
+               in Span Url url : go (Just (Text.last url)) after
         _ -> plain previous text
 
     plain previous text = Span base run : go (lastOf previous run) after
@@ -241,19 +215,6 @@ inline base = go Nothing
       where
         label = Text.drop 1 text
 
-    autolink previous text = case Text.break (== '>') (Text.drop 1 text) of
-      (target, closing)
-        | not (Text.null closing)
-        , "http://" `Text.isPrefixOf` target || "https://" `Text.isPrefixOf` target
-        , not (Text.any isSpace target) ->
-            Span Url ("<" <> target <> ">") : go (Just '>') (Text.drop 1 closing)
-      _ -> literal previous text 1
-
-    bareUrl text = Span Url url : go (Just (Text.last url)) (Text.drop (Text.length url) text)
-      where
-        candidate = Text.takeWhile (not . isSpace) text
-        trimmed = Text.dropWhileEnd (`elem` ['.', ',', ';', ':', '!', '?', '\'', '"']) candidate
-        url =
-          if ")" `Text.isSuffixOf` trimmed && not (Text.any (== '(') trimmed)
-            then Text.dropEnd 1 trimmed
-            else trimmed
+    autolink previous text = case angleUrl text of
+      Just (url, after) -> Span Url url : go (Just '>') after
+      Nothing -> literal previous text 1

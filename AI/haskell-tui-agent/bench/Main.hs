@@ -1,5 +1,6 @@
 module Main (main) where
 
+import Chat.ReplyFormat qualified as ReplyFormat
 import Control.Concurrent (getNumCapabilities, threadDelay)
 import Control.Concurrent.Async (withAsync)
 import Control.Exception (evaluate)
@@ -53,7 +54,9 @@ paragraph = Text.unwords ["word" <> Text.pack (show index) <> " 세계" | index 
 
 entries :: Int -> [Transcript.Entry]
 entries count =
-  [ if even index then Transcript.User paragraph else Transcript.Assistant paragraph
+  [ if even index
+      then Transcript.User paragraph
+      else Transcript.Assistant ReplyFormat.Markdown paragraph
   | index <- [0 .. count - 1]
   ]
 
@@ -69,13 +72,19 @@ streamFullRewrap = go Text.empty 0 deltas
     go _ total [] = pure total
     go text total (delta : rest) = do
       let grown = text <> delta
-      shown <- evaluate (visible (Transcript.lines [Transcript.Assistant grown] 120 37))
+      shown <-
+        evaluate
+          (visible (Transcript.lines [Transcript.Assistant ReplyFormat.Markdown grown] 120 37))
       go grown (total + shown) rest
 
 streamIncremental :: IO Int
 streamIncremental = case deltas of
   [] -> pure 0
-  first : rest -> go (Layout.push (Layout.empty 120) (Transcript.Assistant first)) 0 rest
+  first : rest ->
+    go
+      (Layout.push (Layout.empty 120) (Transcript.Assistant ReplyFormat.Markdown first))
+      0
+      rest
   where
     go _ total [] = pure total
     go layout total (delta : rest) = do

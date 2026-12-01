@@ -2,6 +2,7 @@ module Chat.Prompt
   ( Options (..)
   , Prompt (..)
   , defaultOptions
+  , instructions
   , maxTextBytes
   , maxSessionIdBytes
   , maxSystemPromptBytes
@@ -13,6 +14,8 @@ import Chat.ClaudePermissionMode (ClaudePermissionMode)
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy (CodexPolicy)
 import Chat.CodexPolicy qualified as CodexPolicy
+import Chat.ReplyFormat (ReplyFormat)
+import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe (lengthWord8)
@@ -24,6 +27,7 @@ data Options = Options
   , claudePermissionMode :: ClaudePermissionMode
   , codexPolicy :: CodexPolicy
   , systemPrompt :: Maybe Text
+  , replyFormat :: ReplyFormat
   }
   deriving stock (Eq, Show)
 
@@ -41,7 +45,14 @@ defaultOptions =
     , claudePermissionMode = ClaudePermissionMode.Default
     , codexPolicy = CodexPolicy.default_
     , systemPrompt = Nothing
+    , replyFormat = ReplyFormat.Markdown
     }
+
+instructions :: Options -> Maybe Text
+instructions options = case (options.systemPrompt, ReplyFormat.instruction options.replyFormat) of
+  (Just custom, Just format) -> Just (custom <> "\n\n" <> format)
+  (custom, Nothing) -> custom
+  (Nothing, format) -> format
 
 maxTextBytes :: Int
 maxTextBytes = 256 * 1024
