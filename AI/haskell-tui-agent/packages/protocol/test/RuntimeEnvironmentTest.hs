@@ -19,7 +19,7 @@ tests =
   [ testCase "Antigravity profile removes Google keys" $
       assertEqual
         "antigravity"
-        [("PATH", "/usr/bin"), ("OPENAI_API_KEY", "x")]
+        [("PATH", "/usr/bin")]
         ( RuntimeEnvironment.prepare
             Provider.Antigravity
             "/profile"
@@ -29,7 +29,6 @@ tests =
       assertEqual
         "claude"
         [ ("PATH", "/usr/bin")
-        , ("OPENAI_API_KEY", "x")
         , ("CLAUDE_CONFIG_DIR", "/profile")
         , ("DISABLE_AUTOUPDATER", "1")
         , ("DISABLE_UPDATES", "1")
@@ -39,9 +38,29 @@ tests =
       assertEqual
         "codex"
         [ ("PATH", "/usr/bin")
-        , ("anthropic_api_key", "secret")
-        , ("CLAUDE_CONFIG_DIR", "/home/me/.claude")
         , ("CODEX_HOME", "/profile")
         ]
         (RuntimeEnvironment.prepare Provider.Codex "/profile" inherited)
+  , testCase "only listed variables are inherited" $
+      assertEqual
+        "codex"
+        [ ("PATH", "/usr/bin")
+        , ("https_proxy", "http://proxy")
+        , ("LC_ALL", "ko_KR.UTF-8")
+        , ("AWS_PROFILE", "dev")
+        , ("CODEX_HOME", "/profile")
+        ]
+        ( RuntimeEnvironment.prepare
+            Provider.Codex
+            "/profile"
+            [ ("PATH", "/usr/bin")
+            , ("https_proxy", "http://proxy")
+            , ("LC_ALL", "ko_KR.UTF-8")
+            , ("GITHUB_TOKEN", "secret")
+            , ("AWS_SECRET_ACCESS_KEY", "secret")
+            , ("HASKELL_AGENT_PASS_ENV", "AWS_PROFILE, OPENAI_API_KEY")
+            , ("AWS_PROFILE", "dev")
+            , ("OPENAI_API_KEY", "x")
+            ]
+        )
   ]

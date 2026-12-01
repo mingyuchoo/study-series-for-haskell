@@ -234,7 +234,7 @@ step   :: Turn -> Signal -> (Turn, [Event])
 | `JsonAccess` | 예외 없는 필드 접근(`member`, `path`, `requiredString`)과 값 생성 도우미 |
 | `QuestionCodec` | Claude(질문 문장이 ID)·Codex(`id` 필드) 질문 목록 디코딩 |
 | `AuthorizationUrl` | Claude 로그인 출력에서 `https://(claude.com\|claude.ai\|platform.claude.com)/…oauth/authorize`만 추출(OSC 8 하이퍼링크 이스케이프 처리), Codex URL 검증. `Text`로 직접 파싱한다: `https://` 접두, `@` 없음, 포트 없음 또는 443, 호스트 완전 일치 |
-| `RuntimeEnvironment` | 제공자별 제거할 환경 변수 목록과 추가 변수 계산(Claude: `CLAUDE_CONFIG_DIR`·`DISABLE_AUTOUPDATER`·`DISABLE_UPDATES`, Codex: `CODEX_HOME`, Antigravity: 없음). 이름은 대소문자를 구분하지 않고 비교한다. 입력·출력은 `(이름, 값)` 쌍 목록 |
+| `RuntimeEnvironment` | 상속할 환경 변수 허용 목록(`PATH`·`HOME`·로캘·터미널·프록시·인증서 경로, `LC_`·`XDG_` 접두사, `HASKELL_AGENT_PASS_ENV`에 적은 이름)과 제공자별 제거 목록·추가 변수 계산. 허용 목록에 없는 변수(다른 서비스의 토큰 등)는 런타임에 넘기지 않는다. 추가 변수(Claude: `CLAUDE_CONFIG_DIR`·`DISABLE_AUTOUPDATER`·`DISABLE_UPDATES`, Codex: `CODEX_HOME`, Antigravity: 없음). 이름은 대소문자를 구분하지 않고 비교한다. 입력·출력은 `(이름, 값)` 쌍 목록 |
 | `ClaudeProtocol` | `initialize` control_request, `user` 메시지, `control_response`(allow/deny/answers) 인코딩. `system/init`, `stream_event … text_delta`, `result`, `control_request can_use_tool` 디코딩. `auth status --json` 파싱 |
 | `CodexProtocol` | JSON-RPC 요청/알림/응답 인코딩, 메시지 분류(`Response`, `Notification`, `ServerRequest`), 계정·로그인·모델·스레드·턴 결과 디코딩, 승인 요청 → `Interaction.Request`, 승인 응답 인코딩 |
 | `ClaudeTurn` | Claude stream-json 턴의 순수 상태 머신. 초기화 응답 전 메시지 보류·재생(최대 1024), 권한 요청 대기, 종료 대기 |
@@ -280,7 +280,7 @@ newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
 - `Operation.run seconds f`: `System.Timeout.timeout` 안에서 `Scope.with f`를 실행한다. 시간 초과·오류·정상 종료 모두 범위 해제로 자식을 정리하고, 시간 초과는 `TimedOut`.
 
 ### 7.2 `Profile`
-- `defaultRoot` = `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`. `prepare root provider`가 `<root>/claude|codex|antigravity`를 만들고 권한을 0700으로 맞춘다. 실패하면 `ProfileUnavailable`.
+- `defaultRoot` = `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`. `prepare root provider`가 `<root>/claude|codex|antigravity`를 만들고 권한을 0700으로 맞춘다. 루트와 제공자 디렉터리가 현재 사용자 소유인지, 제공자 디렉터리가 심볼릭 링크가 아닌 실제 디렉터리인지 확인하고, 잠금 파일은 `O_NOFOLLOW`로 연다. 실패하면 `ProfileUnavailable`.
 - 디렉터리 생성은 **동시 호출에 안전**하다. 시작 시 세 제공자가 같은 루트를 동시에 준비하므로(4.6), 없는 것을 확인한 뒤 만드는 사이에 다른 스레드나 프로세스가 먼저 만들 수 있다. 그래서 "이미 존재" 오류는 그 경로가 디렉터리이면 성공으로 본다. 같은 이름의 일반 파일이 있으면 그대로 `ProfileUnavailable`이다.
 - `withLock profile f`: `home/.operation.lock`에 `fcntl` 쓰기 잠금(`setLock`). 다른 프로세스가 쥐고 있으면 `ProfileBusy`.
 - `withLockWaiting onWait profile f`: 채팅 턴용. 10 ms 간격으로 재시도하며 처음 기다릴 때 한 번만 `onWait`을 호출한다.
@@ -290,7 +290,7 @@ newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
 - `Executable.candidates`(순수): `/`가 있으면 현재 디렉터리 기준 절대 경로 하나, 없으면 정리된 환경의 `PATH` 중 **절대 경로 항목만** 후보로 쓴다. `resolve`는 실행 가능한 일반 파일을 고르고, 없으면 `RuntimeNotFound`.
 - `Process.spec profile executable cwd arguments`: `RuntimeEnvironment.prepare`로 환경을 정리한 뒤 실행 파일을 찾는다.
 - `Process.spawn`: `createProcess`에 파이프 세 개, `create_group = True`, `close_fds = True`를 준다. 실행 파일은 절대 경로로 넘긴다.
-- 자식은 **새 프로세스 그룹**의 리더가 되고 호출자의 `Scope`에 묶인다. 범위가 해제되면 그룹 전체에 `SIGKILL`을 보내고 리더를 회수한 뒤 핸들을 닫아, 런타임이 띄운 손자 프로세스(도구 실행 등)까지 정리한다(통합 테스트로 확인).
+- 자식은 **새 프로세스 그룹**의 리더가 되고 호출자의 `Scope`에 묶인다. 범위가 해제되면 그룹 전체에 `SIGKILL`을 보내고 리더를 회수한 뒤 핸들을 닫아(리더가 먼저 정상 종료하면 회수 직후에 한 번만 보내고 해제 때는 다시 보내지 않는다. 회수된 PID가 재사용된 뒤 엉뚱한 그룹에 신호가 가는 것을 막는다), 런타임이 띄운 손자 프로세스(도구 실행 등)까지 정리한다(통합 테스트로 확인).
 - 런타임이 다른 프로세스 그룹에 있으므로 터미널의 Ctrl-C는 이 프로그램만 받는다.
 - 종료 처리: 0 → 성공, 0이 아니면 `ProcessFailed code`, 시그널 종료는 `ProcessTerminated`.
 - `SIGPIPE`는 무시한다. 런타임이 먼저 종료한 뒤 쓰면 `Process.write`가 오류를 돌려준다.

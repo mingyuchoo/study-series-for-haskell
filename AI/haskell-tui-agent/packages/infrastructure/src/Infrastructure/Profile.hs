@@ -10,7 +10,7 @@ module Infrastructure.Profile
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, finally, try, tryJust)
-import Control.Monad (guard, unless)
+import Control.Monad (guard, unless, when)
 import Data.Text qualified as Text
 import Foreign.C.Error (Errno (Errno), eACCES, eAGAIN)
 import GHC.IO.Exception (IOException (ioe_errno))
@@ -22,12 +22,24 @@ import System.Directory (doesDirectoryExist, getCurrentDirectory, getHomeDirecto
 import System.Environment (lookupEnv)
 import System.FilePath (isRelative, takeDirectory, (</>))
 import System.IO (SeekMode (AbsoluteSeek))
-import System.IO.Error (alreadyExistsErrorType, isAlreadyExistsError, mkIOError)
+import System.IO.Error
+  ( alreadyExistsErrorType
+  , isAlreadyExistsError
+  , mkIOError
+  , permissionErrorType
+  )
 import System.Posix.Directory (createDirectory)
-import System.Posix.Files (setFileMode)
+import System.Posix.Files
+  ( fileOwner
+  , getFileStatus
+  , getSymbolicLinkStatus
+  , isDirectory
+  , isSymbolicLink
+  , setFileMode
+  )
 import System.Posix.IO
   ( LockRequest (WriteLock)
-  , OpenFileFlags (cloexec, creat)
+  , OpenFileFlags (cloexec, creat, nofollow)
   , OpenMode (ReadWrite)
   , closeFd
   , defaultFileFlags
@@ -35,6 +47,7 @@ import System.Posix.IO
   , setLock
   )
 import System.Posix.Types (Fd, FileMode)
+import System.Posix.User (getEffectiveUserID)
 
 data Profile = Profile
   { provider :: Provider
@@ -84,6 +97,22 @@ createPrivateDirectory path = do
         unless createdElsewhere $
           ioError (mkIOError alreadyExistsErrorType "not a directory" Nothing (Just path))
 
+refuse :: String -> FilePath -> IO a
+refuse reason path = ioError (mkIOError permissionErrorType reason Nothing (Just path))
+
+requireOwned :: FilePath -> IO ()
+requireOwned path = do
+  user <- getEffectiveUserID
+  status <- getFileStatus path
+  when (fileOwner status /= user) (refuse "profile directory belongs to another user" path)
+
+requirePrivateDirectory :: FilePath -> IO ()
+requirePrivateDirectory path = do
+  status <- getSymbolicLinkStatus path
+  when (isSymbolicLink status) (refuse "profile directory is a symbolic link" path)
+  unless (isDirectory status) (refuse "profile path is not a directory" path)
+  requireOwned path
+
 describe :: IOException -> Error
 describe = Error.ProfileUnavailable . Text.pack . show
 
@@ -91,7 +120,11 @@ prepare :: FilePath -> Provider -> IO (Either Error Profile)
 prepare root selected = do
   directory <- (</> Text.unpack (Provider.name selected)) <$> absolute root
   created <-
-    try (createPrivateDirectory directory >> setFileMode directory privatePermissions)
+    try $ do
+      createPrivateDirectory directory
+      requireOwned (takeDirectory directory)
+      requirePrivateDirectory directory
+      setFileMode directory privatePermissions
   pure $ case created of
     Left failure -> Left (describe failure)
     Right () -> Right Profile {provider = selected, home = directory}
@@ -114,7 +147,7 @@ tryAcquire profile = do
       openFd
         (profile.home </> lockFileName)
         ReadWrite
-        defaultFileFlags {creat = Just lockPermissions, cloexec = True}
+        defaultFileFlags {creat = Just lockPermissions, cloexec = True, nofollow = True}
   case opened of
     Left failure -> pure (Failed (describe failure))
     Right descriptor -> do

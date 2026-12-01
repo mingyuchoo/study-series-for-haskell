@@ -91,6 +91,8 @@ commonArguments =
   , "stdio"
   , "--settings"
   , Fixture.quoted "{'disableAllHooks':true}"
+  , "--setting-sources"
+  , "user"
   , "--strict-mcp-config"
   , "--mcp-config"
   , "/profile/mcp.json"

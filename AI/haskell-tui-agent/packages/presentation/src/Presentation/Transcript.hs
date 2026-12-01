@@ -7,6 +7,8 @@ module Presentation.Transcript
   , fitLeft
   , fitRight
   , sanitize
+  , printable
+  , wrapPlain
   , entryLines
   , continueAssistant
   ) where
@@ -53,6 +55,11 @@ expandLine line
       | character == '\t' = Text.replicate tabWidth " "
       | isControl character = Text.empty
       | otherwise = Text.singleton character
+
+printable :: Text -> Text
+printable text
+  | Text.any isControl text = Text.filter (not . isControl) text
+  | otherwise = text
 
 sanitize :: Text -> [Text]
 sanitize text = map expandLine (Text.split (== '\n') text)
@@ -104,12 +111,15 @@ wrapText requested text = go 0 0 0 (-1) 0
         cells = charWidth character
         following = position + delta
 
+wrapPlain :: Int -> Text -> [Text]
+wrapPlain width text = concatMap (wrapText width) (sanitize text)
+
 wrap :: Int -> Text -> Attr -> Text -> [Line]
 wrap width prefix attr text = zipWith line (prefix : repeat indent) rows
   where
     indent = Text.replicate (textWidth prefix) " "
     available = width - textWidth prefix
-    rows = concatMap (wrapText available) (sanitize text)
+    rows = wrapPlain available text
     line lead row = Line {attr, text = lead <> row}
 
 blank :: Line

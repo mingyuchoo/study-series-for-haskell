@@ -40,4 +40,22 @@ tests =
         "over limit"
         False
         (accepted (prompt (Just (Text.replicate (Prompt.maxSessionIdBytes + 1) "s")) "hi"))
+  , testCase "session and model IDs cannot be read as options" $ do
+      let withModel model = (prompt Nothing "hi") {Prompt.options = Prompt.defaultOptions {Prompt.model = model}}
+      assertEqual
+        "session like an option"
+        False
+        (accepted (prompt (Just "--dangerously-skip-permissions") "hi"))
+      assertEqual "session with a space" False (accepted (prompt (Just "abc def") "hi"))
+      assertEqual
+        "session with a control character"
+        False
+        (accepted (prompt (Just "abc\ESC[2J") "hi"))
+      assertEqual
+        "ordinary session"
+        True
+        (accepted (prompt (Just "0199a213-81c0-7800-8aa1-bbab2a035a53") "hi"))
+      assertEqual "model like an option" False (accepted (withModel (Just "--resume")))
+      assertEqual "ordinary model" True (accepted (withModel (Just "claude-opus-4-1[1m]")))
+      assertEqual "default model" True (accepted (withModel Nothing))
   ]

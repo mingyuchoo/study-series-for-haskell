@@ -2,6 +2,7 @@ module Presentation.App
   ( Auth (..)
   , Dialog (..)
   , Pending (..)
+  , DialogView (..)
   , Phase (..)
   , Reply (..)
   , Model (..)
@@ -12,6 +13,7 @@ module Presentation.App
   , authOf
   , activity
   , dialog
+  , dialogView
   , busy
   , entries
   ) where
@@ -27,6 +29,7 @@ import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt qualified as Prompt
 import Data.Char (isControl)
+import Data.Foldable (find)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -70,6 +73,15 @@ data Dialog
 data Pending = Pending
   { dialog :: Dialog
   , draft :: Editor
+  , serial :: Int
+  , armed :: Bool
+  , offset :: Int
+  }
+  deriving stock (Eq, Show)
+
+data DialogView = DialogView
+  { rows :: [Text]
+  , footer :: Text
   }
   deriving stock (Eq, Show)
 
@@ -93,6 +105,7 @@ data Model = Model
   , history :: [Text]
   , recall :: Maybe Int
   , phase :: Phase
+  , asks :: Int
   , scroll :: Int
   , size :: (Int, Int)
   }
@@ -103,6 +116,7 @@ data Message
   | Resized Int Int
   | AgentEvent Event
   | Asked Interaction.Request
+  | Armed Int
   | StatusChecked Provider (Either Error AuthStatus)
   | SignInFinished Provider (Either Error AuthStatus)
   | SignOutFinished Provider (Either Error ())
@@ -118,6 +132,7 @@ data Action
   | ListModels Provider
   | SendTurn Conversation Text
   | Respond Interaction.Response
+  | Arm Int
   | Cancel
   | Quit
   deriving stock (Eq, Show)
@@ -142,6 +157,7 @@ start provider layoutMap size =
       , history = []
       , recall = Nothing
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
+      , asks = 0
       , scroll = 0
       , size
       }
@@ -158,6 +174,62 @@ dialog model = case model.phase of
   Working {pending = Just waiting} -> Just waiting.dialog
   Working {pending = Nothing} -> Nothing
   Idle -> Nothing
+
+pendingOf :: Model -> Maybe Pending
+pendingOf model = case model.phase of
+  Working {pending} -> pending
+  Idle -> Nothing
+
+dialogCapacity :: Model -> Int
+dialogCapacity model = max 1 (snd model.size - 6)
+
+dialogBody :: Model -> Dialog -> [Text]
+dialogBody model current = concatMap (Transcript.wrapPlain (layoutWidth model.size)) described
+  where
+    described = case current of
+      Permission request -> Approval.describe request
+      Questions {remaining = question : _} -> Approval.questionLines question
+      Questions {remaining = []} -> []
+
+dialogOffset :: Model -> Pending -> Int
+dialogOffset model pending = max 0 (min pending.offset limit)
+  where
+    limit = length (dialogBody model pending.dialog) - dialogCapacity model
+
+dialogHidden :: Model -> Pending -> Int
+dialogHidden model pending =
+  max
+    0
+    ( length (dialogBody model pending.dialog)
+        - dialogOffset model pending
+        - dialogCapacity model
+    )
+
+dialogOverflows :: Model -> Pending -> Bool
+dialogOverflows model pending = length (dialogBody model pending.dialog) > dialogCapacity model
+
+dialogFooter :: Pending -> Int -> Text
+dialogFooter pending hidden = case pending.dialog of
+  Permission _
+    | not pending.armed -> "Read the request; keys are accepted in a moment"
+    | hidden > 0 -> more <> " to read all of it before allowing. [n] deny"
+    | otherwise -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"
+  Questions {}
+    | hidden > 0 -> more <> ". Type an answer and press Enter (Esc: cancel)"
+    | otherwise -> "Type an answer and press Enter (Esc: cancel)"
+  where
+    more = Text.pack (show hidden) <> " more line(s) below: PgDn"
+
+dialogView :: Model -> Maybe DialogView
+dialogView model = shown <$> pendingOf model
+  where
+    shown pending =
+      DialogView
+        { rows =
+            take (dialogCapacity model) $
+              drop (dialogOffset model pending) (dialogBody model pending.dialog)
+        , footer = dialogFooter pending (dialogHidden model pending)
+        }
 
 busy :: Model -> Bool
 busy = isJust . activity
@@ -374,12 +446,12 @@ closeDialog model = case model.phase of
 
 withDialog :: Model -> Dialog -> Model
 withDialog model next = case model.phase of
-  Working {activity = current, pending = Just waiting} ->
+  Working {activity = label, pending = Just current} ->
     model
       { phase =
           Working
-            { activity = current
-            , pending = Just Pending {dialog = next, draft = waiting.draft}
+            { activity = label
+            , pending = Just current {dialog = next, offset = 0}
             }
       }
   Working {pending = Nothing} -> model
@@ -467,27 +539,50 @@ interrupt model = case dialog model of
 page :: Model -> Int
 page model = max 1 (transcriptHeight model `div` 2)
 
+withPending :: Model -> Pending -> Model
+withPending model next = case model.phase of
+  Working {activity = current, pending = Just _} ->
+    model {phase = Working {activity = current, pending = Just next}}
+  Working {pending = Nothing} -> model
+  Idle -> model
+
+scrollDialog :: Model -> Pending -> Int -> Model
+scrollDialog model pending pages =
+  withPending model pending {offset = max 0 (min limit moved)}
+  where
+    moved = dialogOffset model pending + pages * dialogCapacity model
+    limit = length (dialogBody model pending.dialog) - dialogCapacity model
+
+permissionKey :: Model -> Interaction.Request -> Key -> [Modifier] -> (Model, [Action])
+permissionKey model request pressed modifiers = case (pendingOf model, pressed) of
+  (Just pending, _) | not pending.armed -> (model, [])
+  (Just pending, KChar character)
+    | null modifiers && character `elem` ['y', 'Y'] && dialogHidden model pending == 0 ->
+        answerPermission model request Interaction.Allow
+    | null modifiers && character `elem` ['n', 'N'] ->
+        answerPermission model request Interaction.Deny
+  (_, KEnter) -> answerPermission model request Interaction.Deny
+  (_, KEsc) -> answerPermission model request Interaction.Deny
+  _ -> (model, [])
+
 key :: Model -> Key -> [Modifier] -> (Model, [Action])
 key model pressed modifiers = case (pressed, dialog model) of
   (KChar 'c', _) | isCtrl modifiers -> interrupt model
   (KChar 'd', Nothing)
     | isCtrl modifiers && Editor.isEmpty model.editor && not (busy model) -> (model, [Quit])
+  (KPageUp, _) | Just pending <- overflowing -> (scrollDialog model pending (-1), [])
+  (KPageDown, _) | Just pending <- overflowing -> (scrollDialog model pending 1, [])
   (KPageUp, _) -> (scroll model (page model), [])
   (KPageDown, _) -> (scroll model (negate (page model)), [])
-  (KChar character, Just (Permission request))
-    | null modifiers && character `elem` ['y', 'Y'] ->
-        answerPermission model request Interaction.Allow
-    | null modifiers && character `elem` ['n', 'N'] ->
-        answerPermission model request Interaction.Deny
-  (KEnter, Just (Permission request)) -> answerPermission model request Interaction.Deny
-  (KEsc, Just (Permission request)) -> answerPermission model request Interaction.Deny
-  (_, Just (Permission _)) -> (model, [])
+  (_, Just (Permission request)) -> permissionKey model request pressed modifiers
   (KEsc, Just current@Questions {}) -> cancelDialog model current
   (KEnter, Just Questions {remaining, answers}) -> answerQuestion model remaining answers
   (KEnter, Nothing) -> submit model
   (KUp, Nothing) -> (recall model 1, [])
   (KDown, Nothing) -> (recall model (-1), [])
   _ -> (edit model pressed modifiers, [])
+  where
+    overflowing = find (dialogOverflows model) (pendingOf model)
 
 appendText :: Model -> Text -> Model
 appendText model delta = case extended of
@@ -525,16 +620,34 @@ dialogOf = \case
   Interaction.Questions remaining -> Questions {remaining, answers = []}
   request -> Permission request
 
-asked :: Model -> Interaction.Request -> Model
+asked :: Model -> Interaction.Request -> (Model, [Action])
 asked model request =
-  model
-    { editor = Editor.empty
-    , phase =
-        Working
-          { activity = fromMaybe "Answering the agent" (activity model)
-          , pending = Just Pending {dialog = dialogOf request, draft = model.editor}
-          }
-    }
+  ( model
+      { editor = Editor.empty
+      , asks = serial
+      , phase =
+          Working
+            { activity = fromMaybe "Answering the agent" (activity model)
+            , pending =
+                Just
+                  Pending
+                    { dialog = dialogOf request
+                    , draft = model.editor
+                    , serial
+                    , armed = False
+                    , offset = 0
+                    }
+            }
+      }
+  , [Arm serial]
+  )
+  where
+    serial = model.asks + 1
+
+arm :: Model -> Int -> Model
+arm model serial = case pendingOf model of
+  Just pending | pending.serial == serial -> withPending model pending {armed = True}
+  _ -> model
 
 reportError :: Model -> Error -> Model
 reportError model = \case
@@ -573,7 +686,8 @@ update model = \case
   Pasted text -> (pasted model text, [])
   Resized columns rows -> (resized model (columns, rows), [])
   AgentEvent event -> (agentEvent model event, [])
-  Asked request -> (asked model request, [])
+  Asked request -> asked model request
+  Armed serial -> (arm model serial, [])
   StatusChecked provider result -> (authResult model provider result, [])
   SignInFinished provider result -> (authResult model provider result, [])
   SignOutFinished provider (Right ()) ->

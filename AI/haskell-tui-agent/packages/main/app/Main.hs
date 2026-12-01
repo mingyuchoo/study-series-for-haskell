@@ -11,7 +11,7 @@ import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
-import Control.Concurrent (MVar, newEmptyMVar, putMVar, takeMVar, tryPutMVar)
+import Control.Concurrent (MVar, newEmptyMVar, putMVar, takeMVar, threadDelay, tryPutMVar)
 import Control.Concurrent.Async (mapConcurrently_, race, race_)
 import Control.Concurrent.STM
   ( TQueue
@@ -86,6 +86,9 @@ data Session = Session
 
 defaultTimeout :: Double
 defaultTimeout = 300
+
+armDelayMicroseconds :: Int
+armDelayMicroseconds = 500000
 
 nonEmpty :: Maybe String -> Maybe String
 nonEmpty = \case
@@ -251,6 +254,11 @@ perform session = \case
     pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
+  App.Arm serial -> do
+    Scope.fork
+      session.scope
+      (threadDelay armDelayMicroseconds >> session.post (App.Armed serial))
+    pure True
   App.Quit -> pure False
 
 performAll :: Session -> [App.Action] -> IO Bool

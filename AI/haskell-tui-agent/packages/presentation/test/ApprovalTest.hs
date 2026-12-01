@@ -42,6 +42,13 @@ tests =
             Interaction.CommandApproval {command = Just "ls", reason = Just "list files"}
         )
       assertEqual
+        "direction overrides and invisible characters are spelled out"
+        ["Command request", "  command: ls <U+202E>; rm<U+200B> -rf"]
+        ( Approval.describe
+            Interaction.CommandApproval {command = Just "ls \x202e; rm\x200b -rf", reason = Nothing}
+        )
+      assertEqual "ordinary text is unchanged" "héllo 세계 😀" (Approval.reveal "héllo 세계 😀")
+      assertEqual
         "subject"
         "tool Bash"
         (Approval.subject Interaction.ToolPermission {tool = "Bash", input = "{}"})

@@ -15,8 +15,9 @@ import Kernel.Error qualified as Error
 import Kernel.Provider qualified as Provider
 import Protocol.JsonLine qualified as JsonLine
 import Support qualified
+import System.Directory (createDirectoryIfMissing, doesPathExist)
 import System.FilePath (isRelative, takeFileName, (</>))
-import System.Posix.Files (fileMode, getFileStatus)
+import System.Posix.Files (createSymbolicLink, fileMode, getFileStatus)
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 
@@ -41,6 +42,25 @@ tests =
       assertEqual "name" "claude" (takeFileName home)
       assertBool "absolute" (not (isRelative home))
       assertEqual "permissions" 0o700 (fileMode status .&. 0o777)
+  , testCase "a symbolic link is not accepted as a profile" $ do
+      root <- Support.freshRoot "linked"
+      elsewhere <- Support.freshRoot "linked-target"
+      createDirectoryIfMissing True root
+      createDirectoryIfMissing True elsewhere
+      createSymbolicLink elsewhere (root </> "claude")
+      prepared <- Profile.prepare root Provider.Claude
+      case prepared of
+        Left (Error.ProfileUnavailable _) -> pure ()
+        Left failure -> assertFailure (Text.unpack (Error.toMessage failure))
+        Right _ -> assertFailure "a linked profile was accepted"
+  , testCase "a symbolic link is not accepted as a lock file" $ do
+      profile <- Support.profile "linked-lock"
+      target <- Support.freshRoot "linked-lock-target"
+      createSymbolicLink target (Profile.home profile </> ".operation.lock")
+      result <- Profile.withLock profile (pure (Right ()))
+      exists <- doesPathExist target
+      assertBool "refused" (either (const True) (const False) result)
+      assertBool "nothing was created through the link" (not exists)
   , testCase "providers prepared at once share a new root" $ do
       root <- Support.freshRoot "concurrent"
       results <- replicateConcurrently 8 (mapConcurrently (Profile.prepare root) Provider.all)

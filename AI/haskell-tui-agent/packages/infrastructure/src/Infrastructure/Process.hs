@@ -12,8 +12,8 @@ module Infrastructure.Process
   , awaitSuccess
   ) where
 
-import Control.Exception (IOException, mask_, try)
-import Control.Monad (void, when)
+import Control.Exception (IOException, mask, mask_, try)
+import Control.Monad (unless, void, when)
 import Data.Bifunctor (bimap)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as ByteString
@@ -58,6 +58,7 @@ data Process = Process
   , childPid :: Maybe Int
   , input :: Handle
   , inputOpen :: IORef Bool
+  , reaped :: IORef Bool
   , output :: Handle
   , errors :: Handle
   }
@@ -87,9 +88,14 @@ quietly action = void (try action :: IO (Either IOException ()))
 killGroup :: Maybe Int -> IO ()
 killGroup = traverse_ (quietly . signalProcessGroup sigKILL . fromIntegral)
 
+reap :: Process -> IO ()
+reap process = do
+  already <- atomicModifyIORef' process.reaped (True,)
+  unless already (killGroup process.childPid)
+
 terminate :: Process -> IO ()
 terminate process = do
-  killGroup process.childPid
+  reap process
   void (waitForProcess process.handle)
   traverse_ (quietly . hClose) [process.input, process.output, process.errors]
 
@@ -111,7 +117,8 @@ launch scope description = mask_ $ do
       traverse_ (`hSetBinaryMode` True) [input, output, errors]
       childPid <- fmap fromIntegral <$> getPid handle
       inputOpen <- newIORef True
-      let process = Process {handle, childPid, input, inputOpen, output, errors}
+      reaped <- newIORef False
+      let process = Process {handle, childPid, input, inputOpen, reaped, output, errors}
       Scope.onRelease scope (terminate process)
       pure (Right process)
     (_, _, _, handle) -> do
@@ -150,7 +157,10 @@ closeStdin process = do
 
 awaitExit :: Process -> IO (Either Error Int)
 awaitExit process = do
-  status <- waitForProcess process.handle
+  status <- mask $ \restore -> do
+    exited <- restore (waitForProcess process.handle)
+    reap process
+    pure exited
   pure $ case status of
     ExitSuccess -> Right 0
     ExitFailure code

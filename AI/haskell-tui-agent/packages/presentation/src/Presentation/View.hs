@@ -16,13 +16,12 @@ import Kernel.Provider qualified as Provider
 import Presentation.App (Model)
 import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
-import Presentation.Approval qualified as Approval
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
 import Presentation.Transcript qualified as Transcript
 
 lineImage :: Int -> Attr -> Text -> Image
-lineImage width attr text = Image.text' attr (Transcript.fitRight text width)
+lineImage width attr text = Image.text' attr (Transcript.fitRight (Transcript.printable text) width)
 
 bar :: Int -> Attr -> Text -> Image
 bar width attr text =
@@ -66,21 +65,12 @@ header model width =
       , session
       ]
 
-dialogLines :: App.Dialog -> [Text]
-dialogLines = \case
-  App.Permission request ->
-    Approval.describe request
-      <> ["Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"]
-  App.Questions {remaining = question : _} ->
-    Approval.questionLines question <> ["Type an answer and press Enter (Esc: cancel)"]
-  App.Questions {remaining = []} -> []
-
-dialogImage :: Int -> App.Dialog -> Image
-dialogImage width current = Image.vertCat (lineImage width attr (Text.replicate width "-") : rows)
+dialogImage :: Int -> App.DialogView -> Image
+dialogImage width shown =
+  Image.vertCat
+    (map (lineImage width attr) ((Text.replicate width "-" : shown.rows) <> [shown.footer]))
   where
     attr = foreground Attributes.brightMagenta
-    rows =
-      [lineImage width attr row | line <- dialogLines current, row <- Transcript.sanitize line]
 
 statusLine :: Model -> Int -> Image
 statusLine model width =
@@ -133,7 +123,7 @@ render model = (Image.resizeHeight height image, (cursor, height - 1))
   where
     width = max 10 (fst model.size)
     height = max 4 (snd model.size)
-    dialog = dialogImage width <$> App.dialog model
+    dialog = dialogImage width <$> App.dialogView model
     dialogHeight = maybe 0 Image.imageHeight dialog
     (input, cursor) = inputLine model width
     bodyHeight = max 1 (height - 3 - dialogHeight)

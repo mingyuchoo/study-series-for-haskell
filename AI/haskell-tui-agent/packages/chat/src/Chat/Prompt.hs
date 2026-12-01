@@ -45,17 +45,32 @@ maxTextBytes = 256 * 1024
 maxSessionIdBytes :: Int
 maxSessionIdBytes = 512
 
+maxModelBytes :: Int
+maxModelBytes = 256
+
 isBlank :: Text -> Bool
 isBlank = Text.all (`elem` [' ', '\t', '\n', '\r', '\f'])
 
 validText :: Text -> Bool
 validText text = not (isBlank text) && lengthWord8 text <= maxTextBytes
 
-validSessionId :: Maybe Text -> Bool
-validSessionId = \case
+isArgumentCharacter :: Char -> Bool
+isArgumentCharacter character = character > ' ' && character /= '\DEL'
+
+validArgument :: Int -> Maybe Text -> Bool
+validArgument maxBytes = \case
   Nothing -> True
-  Just identifier ->
-    not (Text.null identifier) && lengthWord8 identifier <= maxSessionIdBytes
+  Just value ->
+    not (Text.null value)
+      && lengthWord8 value <= maxBytes
+      && not ("-" `Text.isPrefixOf` value)
+      && Text.all isArgumentCharacter value
+
+validSessionId :: Maybe Text -> Bool
+validSessionId = validArgument maxSessionIdBytes
+
+validModel :: Maybe Text -> Bool
+validModel = validArgument maxModelBytes
 
 validate :: Prompt -> Either Error Prompt
 validate prompt
@@ -63,4 +78,6 @@ validate prompt
       Left (Error.InvalidInput "Message must contain 1–262144 bytes of nonempty text")
   | not (validSessionId prompt.sessionId) =
       Left (Error.InvalidInput "Invalid session ID")
+  | not (validModel prompt.options.model) =
+      Left (Error.InvalidInput "Invalid model ID")
   | otherwise = Right prompt

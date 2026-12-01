@@ -7,11 +7,13 @@ import ParallelTest qualified
 import ProcessTest qualified
 import ProfileTest qualified
 import RpcTest qualified
+import System.Environment (setEnv)
 import Test.Tasty (defaultMain, localOption, testGroup)
 import Test.Tasty.Runners (NumThreads (NumThreads))
 
 main :: IO ()
-main =
+main = do
+  setEnv "HASKELL_AGENT_PASS_ENV" "FAKE_SCENARIO"
   defaultMain . localOption (NumThreads 1) $
     testGroup
       "infrastructure"

@@ -102,6 +102,8 @@ turnArguments mcpConfig prompt =
   , "stdio"
   , "--settings"
   , "{\"disableAllHooks\":true}"
+  , "--setting-sources"
+  , "user"
   , "--strict-mcp-config"
   , "--mcp-config"
   , mcpConfig
