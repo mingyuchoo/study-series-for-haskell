@@ -312,7 +312,10 @@ runUi session terminal messages = do
       message : rest -> do
         let (next, actions) = App.update model message
         continue <- performAll session actions
-        if continue then step next rest else pure (next, False)
+        let following
+              | continue = step next rest
+              | otherwise = pure (next, False)
+        following
 
 watchSignals :: IO ()
 watchSignals = do

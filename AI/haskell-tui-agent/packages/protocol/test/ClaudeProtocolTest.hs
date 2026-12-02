@@ -103,11 +103,15 @@ showStatus :: Either Error AuthStatus -> Text
 showStatus = \case
   Right status ->
     Text.unwords
-      [ if status.authenticated then "true" else "false"
+      [ flag status.authenticated
       , fromMaybe "-" status.account
       , fromMaybe "-" status.authMethod
       ]
   Left failure -> Error.toMessage failure
+  where
+    flag authenticated
+      | authenticated = "true"
+      | otherwise = "false"
 
 tests :: [TestTree]
 tests =

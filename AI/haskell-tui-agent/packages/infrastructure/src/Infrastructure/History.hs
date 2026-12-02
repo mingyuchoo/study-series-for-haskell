@@ -86,8 +86,13 @@ timestamp seconds =
     dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra `div` 4 - yearOfEra `div` 100)
     shifted = (5 * dayOfYear + 2) `div` 153
     day = dayOfYear - (153 * shifted + 2) `div` 5 + 1
-    month = if shifted < 10 then shifted + 3 else shifted - 9
-    year = yearOfEra + era * 400 + (if month <= 2 then 1 else 0)
+    month
+      | shifted < 10 = shifted + 3
+      | otherwise = shifted - 9
+    carry
+      | month <= 2 = 1
+      | otherwise = 0
+    year = yearOfEra + era * 400 + carry
 
 encode :: Entry -> ByteString
 encode entry =
@@ -133,15 +138,23 @@ readTail location =
     let offset = max 0 (size - maxTailBytes)
     hSeek handle AbsoluteSeek offset
     bytes <- ByteString.hGetContents handle
-    pure (if offset > 0 then ByteString.drop 1 (Char8.dropWhile (/= '\n') bytes) else bytes)
+    let kept
+          | offset > 0 = ByteString.drop 1 (Char8.dropWhile (/= '\n') bytes)
+          | otherwise = bytes
+    pure kept
 
 textOf :: ByteString -> Maybe Text
 textOf line = do
   value <- Aeson.decodeStrict line
   found <- parseMaybe (Aeson.withObject "entry" (.: "text")) value
-  let flattened =
-        Text.strip (Text.map (\character -> if isControl character then ' ' else character) found)
-  if Text.null flattened then Nothing else Just flattened
+  kept (Text.strip (Text.map blank found))
+  where
+    blank character
+      | isControl character = ' '
+      | otherwise = character
+    kept flattened
+      | Text.null flattened = Nothing
+      | otherwise = Just flattened
 
 distinct :: [Text] -> [Text]
 distinct = \case
@@ -154,9 +167,9 @@ latest :: ByteString -> [Text]
 latest = take maxRecalled . distinct . reverse . mapMaybe textOf . Char8.lines
 
 recent :: Profile -> IO (Either Error [Text])
-recent profile = do
-  let location = path profile
-  exists <- doesFileExist location
-  if not exists
-    then pure (Right [])
-    else first (unavailable location) . fmap latest <$> try (readTail location)
+recent profile = doesFileExist location >>= load
+  where
+    location = path profile
+    load exists
+      | not exists = pure (Right [])
+      | otherwise = first (unavailable location) . fmap latest <$> try (readTail location)

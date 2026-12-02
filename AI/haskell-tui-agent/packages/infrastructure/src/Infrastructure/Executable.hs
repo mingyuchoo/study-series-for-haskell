@@ -48,10 +48,12 @@ pathVariable = lookup "PATH"
 
 isRunnable :: FilePath -> IO Bool
 isRunnable path = do
-  checked <- try $ do
-    status <- getFileStatus path
-    if isRegularFile status then fileAccess path False False True else pure False
+  checked <- try (getFileStatus path >>= accessible)
   pure (either (\(_ :: IOException) -> False) id checked)
+  where
+    accessible status
+      | isRegularFile status = fileAccess path False False True
+      | otherwise = pure False
 
 resolve :: [(String, String)] -> String -> IO (Either Error FilePath)
 resolve environment name = do

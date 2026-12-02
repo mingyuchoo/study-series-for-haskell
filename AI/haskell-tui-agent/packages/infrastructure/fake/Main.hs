@@ -36,13 +36,13 @@ say :: String -> IO ()
 say text = putStrLn text >> hFlush stdout
 
 readMessage :: IO (Maybe Value)
-readMessage = do
-  finished <- isEOF
-  if finished
-    then pure Nothing
-    else do
-      line <- Char8.getLine
-      either (fail . ("invalid message: " <>)) (pure . Just) (Aeson.eitherDecodeStrict line)
+readMessage = isEOF >>= receive
+  where
+    receive finished
+      | finished = pure Nothing
+      | otherwise = do
+          line <- Char8.getLine
+          either (fail . ("invalid message: " <>)) (pure . Just) (Aeson.eitherDecodeStrict line)
 
 member :: Text -> Value -> Value
 member name = \case
@@ -173,20 +173,20 @@ signOut variable = do
   when present (marker variable >>= removeFile)
 
 claudeStatus :: IO ()
-claudeStatus = do
-  present <- signedIn "CLAUDE_CONFIG_DIR"
-  if present
-    then do
-      emit $
-        object
-          [ ("loggedIn", Bool True)
-          , ("email", "me@example.com")
-          , ("authMethod", "claude.ai")
-          ]
-      exitSuccess
-    else do
-      emit (object [("loggedIn", Bool False)])
-      exitWith (ExitFailure 1)
+claudeStatus = signedIn "CLAUDE_CONFIG_DIR" >>= answer
+  where
+    answer present
+      | present = do
+          emit $
+            object
+              [ ("loggedIn", Bool True)
+              , ("email", "me@example.com")
+              , ("authMethod", "claude.ai")
+              ]
+          exitSuccess
+      | otherwise = do
+          emit (object [("loggedIn", Bool False)])
+          exitWith (ExitFailure 1)
 
 claudeUrl :: String
 claudeUrl = "https://claude.com/cai/oauth/authorize?state=fixture"
@@ -207,12 +207,11 @@ claudeLogout = do
   say "Successfully logged out"
 
 codexAccount :: IO Value
-codexAccount = do
-  present <- signedIn "CODEX_HOME"
-  pure $
-    if present
-      then object [("type", "chatgpt"), ("email", "me@example.com")]
-      else Null
+codexAccount = described <$> signedIn "CODEX_HOME"
+  where
+    described present
+      | present = object [("type", "chatgpt"), ("email", "me@example.com")]
+      | otherwise = Null
 
 loginCompleted :: Text -> Bool -> IO ()
 loginCompleted loginId success =
@@ -241,10 +240,10 @@ modelPage :: Value -> Value -> IO ()
 modelPage identifier params = do
   current <- scenario
   let first = member "cursor" params == Null || current == "repeat-cursor"
-  respond identifier . object $
-    if first
-      then [("data", list [model "first"]), ("nextCursor", "page2")]
-      else [("data", list [model "second"]), ("nextCursor", Null)]
+  let page
+        | first = [("data", list [model "first"]), ("nextCursor", "page2")]
+        | otherwise = [("data", list [model "second"]), ("nextCursor", Null)]
+  respond identifier (object page)
   where
     model name = object [("id", String name), ("displayName", String (Text.toTitle name))]
 
@@ -272,11 +271,15 @@ claudeResult success result =
   emit $
     object
       [ ("type", "result")
-      , ("subtype", if success then "success" else "error_max_turns")
+      , ("subtype", subtype)
       , ("is_error", Bool (not success))
       , ("result", String result)
       , ("session_id", "claude-session")
       ]
+  where
+    subtype
+      | success = "success"
+      | otherwise = "error_max_turns"
 
 claudePermission :: IO Bool
 claudePermission = do
@@ -390,12 +393,12 @@ codexTurn identifier = do
   notification "item/agentMessage/delta" (scoped "other" [("delta", "wrong")])
   notification "item/started" (scoped "codex-session" [("item", commandItem "inProgress")])
   accepted <- codexApproval
+  let verdict
+        | accepted = "completed"
+        | otherwise = "declined"
   notification
     "item/completed"
-    ( scoped
-        "codex-session"
-        [("item", commandItem (if accepted then "completed" else "declined"))]
-    )
+    (scoped "codex-session" [("item", commandItem verdict)])
   notification "item/agentMessage/delta" (scoped "codex-session" [("delta", "Hello ")])
   notification "item/agentMessage/delta" (scoped "codex-session" [("delta", "세계")])
   current <- scenario
@@ -497,15 +500,17 @@ acpPrompt home identifier params = do
   acpChunk "other" "wrong"
   acpUpdate "agy-session" (acpTool "tool_call" "in_progress")
   allowed <- acpPermission home
-  acpUpdate
-    "agy-session"
-    (acpTool "tool_call_update" (if allowed then "completed" else "failed"))
+  let verdict
+        | allowed = "completed"
+        | otherwise = "failed"
+  acpUpdate "agy-session" (acpTool "tool_call_update" verdict)
   acpChunk "agy-session" "Hello "
   acpChunk "agy-session" "세계"
   current <- scenario
-  acpRespond
-    identifier
-    (object [("stopReason", if current == "turn-failed" then "refusal" else "end_turn")])
+  let stopReason
+        | current == "turn-failed" = "refusal"
+        | otherwise = "end_turn"
+  acpRespond identifier (object [("stopReason", stopReason)])
 
 acpSession :: FilePath -> Value -> Text -> Value -> IO ()
 acpSession home identifier method params = do
@@ -528,18 +533,21 @@ acpSession home identifier method params = do
 acpInitialize :: Value -> IO ()
 acpInitialize identifier = do
   current <- scenario
+  let version
+        | current == "old-protocol" = 0
+        | otherwise = 1
   acpRespond identifier $
     object
-      [ ("protocolVersion", number (if current == "old-protocol" then 0 else 1))
+      [ ("protocolVersion", number version)
       , ("authMethods", list [object [("id", "oauth-personal")]])
       ]
 
 acpAuthenticate :: FilePath -> Value -> IO ()
-acpAuthenticate home identifier = do
-  current <- scenario
-  if current == "login-rejected"
-    then acpFail identifier (-32000) "Authentication required"
-    else writeFile (markerIn home) "" >> acpRespond identifier (object [])
+acpAuthenticate home identifier = scenario >>= decide
+  where
+    decide current
+      | current == "login-rejected" = acpFail identifier (-32000) "Authentication required"
+      | otherwise = writeFile (markerIn home) "" >> acpRespond identifier (object [])
 
 handleAcp :: FilePath -> Value -> Text -> Value -> IO ()
 handleAcp home identifier method params = do

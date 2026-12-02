@@ -36,23 +36,23 @@ readBytes location =
     <$> try (ByteString.readFile location)
 
 decode :: FilePath -> ByteString.ByteString -> Either Error (Maybe Text)
-decode location bytes = do
-  text <-
-    first (const (unreadable location "the file is not valid UTF-8")) (decodeUtf8' bytes)
-  let trimmed = Text.strip text
-  if Text.null trimmed
-    then Right Nothing
-    else
-      Just
-        <$> first (unreadable location . Error.toMessage) (Prompt.validateSystemPrompt trimmed)
+decode location bytes =
+  first (const (unreadable location "the file is not valid UTF-8")) (decodeUtf8' bytes)
+    >>= validated . Text.strip
+  where
+    validated trimmed
+      | Text.null trimmed = Right Nothing
+      | otherwise =
+          Just
+            <$> first (unreadable location . Error.toMessage) (Prompt.validateSystemPrompt trimmed)
 
 load :: Profile -> IO (Either Error (Maybe Text))
-load profile = do
-  let location = path profile
-  exists <- doesFileExist location
-  if not exists
-    then pure (Right Nothing)
-    else (>>= decode location) <$> readBytes location
+load profile = doesFileExist location >>= fetch
+  where
+    location = path profile
+    fetch exists
+      | not exists = pure (Right Nothing)
+      | otherwise = (>>= decode location) <$> readBytes location
 
 attach :: Profile -> Prompt -> IO (Either Error Prompt)
 attach profile prompt =

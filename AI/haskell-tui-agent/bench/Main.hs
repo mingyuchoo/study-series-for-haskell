@@ -53,12 +53,11 @@ paragraph :: Text
 paragraph = Text.unwords ["word" <> Text.pack (show index) <> " 세계" | index <- [0 .. 59 :: Int]]
 
 entries :: Int -> [Transcript.Entry]
-entries count =
-  [ if even index
-      then Transcript.User paragraph
-      else Transcript.Assistant ReplyFormat.Markdown paragraph
-  | index <- [0 .. count - 1]
-  ]
+entries count = map entry [0 .. count - 1]
+  where
+    entry index
+      | even index = Transcript.User paragraph
+      | otherwise = Transcript.Assistant ReplyFormat.Markdown paragraph
 
 deltas :: [Text]
 deltas = ["token" <> Text.pack (show index) <> " " | index <- [0 .. 2999 :: Int]]
@@ -168,10 +167,11 @@ main = do
     (bestOf 3 (decodeAll Parallel.sequential lines_))
     (bestOf 3 (decodeAll pool lines_))
   valid <- evaluate (isRight (JsonLine.decode line))
-  if valid
-    then
-      measure
-        "UI stall while decoding 8 MiB"
-        (longestStall (decodeAll Parallel.sequential [line]))
-        (longestStall (decodeAll pool [line]))
-    else Text.putStrLn "the 8 MiB line did not decode"
+  let stall
+        | valid =
+            measure
+              "UI stall while decoding 8 MiB"
+              (longestStall (decodeAll Parallel.sequential [line]))
+              (longestStall (decodeAll pool [line]))
+        | otherwise = Text.putStrLn "the 8 MiB line did not decode"
+  stall

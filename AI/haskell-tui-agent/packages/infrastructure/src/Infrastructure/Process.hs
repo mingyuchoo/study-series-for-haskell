@@ -142,13 +142,13 @@ closedInput :: Either Error a
 closedInput = Left (Error.ProtocolViolation "native runtime input is closed")
 
 write :: Process -> ByteString -> IO (Either Error ())
-write process bytes = do
-  open <- readIORef process.inputOpen
-  if open
-    then do
-      written <- try (ByteString.hPut process.input bytes >> hFlush process.input)
-      pure (either (\(_ :: IOException) -> closedInput) Right written)
-    else pure closedInput
+write process bytes = readIORef process.inputOpen >>= attempt
+  where
+    attempt open
+      | open = do
+          written <- try (ByteString.hPut process.input bytes >> hFlush process.input)
+          pure (either (\(_ :: IOException) -> closedInput) Right written)
+      | otherwise = pure closedInput
 
 closeStdin :: Process -> IO ()
 closeStdin process = do

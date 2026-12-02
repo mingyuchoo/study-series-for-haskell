@@ -69,7 +69,11 @@ optionAt options text = do
     digits = Text.strip text
     position
       | not (Text.null digits) && Text.all isDigit digits =
-          readMaybe (Text.unpack digits) >>= \index -> if index >= 1 then Just index else Nothing
+          readMaybe (Text.unpack digits) >>= positive
+      | otherwise = Nothing
+    positive :: Int -> Maybe Int
+    positive index
+      | index >= 1 = Just index
       | otherwise = Nothing
 
 numberedChoices :: [Text] -> Text -> Maybe [Text]

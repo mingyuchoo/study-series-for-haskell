@@ -209,7 +209,9 @@ accountRead :: Call
 accountRead = Call {method = "account/read", params = object [("refreshToken", Bool True)]}
 
 loginType :: Bool -> Text
-loginType deviceCode = if deviceCode then "chatgptDeviceCode" else "chatgpt"
+loginType deviceCode
+  | deviceCode = "chatgptDeviceCode"
+  | otherwise = "chatgpt"
 
 loginStart :: Bool -> Call
 loginStart deviceCode =
@@ -236,7 +238,7 @@ optionalField name = \case
 threadOpen :: Text -> Prompt -> Call
 threadOpen cwd prompt =
   Call
-    { method = if isJust prompt.sessionId then "thread/resume" else "thread/start"
+    { method
     , params =
         object $
           [ ("cwd", String cwd)
@@ -249,6 +251,9 @@ threadOpen cwd prompt =
     }
   where
     policy = prompt.options.codexPolicy
+    method
+      | isJust prompt.sessionId = "thread/resume"
+      | otherwise = "thread/start"
 
 turnStart :: Text -> Text -> Call
 turnStart thread text =
@@ -275,8 +280,12 @@ accountStatus result = case member "account" result of
 
 loginUrl :: Bool -> Value -> Either Error Text
 loginUrl deviceCode result =
-  requiredString [if deviceCode then "verificationUrl" else "authUrl"] result
+  requiredString [field] result
     >>= AuthorizationUrl.validateCodexUrl
+  where
+    field
+      | deviceCode = "verificationUrl"
+      | otherwise = "authUrl"
 
 loginStarted :: Bool -> Value -> Either Error Login
 loginStarted deviceCode result = do

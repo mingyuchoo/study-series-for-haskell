@@ -63,13 +63,17 @@ account scenario calls =
   AccountKeeper
     { provider = scenario.provider
     , login = \deviceCode emit -> do
-        record calls ("login device=" <> if deviceCode then "true" else "false")
+        record calls ("login device=" <> flag deviceCode)
         emit authorization
         pure scenario.result
     , status = pure (Right signedIn)
     , logout = pure (Right ())
     , models = pure (Right [])
     }
+  where
+    flag deviceCode
+      | deviceCode = "true"
+      | otherwise = "false"
 
 browser :: Scenario -> IORef [Text] -> Authorizer IO
 browser scenario opened =

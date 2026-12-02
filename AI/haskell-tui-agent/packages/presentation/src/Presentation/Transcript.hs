@@ -124,10 +124,8 @@ wrapRanges requested text = go 0 0 0 (-1) 0
       start + Unsafe.lengthWord8 (Text.dropWhileEnd (== ' ') (slice start finish text))
     go start position used space carried
       | position >= end = [(start, position)]
-      | used + cells <= width || position == start =
-          if character == ' '
-            then go start following (used + cells) position 0
-            else go start following (used + cells) space (carried + cells)
+      | fits && character == ' ' = go start following (used + cells) position 0
+      | fits = go start following (used + cells) space (carried + cells)
       | space < 0 = (start, position) : go position position 0 (-1) 0
       | space + 1 == position = (start, trimmed start position) : go position position 0 (-1) 0
       | otherwise = (start, space) : go (space + 1) position carried (-1) carried
@@ -135,6 +133,7 @@ wrapRanges requested text = go 0 0 0 (-1) 0
         Unsafe.Iter character delta = Unsafe.iter text position
         cells = charWidth character
         following = position + delta
+        fits = used + cells <= width || position == start
 
 wrapText :: Int -> Text -> [Text]
 wrapText width text = [slice from to text | (from, to) <- wrapRanges width text]

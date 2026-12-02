@@ -156,7 +156,10 @@ tryAcquire profile = do
         Right () -> pure (Acquired descriptor)
         Left failure -> do
           closeFd descriptor
-          pure (if isHeldElsewhere failure then Busy else Failed (describe failure))
+          let refusal
+                | isHeldElsewhere failure = Busy
+                | otherwise = Failed (describe failure)
+          pure refusal
 
 runHolding :: Fd -> IO a -> IO a
 runHolding descriptor operation = operation `finally` closeFd descriptor

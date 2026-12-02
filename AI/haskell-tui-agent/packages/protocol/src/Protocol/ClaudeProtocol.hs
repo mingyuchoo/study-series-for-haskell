@@ -137,11 +137,11 @@ acceptedExitCode status exitCode =
 parseAuthStatus :: ByteString -> Int -> Either Error AuthStatus
 parseAuthStatus output exitCode = case JsonLine.decode output of
   Left _ -> Error.violation "Claude auth status did not return valid JSON"
-  Right json -> do
-    status <- authStatusOfJson json
-    if acceptedExitCode status exitCode
-      then Right status
-      else Left (Error.ProcessFailed exitCode)
+  Right json -> authStatusOfJson json >>= accepted
+  where
+    accepted status
+      | acceptedExitCode status exitCode = Right status
+      | otherwise = Left (Error.ProcessFailed exitCode)
 
 toolUse :: ToolActivity.Status -> Value -> Maybe ToolActivity
 toolUse status block = do

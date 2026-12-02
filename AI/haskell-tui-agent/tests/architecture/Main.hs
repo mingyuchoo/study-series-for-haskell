@@ -148,15 +148,15 @@ library stanzas wanted =
     [] -> Stanza {kind = "library", name = wanted, fields = []}
 
 sourceFiles :: FilePath -> IO [FilePath]
-sourceFiles directory = do
-  exists <- doesDirectoryExist directory
-  if not exists
-    then pure []
-    else do
-      entries <- map (directory </>) . sort <$> listDirectory directory
-      nested <- filterM doesDirectoryExist entries
-      deeper <- concat <$> traverse sourceFiles nested
-      pure (filter ((== ".hs") . takeExtension) entries <> deeper)
+sourceFiles directory = doesDirectoryExist directory >>= collect
+  where
+    collect exists
+      | not exists = pure []
+      | otherwise = do
+          entries <- map (directory </>) . sort <$> listDirectory directory
+          nested <- filterM doesDirectoryExist entries
+          deeper <- concat <$> traverse sourceFiles nested
+          pure (filter ((== ".hs") . takeExtension) entries <> deeper)
 
 librarySources :: String -> IO [FilePath]
 librarySources package = sourceFiles (packagesRoot </> package </> "src")

@@ -72,7 +72,11 @@ showQuestion question =
     <> "?["
     <> Text.intercalate "|" question.options
     <> "]"
-    <> (if question.multiSelect then "*" else "")
+    <> suffix
+  where
+    suffix
+      | question.multiSelect = "*"
+      | otherwise = ""
 
 showInteraction :: Interaction.Request -> Text
 showInteraction = \case

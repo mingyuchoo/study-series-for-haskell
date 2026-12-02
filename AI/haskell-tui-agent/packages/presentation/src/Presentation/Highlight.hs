@@ -71,10 +71,10 @@ bareUrl text = (url, Text.drop (Text.length url) text)
   where
     candidate = Text.takeWhile (not . isSpace) text
     trimmed = Text.dropWhileEnd (`elem` ['.', ',', ';', ':', '!', '?', '\'', '"']) candidate
-    url =
-      if ")" `Text.isSuffixOf` trimmed && not (Text.any (== '(') trimmed)
-        then Text.dropEnd 1 trimmed
-        else trimmed
+    url
+      | ")" `Text.isSuffixOf` trimmed && not (Text.any (== '(') trimmed) =
+          Text.dropEnd 1 trimmed
+      | otherwise = trimmed
 
 angleUrl :: Text -> Maybe (Text, Text)
 angleUrl text = case Text.break (== '>') (Text.drop 1 text) of
@@ -99,17 +99,17 @@ bullet :: (Text -> Char -> Bool) -> Text -> Maybe (Text, Text, Text)
 bullet marks line = do
   let (indent, body) = Text.span (== ' ') line
       (digits, afterDigits) = Text.span isDigit body
-  (marker, rest) <-
-    if Text.null digits
-      then do
-        (character, rest) <- Text.uncons body
-        guard (marks indent character)
-        pure (Text.singleton character, rest)
-      else do
-        guard (Text.length digits <= 9)
-        (character, rest) <- Text.uncons afterDigits
-        guard (character `elem` ['.', ')'])
-        pure (digits <> Text.singleton character, rest)
+      found
+        | Text.null digits = do
+            (character, rest) <- Text.uncons body
+            guard (marks indent character)
+            pure (Text.singleton character, rest)
+        | otherwise = do
+            guard (Text.length digits <= 9)
+            (character, rest) <- Text.uncons afterDigits
+            guard (character `elem` ['.', ')'])
+            pure (digits <> Text.singleton character, rest)
+  (marker, rest) <- found
   guard (maybe True (isSpace . fst) (Text.uncons rest))
   pure (indent, marker, rest)
 

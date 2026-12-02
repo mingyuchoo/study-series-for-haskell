@@ -89,7 +89,11 @@ login context emit scope = runExceptT $ do
 logout :: RuntimeContext -> Scope -> IO (Either Error ())
 logout context scope = runExceptT $ do
   (_, exitCode) <- ExceptT (ClaudeCli.runToCompletion context scope Claude.logoutArguments)
-  except (if exitCode == 0 then Right () else Left (Error.ProcessFailed exitCode))
+  except (succeeded exitCode)
+  where
+    succeeded code
+      | code == 0 = Right ()
+      | otherwise = Left (Error.ProcessFailed code)
 
 make :: RuntimeContext -> AccountKeeper IO
 make context =

@@ -97,9 +97,10 @@ quoteOf line = do
   (indent, body) <- indentOf line
   ('>', rest) <- Text.uncons body
   let (space, content) = Text.splitAt 1 rest
-  if space == " "
-    then pure (indent <> "> ", content)
-    else pure (indent <> ">", rest)
+      quoted
+        | space == " " = (indent <> "> ", content)
+        | otherwise = (indent <> ">", rest)
+  pure quoted
 
 bulletOf :: Text -> Maybe (Text, Text, Text)
 bulletOf = bullet (\_ character -> character `elem` ['-', '*', '+'])
@@ -154,7 +155,9 @@ inline base = go Nothing
       where
         (run, after) = plainRun isSpecial text
 
-    lastOf previous run = if Text.null run then previous else Just (Text.last run)
+    lastOf previous run
+      | Text.null run = previous
+      | otherwise = Just (Text.last run)
 
     literal previous text size =
       let (run, after) = Text.splitAt size text
@@ -179,7 +182,9 @@ inline base = go Nothing
       where
         (run, after) = Text.span (== delimiter) text
         size = Text.length run
-        style = if size == 2 then Strong else Emphasis
+        style
+          | size == 2 = Strong
+          | otherwise = Emphasis
         valid content rest =
           not (Text.null content)
             && not (isSpace (Text.head content))

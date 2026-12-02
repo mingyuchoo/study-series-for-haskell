@@ -35,7 +35,9 @@ tests =
         (map (Support.errorMessage . JsonLine.decode) lines_)
         (map Support.errorMessage offloaded)
   , testCase "errors in jobs are re-raised" $ do
-      let fragile item = if item == (500 :: Int) then error "boom" else item
+      let fragile item
+            | item == (500 :: Int) = error "boom"
+            | otherwise = item
       outcome <- try (evaluate (sum (Parallel.map pool fragile [0 .. 999])))
       case outcome of
         Left (ErrorCall message) -> assertEqual "failure" "boom" message

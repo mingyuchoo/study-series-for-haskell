@@ -25,9 +25,12 @@ import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
 showStatus :: Either Error AuthStatus -> Text
 showStatus = \case
-  Right current ->
-    (if current.authenticated then "true " else "false ") <> fromMaybe "-" current.account
+  Right current -> flag current.authenticated <> fromMaybe "-" current.account
   Left failure -> Error.toMessage failure
+  where
+    flag authenticated
+      | authenticated = "true "
+      | otherwise = "false "
 
 showEvent :: Event -> Text
 showEvent = \case

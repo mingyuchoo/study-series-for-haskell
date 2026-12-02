@@ -85,14 +85,11 @@ isAlive pid = do
 eventuallyDead :: Int -> IO Bool
 eventuallyDead pid = wait (200 :: Int)
   where
-    wait remaining = do
-      alive <- isAlive pid
-      if not alive
-        then pure True
-        else
-          if remaining == 0
-            then pure False
-            else threadDelay 10000 >> wait (remaining - 1)
+    wait remaining = isAlive pid >>= settle remaining
+    settle remaining alive
+      | not alive = pure True
+      | remaining == 0 = pure False
+      | otherwise = threadDelay 10000 >> wait (remaining - 1)
 
 contextWith :: Parallel -> Provider -> String -> IO RuntimeContext
 contextWith parallel provider name = do

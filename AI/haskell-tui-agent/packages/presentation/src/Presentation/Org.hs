@@ -120,9 +120,11 @@ bulletOf :: Text -> Maybe (Text, Text, Text)
 bulletOf line = do
   (indent, marker, rest) <- bullet marks line
   let (box, afterBox) = Text.splitAt 4 rest
-  if box `elem` checkboxes && maybe True (isSpace . fst) (Text.uncons afterBox)
-    then pure (indent, marker <> box, afterBox)
-    else pure (indent, marker, rest)
+      boxed
+        | box `elem` checkboxes && maybe True (isSpace . fst) (Text.uncons afterBox) =
+            (indent, marker <> box, afterBox)
+        | otherwise = (indent, marker, rest)
+  pure boxed
   where
     marks indent character =
       character `elem` ['-', '+'] || (character == '*' && not (Text.null indent))
@@ -177,10 +179,11 @@ closing marker rest = do
           endsWell
             | Text.null before = seen > 0
             | otherwise = not (isSpace (Text.last before))
+          found
+            | endsWell && closes after = pure (Text.take size rest, after)
+            | otherwise = search (size + 1) after
       guard (not (Text.null from))
-      if endsWell && closes after
-        then pure (Text.take size rest, after)
-        else search (size + 1) after
+      found
 
 linkOf :: Text -> Maybe ([Span], Text)
 linkOf text = do

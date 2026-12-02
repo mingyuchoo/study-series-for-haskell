@@ -248,8 +248,12 @@ setAuth :: Model -> Provider -> Auth -> Model
 setAuth model provider state =
   model
     { auth =
-        [(known, if known == provider then state else current) | (known, current) <- model.auth]
+        [(known, updated known current) | (known, current) <- model.auth]
     }
+  where
+    updated known current
+      | known == provider = state
+      | otherwise = current
 
 push :: Model -> Transcript.Entry -> Model
 push model entry =
@@ -408,12 +412,14 @@ submit model =
       { editor = Editor.empty
       , recall = Nothing
       , scroll = 0
-      , history =
-          if Text.null (Text.strip text) then model.history else remember model.history text
+      , history
       }
     (Command.parse text)
   where
     text = Editor.contents model.editor
+    history
+      | Text.null (Text.strip text) = model.history
+      | otherwise = remember model.history text
 
 recall :: Model -> Int -> Model
 recall model step = case target of
@@ -659,10 +665,14 @@ authResult :: Model -> Provider -> Either Error AuthStatus -> Model
 authResult model provider = \case
   Right status ->
     notice
-      (setAuth model provider (if status.authenticated then SignedIn status else SignedOut))
+      (setAuth model provider (signedIn status))
       (Render.authStatus provider status)
   Left Error.Cancelled -> notice model "Cancelled."
   Left reason -> failure (setAuth model provider Unavailable) reason
+  where
+    signedIn status
+      | status.authenticated = SignedIn status
+      | otherwise = SignedOut
 
 turnFinished :: Model -> Either Error (Conversation, Completion) -> Model
 turnFinished model = \case
