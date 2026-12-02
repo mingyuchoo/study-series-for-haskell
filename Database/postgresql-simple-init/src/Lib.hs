@@ -2,7 +2,6 @@ module Lib
   ( runApp
   ) where
 
-
 import Adapters.PostgresRepository (PostgresRepo, initSchema, runWith)
 
 import Application.UseCases
@@ -14,7 +13,7 @@ import Application.UseCases
   , updateUserUC
   )
 
-import Control.Monad (void)
+import Control.Monad (join, void)
 
 import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy.Char8 qualified as LBS
@@ -63,12 +62,12 @@ mkApp runRepoAction req respond = case (requestMethod, pathInfo) of
         ok' <- runRepoAction (deleteUserUC i :: PostgresRepo Bool)
         respond $ ok (LBS.pack (if ok' then "deleted" else "not-deleted"))
       _ -> respond $ notFoundMsg "missing id"
-  _ -> respond $ notFound
+  _ -> respond notFound
   where
     requestMethod = Wai.requestMethod req
     pathInfo = Wai.pathInfo req
     qs = Wai.queryString req
-    ok msg = responseLBS status200 [("Content-Type", "text/plain; charset=utf-8")] msg
+    ok = responseLBS status200 [("Content-Type", "text/plain; charset=utf-8")]
     notFound =
       responseLBS
         status404
@@ -76,7 +75,7 @@ mkApp runRepoAction req respond = case (requestMethod, pathInfo) of
         (LBS.pack "not found")
     notFoundMsg m = responseLBS status404 [("Content-Type", "text/plain")] (LBS.pack m)
     render (User i n) = show i <> ": " <> n
-    lookupParam k = lookup (BS.pack k) qs >>= id
+    lookupParam k = join (lookup (BS.pack k) qs)
     lookupTextParam k = fmap BS.unpack (lookupParam k)
     lookupIntParam k = lookupTextParam k >>= readMaybe
 
@@ -87,6 +86,5 @@ runApp = do
     initSchema conn
     void $ runWith conn (seedSampleData :: PostgresRepo Bool)
   putStrLn "[boot] 서버 시작: http://0.0.0.0:8000"
-  withConnection ci $ \conn -> do
-    let runRepoAction act = runWith conn act
-    run 8000 (mkApp runRepoAction)
+  withConnection ci $ \conn ->
+    run 8000 (mkApp (runWith conn))

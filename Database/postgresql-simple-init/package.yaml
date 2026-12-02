@@ -23,6 +23,8 @@ dependencies:
 - bytestring
 - http-types
 
+language: GHC2024
+
 default-extensions:
 - OverloadedStrings
 - RankNTypes
@@ -36,6 +38,14 @@ ghc-options:
 - -Wmissing-home-modules
 - -Wpartial-fields
 - -Wredundant-constraints
+
+# macOS 의 새 링커(ld-prime)는 GHC 가 -dynamic 링크 때 넘기는 플래그 조합에 대해
+# "ld: warning: -U option is redundant when using -undefined dynamic_lookup" 를 낸다.
+# 코드와 무관한 툴체인 경고이므로 macOS 에서만 링커 경고를 끈다.
+when:
+- condition: os(darwin)
+  ghc-options:
+  - -optl-Wl,-w
 
 library:
   source-dirs: src

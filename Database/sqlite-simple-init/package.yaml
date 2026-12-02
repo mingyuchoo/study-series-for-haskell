@@ -44,6 +44,13 @@ ghc-options:
 - -Wpartial-fields
 - -Wredundant-constraints
 
+# Apple ld warns "-U option is redundant when using -undefined dynamic_lookup"
+# about flags GHC's own RTS passes; nothing in this package can change them.
+when:
+- condition: os(darwin)
+  ghc-options:
+  - -optl-Wl,-w
+
 library:
   source-dirs: src
   exposed-modules:

@@ -1,5 +1,8 @@
 cabal-version: 2.2
 
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
 
 name:           postgresql-simple-init
 version:        0.1.0.0
@@ -49,6 +52,8 @@ library
     , wai
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 executable postgresql-simple-init-exe
   main-is: Main.hs
@@ -72,6 +77,8 @@ executable postgresql-simple-init-exe
     , wai
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 test-suite postgresql-simple-init-test
   type: exitcode-stdio-1.0
@@ -96,3 +103,5 @@ test-suite postgresql-simple-init-test
     , wai
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w

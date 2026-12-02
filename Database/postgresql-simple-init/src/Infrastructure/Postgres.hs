@@ -5,6 +5,8 @@ module Infrastructure.Postgres
 
 import Control.Exception (bracket)
 
+import Data.Maybe (fromMaybe)
+
 import Database.PostgreSQL.Simple
 
 import System.Environment (lookupEnv)
@@ -19,14 +21,14 @@ loadConnectInfoFromEnv = do
   mUser <- lookupEnv "DB_USER"
   mPass <- lookupEnv "DB_PASSWORD"
   let port :: Int
-      port = maybe 5432 id (mPort >>= readMaybe)
+      port = fromMaybe 5432 (mPort >>= readMaybe)
   pure
     defaultConnectInfo
-      { connectHost = maybe "127.0.0.1" id mHost
+      { connectHost = fromMaybe "127.0.0.1" mHost
       , connectPort = fromIntegral port
-      , connectDatabase = maybe "postgres" id mName
-      , connectUser = maybe "postgres" id mUser
-      , connectPassword = maybe "postgres" id mPass
+      , connectDatabase = fromMaybe "postgres" mName
+      , connectUser = fromMaybe "postgres" mUser
+      , connectPassword = fromMaybe "postgres" mPass
       }
 
 withConnection :: ConnectInfo -> (Connection -> IO a) -> IO a
