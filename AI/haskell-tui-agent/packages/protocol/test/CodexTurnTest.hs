@@ -28,6 +28,7 @@ prompt text = Prompt {text, sessionId = Nothing, options = Prompt.defaultOptions
 
 showCommand :: Machine.Command -> Text
 showCommand = \case
+  Machine.CloseInput -> "close"
   Machine.Send json -> case (Json.member "method" json, Json.member "result" json) of
     (String method, _) -> "send " <> method
     (Null, result@(Object _)) -> "reply " <> Json.render result

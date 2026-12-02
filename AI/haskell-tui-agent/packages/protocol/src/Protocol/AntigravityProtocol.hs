@@ -42,7 +42,7 @@ import Kernel.ToolActivity (ToolActivity (ToolActivity))
 import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.CodexProtocol (Call (Call))
 import Protocol.CodexProtocol qualified as Codex
-import Protocol.JsonAccess (equalsString, list, member, path, requiredString, string)
+import Protocol.JsonAccess (equalsString, items, member, path, requiredString, string)
 import Protocol.JsonAccess qualified as Json
 
 data Update
@@ -62,9 +62,6 @@ loginMethod = "oauth-personal"
 
 authRequiredCode :: Int
 authRequiredCode = -32000
-
-violation :: Text -> Either Error a
-violation = Left . Error.ProtocolViolation
 
 envelope :: Value -> Value
 envelope = Json.withField "jsonrpc" "2.0"
@@ -128,13 +125,13 @@ offersLogin :: Value -> Bool
 offersLogin result =
   any
     (equalsString loginMethod . member "id")
-    (fromMaybe [] (list (member "authMethods" result)))
+    (items (member "authMethods" result))
 
 initialized :: Value -> Either Error ()
 initialized result
   | Json.int (member "protocolVersion" result) /= Just protocolVersion =
-      violation "Antigravity ACP protocol version 1 is required"
-  | not (offersLogin result) = violation "runtime does not advertise Google login"
+      Error.violation "Antigravity ACP protocol version 1 is required"
+  | not (offersLogin result) = Error.violation "runtime does not advertise Google login"
   | otherwise = Right ()
 
 describeError :: Codex.RpcError -> Error
@@ -165,7 +162,7 @@ decodeModel json = do
 
 models :: Value -> [Model]
 models result =
-  mapMaybe decodeModel (fromMaybe [] (list (path ["models", "availableModels"] result)))
+  mapMaybe decodeModel (items (path ["models", "availableModels"] result))
 
 toolStatus :: Value -> ToolActivity.Status
 toolStatus json = case string (member "status" json) of
@@ -212,7 +209,7 @@ turnStopped :: Value -> Either Error ()
 turnStopped result = case string (member "stopReason" result) of
   Just "end_turn" -> Right ()
   Just reason -> Left (Error.TurnFailed ("Antigravity turn stopped: " <> reason))
-  Nothing -> violation "session/prompt returned no stop reason"
+  Nothing -> Error.violation "session/prompt returned no stop reason"
 
 permissionRequest :: Text
 permissionRequest = "session/request_permission"
@@ -236,7 +233,7 @@ optionOfKind :: Text -> Call -> Maybe Text
 optionOfKind kind call =
   listToMaybe
     [ key
-    | option <- fromMaybe [] (list (member "options" call.params))
+    | option <- items (member "options" call.params)
     , equalsString kind (member "kind" option)
     , Just key <- [string (member "optionId" option)]
     ]

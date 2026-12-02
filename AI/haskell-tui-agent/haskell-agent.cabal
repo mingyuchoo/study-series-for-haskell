@@ -103,6 +103,7 @@ library protocol
     Protocol.CodexTurn
     Protocol.JsonAccess
     Protocol.JsonLine
+    Protocol.Machine
     Protocol.QuestionCodec
     Protocol.RuntimeEnvironment
 
@@ -162,6 +163,7 @@ library infrastructure
     Infrastructure.SignInDriver
     Infrastructure.SystemBrowser
     Infrastructure.SystemPrompt
+    Infrastructure.TurnDriver
 
   build-depends:
     aeson,

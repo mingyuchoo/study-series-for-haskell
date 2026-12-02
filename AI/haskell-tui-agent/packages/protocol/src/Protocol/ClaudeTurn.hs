@@ -21,6 +21,7 @@ import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Event (Event)
 import Protocol.ClaudeProtocol qualified as Claude
+import Protocol.Machine (Command (..), Input (..), Need (..))
 
 data State
   = Initializing {text :: Text, held :: [Claude.Message]}
@@ -33,25 +34,6 @@ data State
       }
   | Closing Completion
   | Halted (Either Error Completion)
-  deriving stock (Eq, Show)
-
-data Input
-  = Received Value
-  | Decided Interaction.Response
-  | Exited (Either Error ())
-  deriving stock (Eq, Show)
-
-data Command
-  = Send Value
-  | Emit Event
-  | CloseInput
-  deriving stock (Eq, Show)
-
-data Need
-  = Message
-  | Decision Interaction.Request
-  | Exit
-  | Halt (Either Error Completion)
   deriving stock (Eq, Show)
 
 maxHeld :: Int

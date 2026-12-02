@@ -1,6 +1,7 @@
 module Kernel.Error
   ( Error (..)
   , toMessage
+  , violation
   ) where
 
 import Data.Text (Text)
@@ -23,6 +24,9 @@ data Error
   | Cancelled
   | InvalidInput Text
   deriving stock (Eq, Show)
+
+violation :: Text -> Either Error a
+violation = Left . ProtocolViolation
 
 toMessage :: Error -> Text
 toMessage = \case

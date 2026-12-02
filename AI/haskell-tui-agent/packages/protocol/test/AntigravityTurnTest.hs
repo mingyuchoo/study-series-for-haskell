@@ -47,6 +47,7 @@ sentPrompt request reply =
 
 showCommand :: Machine.Command -> Text
 showCommand = \case
+  Machine.CloseInput -> "close"
   Machine.Send json
     | Json.member "jsonrpc" json /= String "2.0" -> "send without envelope"
     | otherwise -> case (Json.member "method" json, Json.member "result" json) of

@@ -36,7 +36,7 @@ import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.JsonAccess
   ( bool
   , equalsString
-  , list
+  , items
   , member
   , path
   , requiredString
@@ -75,9 +75,6 @@ emptyMcpConfig = object [("mcpServers", object [])]
 
 questionTool :: Text
 questionTool = "AskUserQuestion"
-
-violation :: Text -> Either Error a
-violation = Left . Error.ProtocolViolation
 
 optionalFlag :: Text -> Maybe Text -> [Text]
 optionalFlag flag = \case
@@ -124,7 +121,7 @@ turnArguments mcpConfig prompt =
 
 authStatusOfJson :: Value -> Either Error AuthStatus
 authStatusOfJson json = case bool (member "loggedIn" json) of
-  Nothing -> violation "Claude auth status has no loggedIn field"
+  Nothing -> Error.violation "Claude auth status has no loggedIn field"
   Just authenticated ->
     Right
       AuthStatus
@@ -139,7 +136,7 @@ acceptedExitCode status exitCode =
 
 parseAuthStatus :: ByteString -> Int -> Either Error AuthStatus
 parseAuthStatus output exitCode = case JsonLine.decode output of
-  Left _ -> violation "Claude auth status did not return valid JSON"
+  Left _ -> Error.violation "Claude auth status did not return valid JSON"
   Right json -> do
     status <- authStatusOfJson json
     if acceptedExitCode status exitCode
@@ -168,7 +165,7 @@ contentBlockActivity block = case string (member "type" block) of
 
 messageActivities :: Value -> [ToolActivity]
 messageActivities json =
-  mapMaybe contentBlockActivity (fromMaybe [] (list (path ["message", "content"] json)))
+  mapMaybe contentBlockActivity (items (path ["message", "content"] json))
 
 decodeStreamEvent :: Value -> Either Error Message
 decodeStreamEvent json
@@ -184,7 +181,7 @@ decodeStreamEvent json
 
 interactionOfPermission :: Value -> Either Error Interaction.Request
 interactionOfPermission request = case string (member "tool_name" request) of
-  Nothing -> violation "Claude permission request has no tool_name"
+  Nothing -> Error.violation "Claude permission request has no tool_name"
   Just tool
     | tool == questionTool ->
         Interaction.Questions

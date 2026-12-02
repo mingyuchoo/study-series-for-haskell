@@ -9,18 +9,20 @@ module Presentation.Markdown
   ) where
 
 import Control.Monad (guard)
-import Data.Char (isDigit, isPunctuation, isSpace, isSymbol)
+import Data.Char (isPunctuation, isSpace, isSymbol)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.Unsafe (lengthWord8)
 import Presentation.Highlight
   ( Span (..)
   , Style (..)
   , angleUrl
   , bareUrl
+  , bullet
   , isWordCharacter
+  , limited
   , maxHighlightBytes
   , merge
+  , plainRun
   , spans
   , startsUrl
   )
@@ -39,9 +41,7 @@ baseStyle = \case
   Fenced _ _ -> CodeBlock
 
 highlight :: State -> Text -> (State, [Span])
-highlight state line
-  | lengthWord8 line > maxHighlightBytes = (state, spans (baseStyle state) line)
-  | otherwise = structured state line
+highlight = limited baseStyle structured
 
 structured :: State -> Text -> (State, [Span])
 structured state line = case state of
@@ -102,22 +102,7 @@ quoteOf line = do
     else pure (indent <> ">", rest)
 
 bulletOf :: Text -> Maybe (Text, Text, Text)
-bulletOf line = do
-  let (indent, body) = Text.span (== ' ') line
-      (digits, afterDigits) = Text.span isDigit body
-  (marker, rest) <-
-    if Text.null digits
-      then do
-        (character, rest) <- Text.uncons body
-        guard (character `elem` ['-', '*', '+'])
-        pure (Text.singleton character, rest)
-      else do
-        guard (Text.length digits <= 9)
-        (character, rest) <- Text.uncons afterDigits
-        guard (character `elem` ['.', ')'])
-        pure (digits <> Text.singleton character, rest)
-  guard (maybe True (isSpace . fst) (Text.uncons rest))
-  pure (indent, marker, rest)
+bulletOf = bullet (\_ character -> character `elem` ['-', '*', '+'])
 
 block :: Style -> Text -> [Span]
 block base line
@@ -167,9 +152,7 @@ inline base = go Nothing
 
     plain previous text = Span base run : go (lastOf previous run) after
       where
-        (first, remainder) = Text.splitAt 1 text
-        (more, after) = Text.break isSpecial remainder
-        run = first <> more
+        (run, after) = plainRun isSpecial text
 
     lastOf previous run = if Text.null run then previous else Just (Text.last run)
 

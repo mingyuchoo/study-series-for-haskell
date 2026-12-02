@@ -1,24 +1,27 @@
 module Infrastructure.Rpc
   ( Rpc
   , Serve
-  , maxPending
   , connect
-  , connectSealed
+  , open
   , connection
   , book
   , request
   , requestOutcome
-  , discardPending
   , notify
   , nextNotification
   ) where
 
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except (ExceptT (ExceptT), runExceptT)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
-import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Infrastructure.JsonConnection (JsonConnection)
 import Infrastructure.JsonConnection qualified as JsonConnection
+import Infrastructure.RuntimeContext (RuntimeContext)
+import Infrastructure.RuntimeContext qualified as RuntimeContext
+import Infrastructure.Scope (Scope)
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Protocol.CodexProtocol qualified as Codex
@@ -33,12 +36,6 @@ data Rpc = Rpc
 
 type Serve = Value -> Codex.Call -> Value
 
-maxPending :: Int
-maxPending = CodexRpc.maxPending
-
-violation :: Text -> Either Error a
-violation = Left . Error.ProtocolViolation
-
 connectSealed :: (Value -> Value) -> JsonConnection -> IO Rpc
 connectSealed seal connected = do
   ledger <- newIORef CodexRpc.empty
@@ -46,6 +43,20 @@ connectSealed seal connected = do
 
 connect :: JsonConnection -> IO Rpc
 connect = connectSealed id
+
+open
+  :: RuntimeContext
+  -> [Text]
+  -> (Value -> Value)
+  -> (Rpc -> ExceptT Error IO ())
+  -> (Rpc -> IO (Either Error a))
+  -> Scope
+  -> IO (Either Error a)
+open context arguments seal handshake operation scope = runExceptT $ do
+  process <- ExceptT (RuntimeContext.spawn context scope arguments)
+  rpc <- lift (JsonConnection.start scope context.parallel process >>= connectSealed seal)
+  handshake rpc
+  ExceptT (operation rpc)
 
 send :: Rpc -> Value -> IO (Either Error ())
 send rpc message = JsonConnection.send rpc.connection (rpc.seal message)
@@ -64,21 +75,26 @@ defer rpc call = do
   current <- readIORef rpc.book
   traverse (writeIORef rpc.book) (CodexRpc.defer current call)
 
-answer :: Rpc -> Serve -> Value -> Codex.Call -> IO (Either Error ())
-answer rpc serve requestId call = send rpc (serve requestId call)
+serving
+  :: Rpc -> Serve -> (Codex.Incoming -> IO (Either Error (Maybe a))) -> IO (Either Error a)
+serving rpc serve handle = runExceptT loop
+  where
+    loop = do
+      incoming <- ExceptT (receive rpc)
+      handled <- case incoming of
+        Codex.ServerRequest {requestId, call} ->
+          Nothing <$ ExceptT (send rpc (serve requestId call))
+        _ -> ExceptT (handle incoming)
+      maybe loop pure handled
+
+unexpected :: IO (Either Error a)
+unexpected = pure (Error.violation "unexpected RPC response id")
 
 awaitResponse :: Rpc -> Serve -> Int -> IO (Either Error (Either Codex.RpcError Value))
-awaitResponse rpc serve expected = do
-  received <- receive rpc
-  case received of
-    Left failure -> pure (Left failure)
-    Right Codex.Response {id = number, outcome}
-      | number == expected -> pure (Right outcome)
-      | otherwise -> pure (violation "unexpected RPC response id")
-    Right (Codex.Notification call) -> defer rpc call >>= continue
-    Right Codex.ServerRequest {requestId, call} -> answer rpc serve requestId call >>= continue
-  where
-    continue = either (pure . Left) (const (awaitResponse rpc serve expected))
+awaitResponse rpc serve expected = serving rpc serve $ \case
+  Codex.Response {id = number, outcome} | number == expected -> pure (Right (Just outcome))
+  Codex.Notification call -> (Nothing <$) <$> defer rpc call
+  _ -> unexpected
 
 requestOutcome
   :: Rpc -> Serve -> Codex.Call -> IO (Either Error (Either Codex.RpcError Value))
@@ -92,22 +108,13 @@ requestOutcome rpc serve call = do
 request :: Rpc -> Serve -> Codex.Call -> IO (Either Error Value)
 request rpc serve call = (>>= first Codex.describeError) <$> requestOutcome rpc serve call
 
-discardPending :: Rpc -> IO ()
-discardPending rpc = modifyIORef' rpc.book CodexRpc.discard
-
 notify :: Rpc -> Codex.Call -> IO (Either Error ())
 notify rpc call = send rpc (Codex.notification call)
 
 receiveNotification :: Rpc -> Serve -> IO (Either Error Codex.Call)
-receiveNotification rpc serve = do
-  received <- receive rpc
-  case received of
-    Left failure -> pure (Left failure)
-    Right (Codex.Notification call) -> pure (Right call)
-    Right Codex.Response {} -> pure (violation "unexpected RPC response id")
-    Right Codex.ServerRequest {requestId, call} ->
-      answer rpc serve requestId call
-        >>= either (pure . Left) (const (receiveNotification rpc serve))
+receiveNotification rpc serve = serving rpc serve $ \case
+  Codex.Notification call -> pure (Right (Just call))
+  _ -> unexpected
 
 nextNotification :: Rpc -> Serve -> IO (Either Error Codex.Call)
 nextNotification rpc serve = do

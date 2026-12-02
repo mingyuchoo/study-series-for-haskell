@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly ghc_version="${HASKELL_AGENT_GHC:-9.10.3}"
-root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly root_dir
-readonly package_name="haskell-agent"
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 readonly package_id="io.github.mingyuchoo.haskell-agent"
 readonly cabal_file="$root_dir/$package_name.cabal"
 readonly release_build_dir="$root_dir/dist-newstyle/release"
 readonly work_dir="$root_dir/dist-newstyle/package"
 readonly dist_dir="$root_dir/dist"
-readonly sources=(packages tests bench)
 
 skip_install=false
 target="auto"
@@ -55,17 +51,8 @@ Examples:
 USAGE
 }
 
-step() {
-  printf '\n==> %s\n' "$1"
-}
-
 warn() {
   printf 'warning: %s\n' "$1" >&2
-}
-
-fail() {
-  printf 'error: %s\n' "$1" >&2
-  exit 1
 }
 
 parse_arguments() {
@@ -93,10 +80,6 @@ parse_arguments() {
     auto | macos | deb | rpm | linux | none) ;;
     *) fail "unknown target: $target (expected auto, macos, deb, rpm, linux or none)" ;;
   esac
-}
-
-has() {
-  command -v "$1" >/dev/null 2>&1
 }
 
 detect_platform() {
@@ -141,44 +124,6 @@ read_metadata() {
   maintainer="$(cabal_field maintainer)"
   license="$(cabal_field license)"
   readonly synopsis maintainer license
-}
-
-require_toolchain() {
-  has ghc || fail "ghc is not installed; see https://www.haskell.org/ghcup/"
-  has cabal || fail "cabal is not installed; see https://www.haskell.org/ghcup/"
-  local found
-  found="$(ghc --numeric-version)"
-  [ "$found" = "$ghc_version" ] \
-    || fail "GHC $ghc_version is required but $found is active; run 'ghcup install ghc $ghc_version && ghcup set ghc $ghc_version' or set HASKELL_AGENT_GHC"
-}
-
-install_dependencies() {
-  step "Installing dependencies for GHC $ghc_version"
-  cabal update
-  cabal build all --only-dependencies --enable-tests --enable-benchmarks
-}
-
-format_code() {
-  step "Formatting"
-  has fourmolu || fail "fourmolu is not installed; run 'ghcup install fourmolu' or 'cabal install fourmolu'"
-  fourmolu --quiet --mode inplace "${sources[@]}"
-  fourmolu --quiet --mode check "${sources[@]}"
-}
-
-lint_code() {
-  step "Linting"
-  has hlint || fail "hlint is not installed; run 'cabal install hlint'"
-  hlint "${sources[@]}"
-}
-
-build_code() {
-  step "Building"
-  cabal build all --enable-tests --enable-benchmarks
-}
-
-test_code() {
-  step "Testing"
-  cabal test all
 }
 
 build_release() {

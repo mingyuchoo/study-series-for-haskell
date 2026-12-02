@@ -6,18 +6,19 @@ module Presentation.Org
   ) where
 
 import Control.Monad (guard)
-import Data.Char (isAlphaNum, isDigit, isSpace)
+import Data.Char (isAlphaNum, isSpace)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.Unsafe (lengthWord8)
 import Presentation.Highlight
   ( Span (..)
   , Style (..)
   , angleUrl
   , bareUrl
+  , bullet
   , isWordCharacter
-  , maxHighlightBytes
+  , limited
   , merge
+  , plainRun
   , spans
   , startsUrl
   )
@@ -38,9 +39,7 @@ baseStyle = \case
   Quoted _ -> Quote
 
 highlight :: State -> Text -> (State, [Span])
-highlight state line
-  | lengthWord8 line > maxHighlightBytes = (state, spans (baseStyle state) line)
-  | otherwise = structured state line
+highlight = limited baseStyle structured
 
 structured :: State -> Text -> (State, [Span])
 structured state line = case state of
@@ -119,24 +118,14 @@ checkboxes = [" [ ]", " [X]", " [x]", " [-]"]
 
 bulletOf :: Text -> Maybe (Text, Text, Text)
 bulletOf line = do
-  let (indent, body) = Text.span (== ' ') line
-      (digits, afterDigits) = Text.span isDigit body
-  (marker, rest) <-
-    if Text.null digits
-      then do
-        (character, rest) <- Text.uncons body
-        guard (character `elem` ['-', '+'] || (character == '*' && not (Text.null indent)))
-        pure (Text.singleton character, rest)
-      else do
-        guard (Text.length digits <= 9)
-        (character, rest) <- Text.uncons afterDigits
-        guard (character `elem` ['.', ')'])
-        pure (digits <> Text.singleton character, rest)
-  guard (maybe True (isSpace . fst) (Text.uncons rest))
+  (indent, marker, rest) <- bullet marks line
   let (box, afterBox) = Text.splitAt 4 rest
   if box `elem` checkboxes && maybe True (isSpace . fst) (Text.uncons afterBox)
     then pure (indent, marker <> box, afterBox)
     else pure (indent, marker, rest)
+  where
+    marks indent character =
+      character `elem` ['-', '+'] || (character == '*' && not (Text.null indent))
 
 block :: Text -> [Span]
 block line
@@ -241,6 +230,4 @@ inline base = go Nothing
 
     plain text = Span base run : go (Just (Text.last run)) after
       where
-        (first, remainder) = Text.splitAt 1 text
-        (more, after) = Text.break isSpecial remainder
-        run = first <> more
+        (run, after) = plainRun isSpecial text

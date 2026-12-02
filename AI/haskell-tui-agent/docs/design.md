@@ -62,7 +62,7 @@ haskell-agent/
     ├── protocol/                ; 순수 와이어 코덱 + 제공자별 순수 상태 머신
     │   └── src/Protocol/        JsonLine JsonAccess QuestionCodec AuthorizationUrl
     │                            RuntimeEnvironment ClaudeProtocol CodexProtocol
-    │                            ClaudeTurn CodexTurn CodexRpc
+    │                            ClaudeTurn CodexTurn CodexRpc Machine(공용 입력·명령·요구 타입)
     │                            AntigravityProtocol AntigravityTurn
     ├── application/             ; DCI: 역할과 컨텍스트. 의존성: kernel identity chat
     │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer}
@@ -70,7 +70,7 @@ haskell-agent/
     │                            Operation(작업 수명주기 상태 머신)
     ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
     │   ├── src/Infrastructure/  Scope Operation Profile Executable Process LineChannel
-    │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver
+    │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver TurnDriver
     │   │                        ClaudeCli ClaudeAccount ClaudeChat
     │   │                        CodexConnection CodexAccount CodexChat
     │   │                        AntigravityConnection AntigravityAccount AntigravityChat
@@ -167,7 +167,7 @@ need :: State -> Need                          -- 다음에 필요한 입력
 | `Presentation.App` | presentation | `Phase = Idle \| Working{activity, pending}`, `Reply = Silent \| Streaming \| Interrupted` | `Message` → `[Action]` |
 
 - 제공자 머신은 도메인 `Chat.Turn`을 **내장**하고 와이어 메시지를 도메인 신호로 번역한다(Claude: 초기화 전 메시지 보류 후 재생, Codex: JSON-RPC 응답 상관관계와 알림 보류는 순수 `CodexRpc` 값으로).
-- 해석기(`ClaudeChat`·`CodexChat`·`AntigravityChat`)는 같은 루프를 돈다: 명령 실행 → `need`에 따라 한 줄 읽기 / `Operator.respond` 호출 / 프로세스 종료 대기 → `step`. 판단 로직은 하나도 없다.
+- 해석기(`ClaudeChat`·`CodexChat`·`AntigravityChat`)는 공용 `TurnDriver.run` 루프 하나를 돈다: 명령 실행 → `need`에 따라 한 줄 읽기 / `Operator.respond` 호출 / 프로세스 종료 대기 → `step`. 판단 로직은 하나도 없다.
 - 로그인 해석기(`*Account`)는 공용 `SignInDriver.advance`(전이 + 이벤트 방출)로 `Identity.SignIn`을 돌린다.
 - 조합 루트(`main`)의 취소·승인 응답 슬롯은 `Application.Operation` 값 하나로 표현한다. `main`은 `MVar`를 매개변수로 넣어 `step`을 호출하고, 반환된 `Release`에 담긴 `MVar`만 채운다. 가변 상태는 이 `IORef` 하나뿐이고 UI 스레드와 작업 스레드가 원자적으로 갱신한다.
 - "작업 없이 열린 대화상자"처럼 **불가능한 상태**는 ADT로 표현할 수 없게 했다.

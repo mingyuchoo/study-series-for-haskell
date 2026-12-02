@@ -188,7 +188,7 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 ├── Makefile
 ├── fourmolu.yaml · .hlint.yaml  포맷 · 린트 설정
 ├── docs/design.md               설계 문서
-├── scripts/                     run.sh · release.sh
+├── scripts/                     run.sh · release.sh · common.sh(공용 함수)
 ├── bench/                       성능 측정 (make bench)
 ├── tests/architecture/          의존성 방향 · 순수성 · 주석 금지 규칙 검사
 └── packages/

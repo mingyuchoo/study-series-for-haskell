@@ -176,10 +176,7 @@ activity model = case model.phase of
   Working {activity = current} -> Just current
 
 dialog :: Model -> Maybe Dialog
-dialog model = case model.phase of
-  Working {pending = Just waiting} -> Just waiting.dialog
-  Working {pending = Nothing} -> Nothing
-  Idle -> Nothing
+dialog model = (.dialog) <$> pendingOf model
 
 pendingOf :: Model -> Maybe Pending
 pendingOf model = case model.phase of
@@ -197,22 +194,17 @@ dialogBody model current = concatMap (Transcript.wrapPlain (layoutWidth model.si
       Questions {remaining = question : _} -> Approval.questionLines question
       Questions {remaining = []} -> []
 
+dialogExcess :: Model -> Pending -> Int
+dialogExcess model pending = length (dialogBody model pending.dialog) - dialogCapacity model
+
 dialogOffset :: Model -> Pending -> Int
-dialogOffset model pending = max 0 (min pending.offset limit)
-  where
-    limit = length (dialogBody model pending.dialog) - dialogCapacity model
+dialogOffset model pending = max 0 (min pending.offset (dialogExcess model pending))
 
 dialogHidden :: Model -> Pending -> Int
-dialogHidden model pending =
-  max
-    0
-    ( length (dialogBody model pending.dialog)
-        - dialogOffset model pending
-        - dialogCapacity model
-    )
+dialogHidden model pending = max 0 (dialogExcess model pending - dialogOffset model pending)
 
 dialogOverflows :: Model -> Pending -> Bool
-dialogOverflows model pending = length (dialogBody model pending.dialog) > dialogCapacity model
+dialogOverflows model pending = dialogExcess model pending > 0
 
 dialogFooter :: Pending -> Int -> Text
 dialogFooter pending hidden = case pending.dialog of
@@ -346,23 +338,11 @@ switchProvider model provider
 
 runsOperation :: Command -> Bool
 runsOperation = \case
-  Command.Send _ -> True
-  Command.Login {} -> True
-  Command.Logout -> True
-  Command.Status -> True
-  Command.Models -> True
-  Command.SwitchProvider _ -> True
-  Command.NewSession -> True
-  Command.Resume _ -> True
-  Command.SetModel _ -> True
-  Command.SetFormat _ -> True
-  Command.SetPermissionMode _ -> True
-  Command.SetApproval _ -> True
-  Command.SetSandbox _ -> True
   Command.ShowHelp -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
+  _ -> True
 
 execute :: Model -> Command -> (Model, [Action])
 execute model command
@@ -462,21 +442,20 @@ closeDialog :: Model -> Model
 closeDialog model = case model.phase of
   Working {activity = current, pending = Just waiting} ->
     model {phase = Working {activity = current, pending = Nothing}, editor = waiting.draft}
-  Working {pending = Nothing} -> model
-  Idle -> model
+  _ -> model
+
+withPending :: Model -> Pending -> Model
+withPending model next = case model.phase of
+  Working {activity = current, pending = Just _} ->
+    model {phase = Working {activity = current, pending = Just next}}
+  _ -> model
 
 withDialog :: Model -> Dialog -> Model
-withDialog model next = case model.phase of
-  Working {activity = label, pending = Just current} ->
+withDialog model next =
+  maybe
     model
-      { phase =
-          Working
-            { activity = label
-            , pending = Just current {dialog = next, offset = 0}
-            }
-      }
-  Working {pending = Nothing} -> model
-  Idle -> model
+    (\current -> withPending model current {dialog = next, offset = 0})
+    (pendingOf model)
 
 respond :: Model -> Interaction.Response -> Text -> (Model, [Action])
 respond model response summary = (notice (closeDialog model) summary, [Respond response])
@@ -560,22 +539,14 @@ interrupt model = case dialog model of
 page :: Model -> Int
 page model = max 1 (transcriptHeight model `div` 2)
 
-withPending :: Model -> Pending -> Model
-withPending model next = case model.phase of
-  Working {activity = current, pending = Just _} ->
-    model {phase = Working {activity = current, pending = Just next}}
-  Working {pending = Nothing} -> model
-  Idle -> model
-
 scrollDialog :: Model -> Pending -> Int -> Model
 scrollDialog model pending pages = scrollDialogLines model pending (pages * dialogCapacity model)
 
 scrollDialogLines :: Model -> Pending -> Int -> Model
 scrollDialogLines model pending rows =
-  withPending model pending {offset = max 0 (min limit moved)}
+  withPending model pending {offset = max 0 (min (dialogExcess model pending) moved)}
   where
     moved = dialogOffset model pending + rows
-    limit = length (dialogBody model pending.dialog) - dialogCapacity model
 
 wheel :: Model -> Int -> Model
 wheel model rows = case find (dialogOverflows model) (pendingOf model) of

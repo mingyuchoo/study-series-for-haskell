@@ -26,6 +26,7 @@ import Kernel.Provider qualified as Provider
 import Protocol.CodexProtocol qualified as Codex
 import Protocol.CodexRpc (CodexRpc)
 import Protocol.CodexRpc qualified as CodexRpc
+import Protocol.Machine (Command (..), Input (..), Need (..))
 
 data Phase
   = CheckingAccount Int
@@ -47,22 +48,6 @@ data State = State
   , cwd :: Text
   , prompt :: Prompt
   }
-  deriving stock (Eq, Show)
-
-data Input
-  = Received Value
-  | Decided Interaction.Response
-  deriving stock (Eq, Show)
-
-data Command
-  = Send Value
-  | Emit Event
-  deriving stock (Eq, Show)
-
-data Need
-  = Message
-  | Decision Interaction.Request
-  | Halt (Either Error Completion)
   deriving stock (Eq, Show)
 
 halt :: State -> Error -> (State, [Command])
@@ -188,7 +173,7 @@ step state event = case (state.phase, event) of
     ( state {phase = resume}
     , [Send (Codex.resultResponse requestId (Codex.serverResponse call response))]
     )
-  (_, Decided _) -> (state, [])
+  _ -> (state, [])
 
 need :: State -> Need
 need state = case state.phase of

@@ -8,11 +8,16 @@ module Presentation.Highlight
   , startsUrl
   , bareUrl
   , angleUrl
+  , limited
+  , bullet
+  , plainRun
   ) where
 
-import Data.Char (isAlphaNum, isSpace)
+import Control.Monad (guard)
+import Data.Char (isAlphaNum, isDigit, isSpace)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Text.Unsafe (lengthWord8)
 
 data Style
   = Plain
@@ -79,3 +84,37 @@ angleUrl text = case Text.break (== '>') (Text.drop 1 text) of
     , not (Text.any isSpace target) ->
         Just ("<" <> target <> ">", Text.drop 1 closing)
   _ -> Nothing
+
+limited
+  :: (state -> Style)
+  -> (state -> Text -> (state, [Span]))
+  -> state
+  -> Text
+  -> (state, [Span])
+limited baseStyle structured state line
+  | lengthWord8 line > maxHighlightBytes = (state, spans (baseStyle state) line)
+  | otherwise = structured state line
+
+bullet :: (Text -> Char -> Bool) -> Text -> Maybe (Text, Text, Text)
+bullet marks line = do
+  let (indent, body) = Text.span (== ' ') line
+      (digits, afterDigits) = Text.span isDigit body
+  (marker, rest) <-
+    if Text.null digits
+      then do
+        (character, rest) <- Text.uncons body
+        guard (marks indent character)
+        pure (Text.singleton character, rest)
+      else do
+        guard (Text.length digits <= 9)
+        (character, rest) <- Text.uncons afterDigits
+        guard (character `elem` ['.', ')'])
+        pure (digits <> Text.singleton character, rest)
+  guard (maybe True (isSpace . fst) (Text.uncons rest))
+  pure (indent, marker, rest)
+
+plainRun :: (Char -> Bool) -> Text -> (Text, Text)
+plainRun isSpecial text = (first <> more, after)
+  where
+    (first, remainder) = Text.splitAt 1 text
+    (more, after) = Text.break isSpecial remainder

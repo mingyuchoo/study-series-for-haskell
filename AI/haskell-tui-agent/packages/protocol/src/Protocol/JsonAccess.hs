@@ -5,6 +5,7 @@ module Protocol.JsonAccess
   , bool
   , int
   , list
+  , items
   , isNull
   , equalsString
   , requiredString
@@ -56,6 +57,9 @@ list :: Value -> Maybe [Value]
 list = \case
   Array values -> Just (toList values)
   _ -> Nothing
+
+items :: Value -> [Value]
+items = fromMaybe [] . list
 
 isNull :: Value -> Bool
 isNull = (== Null)

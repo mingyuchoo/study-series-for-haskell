@@ -56,6 +56,7 @@ import Protocol.JsonAccess
   ( bool
   , equalsString
   , isNull
+  , items
   , list
   , member
   , path
@@ -119,9 +120,6 @@ internalErrorCode = -32603
 methodNotFoundCode :: Int
 methodNotFoundCode = -32601
 
-violation :: Text -> Either Error a
-violation = Left . Error.ProtocolViolation
-
 rpcError :: Value -> RpcError
 rpcError json =
   RpcError
@@ -132,7 +130,7 @@ rpcError json =
 responseOutcome :: Value -> Either Error (Either RpcError Value)
 responseOutcome json = case (member "error" json, member "result" json) of
   (failure@(Object _), _) -> Right (Left (rpcError failure))
-  (_, Null) -> violation "RPC response has no result"
+  (_, Null) -> Error.violation "RPC response has no result"
   (_, result) -> Right (Right result)
 
 classifyResponse :: Value -> Value -> Either Error Incoming
@@ -140,7 +138,7 @@ classifyResponse identifier json = case Json.int identifier of
   Just number -> do
     outcome <- responseOutcome json
     pure Response {id = number, outcome}
-  Nothing -> violation "unexpected RPC response id"
+  Nothing -> Error.violation "unexpected RPC response id"
 
 classify :: Value -> Either Error Incoming
 classify json = case string (member "method" json) of
@@ -150,7 +148,7 @@ classify json = case string (member "method" json) of
     where
       call = Call {method, params = member "params" json}
   Nothing
-    | isNull identifier -> violation "RPC message has neither id nor method"
+    | isNull identifier -> Error.violation "RPC message has neither id nor method"
     | otherwise -> classifyResponse identifier json
   where
     identifier = member "id" json
@@ -273,7 +271,7 @@ accountStatus result = case member "account" result of
         , account = string (member "email" account)
         , authMethod = string (member "type" account)
         }
-  _ -> violation "account/read returned an invalid account"
+  _ -> Error.violation "account/read returned an invalid account"
 
 loginUrl :: Bool -> Value -> Either Error Text
 loginUrl deviceCode result =
@@ -304,7 +302,7 @@ decodeModel json = do
 
 modelPage :: Value -> Either Error ModelPage
 modelPage result = case list (member "data" result) of
-  Nothing -> violation "model/list has no data array"
+  Nothing -> Error.violation "model/list has no data array"
   Just entries -> do
     models <- traverse decodeModel entries
     pure ModelPage {models, nextCursor = string (member "nextCursor" result)}
@@ -313,7 +311,8 @@ nextCursor :: Maybe Text -> Int -> ModelPage -> Either Error (Maybe Text)
 nextCursor current collected page = case page.nextCursor of
   Nothing -> Right Nothing
   Just next
-    | Just next == current || collected >= maxModels -> violation "invalid model pagination"
+    | Just next == current || collected >= maxModels ->
+        Error.violation "invalid model pagination"
     | otherwise -> Right (Just next)
 
 threadId :: Value -> Either Error Text
@@ -397,7 +396,7 @@ turnEvent thread turn call
 commandText :: Value -> Maybe Text
 commandText = \case
   String command -> Just command
-  parts@(Array _) -> Just (Text.unwords (mapMaybe string (fromMaybe [] (list parts))))
+  parts@(Array _) -> Just (Text.unwords (mapMaybe string (items parts)))
   _ -> Nothing
 
 userInputMethods :: [Text]
