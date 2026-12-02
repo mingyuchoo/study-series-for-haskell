@@ -40,6 +40,7 @@ default-extensions:
 - FlexibleInstances
 - GADTs
 - GeneralizedNewtypeDeriving
+- ImportQualifiedPost
 - MultiParamTypeClasses
 - OverloadedStrings
 - QuasiQuotes

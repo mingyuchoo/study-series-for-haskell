@@ -114,14 +114,15 @@ instance FromJSON UpdateUserRequestDTO where
       <*> o .:? "occupation"
 
 userToResponseDTO :: User -> UserResponseDTO
-userToResponseDTO ( User
-                      (Just (UserId uid))
-                      (UserName name)
-                      (UserEmail email)
-                      (UserAge age)
-                      (UserOccupation occupation)
-                    ) =
-  UserResponseDTO uid name email age occupation
+userToResponseDTO
+  ( User
+      (Just (UserId uid))
+      (UserName name)
+      (UserEmail email)
+      (UserAge age)
+      (UserOccupation occupation)
+    ) =
+    UserResponseDTO uid name email age occupation
 userToResponseDTO (User Nothing _ _ _ _) =
   error "Cannot convert user without ID to response DTO"
 

@@ -51,6 +51,7 @@ library
       FlexibleInstances
       GADTs
       GeneralizedNewtypeDeriving
+      ImportQualifiedPost
       MultiParamTypeClasses
       OverloadedStrings
       QuasiQuotes
@@ -92,6 +93,7 @@ executable migrate-db
       FlexibleInstances
       GADTs
       GeneralizedNewtypeDeriving
+      ImportQualifiedPost
       MultiParamTypeClasses
       OverloadedStrings
       QuasiQuotes
@@ -134,6 +136,7 @@ executable migrate-db-esq
       FlexibleInstances
       GADTs
       GeneralizedNewtypeDeriving
+      ImportQualifiedPost
       MultiParamTypeClasses
       OverloadedStrings
       QuasiQuotes
@@ -176,6 +179,7 @@ executable run-server
       FlexibleInstances
       GADTs
       GeneralizedNewtypeDeriving
+      ImportQualifiedPost
       MultiParamTypeClasses
       OverloadedStrings
       QuasiQuotes
@@ -224,6 +228,7 @@ test-suite api-tests
       FlexibleInstances
       GADTs
       GeneralizedNewtypeDeriving
+      ImportQualifiedPost
       MultiParamTypeClasses
       OverloadedStrings
       QuasiQuotes
