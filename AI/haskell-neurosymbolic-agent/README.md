@@ -103,6 +103,8 @@ scripts/release.sh
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
+| Verification | `/prove CLAIM` | 주장을 Lean 명제로 옮기고, 명제를 확인받은 뒤, 증명을 Lean으로 검사 (`lean` 필요) |
+| | `/proof` | 마지막으로 검증된 명제와 증명 보기 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키:
@@ -119,6 +121,17 @@ scripts/release.sh
 마우스 휠을 받으려고 마우스 보고 모드를 켜므로, 텍스트를 선택해 복사할 때는 수정 키를 누른 채 드래그한다(iTerm2 · Terminal.app은 Option, 그 밖의 터미널은 대개 Shift).
 
 도구 승인 대화상자에서는 `y`로 허용, `n` · Enter · Esc로 거절한다. 대화상자가 뜬 직후 0.5초 동안은 미리 친 키를 받지 않는다. 요청 내용이 화면보다 길면 PgUp/PgDn이나 마우스 휠로 넘겨 보며, 끝까지 본 뒤에만 허용할 수 있다. 방향 제어·폭 0 문자는 `<U+202E>`처럼 표기된다. 에이전트가 질문을 하면 선택지 번호나 직접 쓴 답을 입력하고 Enter로 보내며, Esc로 취소한다. 붙여넣은 텍스트는 승인 대화상자에 영향을 주지 않고, 줄바꿈과 탭은 공백으로 바뀐다.
+
+## 주장 검증 (`/prove`)
+
+`/prove 주장`은 에이전트의 답을 Lean 4로 검사한다. 에이전트가 주장을 Lean 명제로 옮기면 그 명제가 주장과 같은 뜻인지 사용자에게 묻고, 승인하면 에이전트가 쓴 증명을 Lean이 검사한다. 거부된 증명은 Lean의 진단과 함께 에이전트에게 돌려보내 최대 3번 시도한다. `✔ Verified`는 Lean이 증명을 받아들였고 허용한 공리(`propext`, `Classical.choice`, `Quot.sound`)만 썼다는 뜻이다.
+
+- Lean은 증명이 **명제**에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 승인 대화상자에서 직접 판단해야 한다.
+- 지금은 코어 Lean만 쓴다(Mathlib 없음). 자연수·명제 논리 수준의 주장에 맞다.
+- `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
+- 실제 Claude · Codex · Antigravity 계정으로는 아직 확인하지 않았다. 가짜 런타임과 실제 Lean으로만 검증했다.
+
+자세한 설계는 [docs/design.md](docs/design.md) 14절에 있다.
 
 ## 시스템 프롬프트
 
@@ -172,6 +185,7 @@ scripts/release.sh
 | `HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE` | `agy` | Antigravity 런타임 실행 파일 |
 | `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다 |
 | `HASKELL_AGENT_HISTORY` | (켜짐) | `off`이면 질문 이력을 읽지도 쓰지도 않는다 |
+| `HASKELL_AGENT_LEAN_EXECUTABLE` | `lean` | `/prove`가 쓰는 Lean 4 실행 파일 |
 | `HASKELL_AGENT_DOMAINS` | `min 8 (프로세서 수 - 1)` | 병렬 작업의 워커 수 (`0`이면 순차 실행) |
 | `HASKELL_AGENT_GHC` | `9.10.3` | `scripts/`가 요구하는 GHC 버전 |
 | `HASKELL_AGENT_SIGN_IDENTITY` | (없음) | `scripts/release.sh`의 macOS 설치 파일 서명 ID |
@@ -182,7 +196,7 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 
 ```
 .
-├── haskell-agent.cabal          내부 라이브러리 7개, 실행 파일, 테스트, 벤치 선언
+├── haskell-agent.cabal          내부 라이브러리 8개, 실행 파일, 테스트, 벤치 선언
 ├── cabal.project                -Werror, 테스트 활성화
 ├── cabal.project.freeze         의존성 버전 고정
 ├── Makefile
@@ -192,9 +206,10 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 ├── bench/                       성능 측정 (make bench)
 ├── tests/architecture/          의존성 방향 · 순수성 · 주석 금지 규칙 검사
 └── packages/
-    ├── kernel/                  공유 커널: Provider, Error, Event, ToolActivity
+    ├── kernel/                  공유 커널: Provider, Error, Event, ToolActivity, VerificationActivity
     ├── identity/                "계정" 컨텍스트: AuthStatus, LoginPolicy, Model, SignIn
     ├── chat/                    "대화" 컨텍스트: Prompt, Interaction, Conversation, Turn, 권한 정책
+    ├── reasoning/               "검증" 컨텍스트: Claim, Statement, Proof, Policy, Verification (아직 UI에 연결되지 않음)
     ├── protocol/                순수 와이어 코덱 + 제공자별 턴 상태 머신
     ├── application/             DCI 역할(Roles/)과 컨텍스트(Contexts/), Operation
     ├── infrastructure/          부수효과 어댑터: 프로세스, 프로필, RPC, 제공자별 계정 · 채팅

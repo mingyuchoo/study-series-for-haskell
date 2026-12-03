@@ -36,7 +36,7 @@ tests =
   , testCase "help is grouped and complete" $ do
       assertEqual
         "sections"
-        ["Account", "Provider and session", "Model", "Permissions", "General"]
+        ["Account", "Provider and session", "Model", "Permissions", "Verification", "General"]
         (map (.title) Command.sections)
       for_ Command.sections $ \section -> do
         assertBool
@@ -56,6 +56,10 @@ tests =
         , ("/exit", Command.Quit)
         , ("/quit", Command.Quit)
         , ("/help", Command.ShowHelp)
+        , ("/prove  n + 0 = n ", Command.Prove "n + 0 = n")
+        , ("/prove", Command.Invalid "Usage: /prove CLAIM")
+        , ("/proof", Command.ShowProof)
+        , ("/proof now", Command.Invalid "Usage: /proof")
         , ("/login", Command.Login {deviceCode = False})
         , ("/login device", Command.Login {deviceCode = True})
         , ("/logout", Command.Logout)

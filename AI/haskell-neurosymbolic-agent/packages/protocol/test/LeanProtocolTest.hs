@@ -1,0 +1,229 @@
+module LeanProtocolTest (tests) where
+
+import Data.Either (isLeft)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Fixture qualified
+import GHC.Stack (HasCallStack)
+import Protocol.LeanProtocol (Source (..))
+import Protocol.LeanProtocol qualified as Lean
+import Reasoning.Diagnostic (Diagnostic (..))
+import Reasoning.Diagnostic qualified as Diagnostic
+import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Policy qualified as Policy
+import Reasoning.Proof (Proof)
+import Reasoning.Proof qualified as Proof
+import Reasoning.Report (Report (..))
+import Reasoning.Statement (Statement)
+import Reasoning.Statement qualified as Statement
+import Reasoning.Verdict qualified as Verdict
+import Test.Tasty (TestTree)
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
+
+statement :: (HasCallStack) => Text -> Statement
+statement = either (error . Text.unpack) id . Statement.admit
+
+proof :: (HasCallStack) => Text -> Proof
+proof = either (error . Text.unpack) id . Proof.admit
+
+holds :: Text -> Text -> Source
+holds stated body = Lean.assemble (Inquiry.Holds (statement stated) (proof body))
+
+wellFormed :: Text -> Source
+wellFormed = Lean.assemble . Inquiry.WellFormed . statement
+
+recorded :: Int -> Source
+recorded bodyLength =
+  Source
+    { text = ""
+    , bodyLine = 4
+    , bodyLength
+    , indentation = 2
+    , axiomsLine = Just (4 + bodyLength)
+    }
+
+replay :: Source -> FilePath -> IO Report
+replay source name =
+  Lean.report source . map (Fixture.ok . Lean.decode) <$> Fixture.messages name
+
+information :: Int -> Text -> Diagnostic
+information line message =
+  Diagnostic {severity = Diagnostic.Information, line, column = 0, message}
+
+positions :: Report -> [(Diagnostic.Severity, Int, Int)]
+positions result =
+  [ (diagnostic.severity, diagnostic.line, diagnostic.column)
+  | diagnostic <- result.diagnostics
+  ]
+
+tests :: [TestTree]
+tests =
+  [ testCase "a statement check wraps the statement on its own lines" $ do
+      let source = wellFormed "∀ n : Nat,\n  n + 0 = n"
+      assertEqual "text" "#check ((\n∀ n : Nat,\n  n + 0 = n\n) : Prop)\n" source.text
+      assertEqual "body" (2, 2, 0) (source.bodyLine, source.bodyLength, source.indentation)
+      assertEqual "no axioms line" Nothing source.axiomsLine
+  , testCase "a proof check states the theorem and asks for its axioms" $ do
+      let source = holds "∀ n : Nat, n + 0 = n" "intro n\nomega"
+      assertEqual
+        "text"
+        "theorem claim :\n  ∀ n : Nat, n + 0 = n\n  := by\n  intro n\n  omega\n#print axioms _root_.claim\n"
+        source.text
+      assertEqual "metadata" (recorded 2) source {text = ""}
+  , testCase "blank proof lines stay blank and inner indentation is kept" $ do
+      let source = holds "True ∧\n  True" "constructor\n\n· trivial\n· cases 1 with\n  | _ => trivial"
+      assertEqual
+        "text"
+        ( Text.unlines
+            [ "theorem claim :"
+            , "  True ∧"
+            , "    True"
+            , "  := by"
+            , "  constructor"
+            , ""
+            , "  · trivial"
+            , "  · cases 1 with"
+            , "    | _ => trivial"
+            , "#print axioms _root_.claim"
+            ]
+        )
+        source.text
+      assertEqual "body line" 5 source.bodyLine
+      assertEqual "axioms line" (Just 10) source.axiomsLine
+  , testCase "lean reads the source from standard input with bounded resources" $
+      assertEqual
+        "arguments"
+        ["--json", "--stdin", "--threads=1", "--memory=2048"]
+        (Lean.arguments 2048)
+  , testCase "only the search path, home and locale reach lean" $
+      assertEqual
+        "environment"
+        [("PATH", "/usr/bin"), ("HOME", "/home/me"), ("LC_ALL", "C.UTF-8"), ("ELAN_HOME", "/e")]
+        ( Lean.environment
+            [ ("PATH", "/usr/bin")
+            , ("ANTHROPIC_API_KEY", "secret")
+            , ("HOME", "/home/me")
+            , ("HTTPS_PROXY", "http://proxy")
+            , ("LC_ALL", "C.UTF-8")
+            , ("SSH_AUTH_SOCK", "/run/agent")
+            , ("ELAN_HOME", "/e")
+            ]
+        )
+  , testCase "an unfinished check is reported as a failure without axioms" $ do
+      let result = Lean.unfinished 30
+      assertEqual "axioms" Nothing result.axioms
+      assertEqual "positions" [(Diagnostic.Failure, 1, 0)] (positions result)
+      assertEqual "verdict" 1 (length (Policy.screen result))
+  , testCase "messages decode by severity" $ do
+      let decoded severity =
+            (.severity)
+              <$> Lean.decode
+                ( Fixture.parse
+                    ("{'severity':'" <> severity <> "','data':'m','pos':{'line':3,'column':2}}")
+                )
+      assertEqual "information" (Right Diagnostic.Information) (decoded "information")
+      assertEqual "warning" (Right Diagnostic.Warning) (decoded "warning")
+      assertEqual "error" (Right Diagnostic.Failure) (decoded "error")
+      assertBool "unknown" (isLeft (decoded "fatal"))
+  , testCase "messages without text or position are rejected" $ do
+      assertBool
+        "no text"
+        (isLeft (Lean.decode (Fixture.parse "{'severity':'error','pos':{'line':1,'column':0}}")))
+      assertBool
+        "no position"
+        (isLeft (Lean.decode (Fixture.parse "{'severity':'error','data':'m'}")))
+  , testCase "the axiom announcement is parsed strictly" $ do
+      assertEqual "none" (Just []) (Lean.axioms "'claim' does not depend on any axioms")
+      assertEqual
+        "some"
+        (Just ["propext", "Quot.sound"])
+        (Lean.axioms "'claim' depends on axioms: [propext, Quot.sound]")
+      assertEqual
+        "wrapped"
+        (Just ["propext", "Classical.choice", "Quot.sound"])
+        (Lean.axioms "'claim' depends on axioms: [propext,\n Classical.choice,\n Quot.sound]\n")
+      assertEqual "other theorem" Nothing (Lean.axioms "'X.claim' depends on axioms: [propext]")
+      assertEqual "unclosed" Nothing (Lean.axioms "'claim' depends on axioms: [propext")
+      assertEqual "empty name" Nothing (Lean.axioms "'claim' depends on axioms: [propext, ]")
+      assertEqual "other text" Nothing (Lean.axioms "∀ (n : Nat), n + 0 = n : Prop")
+  , testCase "a recorded proof is verified" $ do
+      result <- replay (holds "∀ n : Nat, n + 0 = n" "intro n\nomega") "lean-proved.jsonl"
+      assertEqual
+        "report"
+        Report {diagnostics = [], axioms = Just ["propext", "Quot.sound"]}
+        result
+      assertEqual
+        "verdict"
+        Verdict.Verified {axioms = ["propext", "Quot.sound"]}
+        (Policy.judge result)
+  , testCase "a recorded proof with classical axioms is verified" $ do
+      result <-
+        replay
+          (holds "∀ p q : Prop, p → q → p ∧ q" "intro p q hp hq\ngrind")
+          "lean-classical.jsonl"
+      assertEqual
+        "verdict"
+        Verdict.Verified {axioms = ["propext", "Classical.choice", "Quot.sound"]}
+        (Policy.judge result)
+  , testCase "a recorded tactic failure is located in the proof" $ do
+      result <- replay (holds "∀ n : Nat, n + 1 = n" "intro n\nomega") "lean-failed.jsonl"
+      assertEqual "positions" [(Diagnostic.Failure, 2, 0)] (positions result)
+      assertEqual "axioms" (Just ["sorryAx"]) result.axioms
+      case Policy.judge result of
+        Verdict.Rejected (Verdict.Errors [failure]) ->
+          assertBool "message" ("omega could not prove the goal" `Text.isPrefixOf` failure.message)
+        other -> assertEqual "verdict" (Verdict.Rejected Verdict.Unconfirmed) other
+  , testCase "a recorded unsolved goal outside the proof lines points at its start" $ do
+      result <- replay (holds "∀ a b : Nat, a + b = b + a" "intro a b") "lean-unsolved.jsonl"
+      assertEqual "positions" [(Diagnostic.Failure, 1, 0)] (positions result)
+  , testCase "a recorded sorry exits cleanly but is incomplete" $ do
+      result <- replay (recorded 1) "lean-sorry.jsonl"
+      assertEqual "positions" [(Diagnostic.Warning, 1, 0)] (positions result)
+      assertEqual "verdict" (Verdict.Rejected Verdict.Incomplete) (Policy.judge result)
+  , testCase "a recorded shadowing theorem does not hide the claim" $ do
+      result <- replay (recorded 3) "lean-shadow.jsonl"
+      assertEqual "axioms" (Just ["sorryAx"]) result.axioms
+      assertEqual "verdict" (Verdict.Rejected Verdict.Incomplete) (Policy.judge result)
+  , testCase "a recorded well-formed statement passes screening" $ do
+      result <- replay (wellFormed "∀ n : Nat, n + 0 = n") "lean-screened.jsonl"
+      assertEqual "errors" [] (Policy.screen result)
+      assertEqual "axioms" Nothing result.axioms
+  , testCase "a recorded unknown identifier fails screening at its position" $ do
+      result <- replay (wellFormed "∀ n : Nat, n + foo = n") "lean-unscreened.jsonl"
+      assertEqual
+        "errors"
+        [ Diagnostic
+            { severity = Diagnostic.Failure
+            , line = 1
+            , column = 15
+            , message = "Unknown identifier `foo`"
+            }
+        ]
+        (Policy.screen result)
+  , testCase "a recorded statement with free variables fails screening" $ do
+      result <- replay (wellFormed "n + 0 = n") "lean-free.jsonl"
+      assertEqual "errors" 2 (length (Policy.screen result))
+  , testCase "a recorded statement that is not a proposition fails screening" $ do
+      result <- replay (wellFormed "Nat") "lean-nonprop.jsonl"
+      assertEqual "positions" [(Diagnostic.Failure, 1, 0)] (positions result)
+  , testCase "an announcement on another line is not read as the axioms" $ do
+      let forged = information 5 "'claim' does not depend on any axioms"
+          result = Lean.report (recorded 2) [forged]
+      assertEqual "axioms" Nothing result.axioms
+      assertEqual "verdict" (Verdict.Rejected Verdict.Unconfirmed) (Policy.judge result)
+  , testCase "two announcements on the axioms line are not trusted" $ do
+      let genuine = information 6 "'claim' depends on axioms: [sorryAx]"
+          forged = information 6 "'claim' does not depend on any axioms"
+      assertEqual "axioms" Nothing (Lean.report (recorded 2) [forged, genuine]).axioms
+  , testCase "an error on the axioms line stays a diagnostic" $ do
+      let failure =
+            Diagnostic
+              { severity = Diagnostic.Failure
+              , line = 6
+              , column = 14
+              , message = "Unknown constant `claim`"
+              }
+          result = Lean.report (recorded 2) [failure]
+      assertEqual "axioms" Nothing result.axioms
+      assertEqual "positions" [(Diagnostic.Failure, 1, 0)] (positions result)
+  ]

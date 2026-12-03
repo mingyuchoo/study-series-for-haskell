@@ -23,6 +23,8 @@ data Error
   | TimedOut
   | Cancelled
   | InvalidInput Text
+  | VerifierNotFound Text
+  | VerifierFailed Text
   deriving stock (Eq, Show)
 
 violation :: Text -> Either Error a
@@ -52,3 +54,8 @@ toMessage = \case
   TimedOut -> "The operation timed out; try again"
   Cancelled -> "Cancelled"
   InvalidInput reason -> reason
+  VerifierNotFound executable ->
+    "Verifier "
+      <> Text.pack (show executable)
+      <> " was not found; install it on PATH or set HASKELL_AGENT_LEAN_EXECUTABLE"
+  VerifierFailed reason -> "The verifier could not check the proof: " <> reason

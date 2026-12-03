@@ -42,7 +42,7 @@ cabal 패키지 하나(`haskell-agent.cabal`)에 **바운디드 컨텍스트별�
 
 ```
 haskell-agent/
-├── haskell-agent.cabal          ; 내부 라이브러리 7개, 실행 파일 2개, 테스트 8개, 벤치 1개
+├── haskell-agent.cabal          ; 내부 라이브러리 8개, 실행 파일 2개, 테스트 9개, 벤치 1개
 ├── cabal.project                ; -Werror, tests: True
 ├── cabal.project.freeze         ; 의존성 버전 고정
 ├── Makefile
@@ -53,12 +53,15 @@ haskell-agent/
 ├── bench/                       ; 성능 측정(make bench)
 └── packages/
     ├── kernel/                  ; 공유 커널. 의존성: 없음
-    │   └── src/Kernel/          Provider Error ToolActivity Event
+    │   └── src/Kernel/          Provider Error ToolActivity VerificationActivity Event
     ├── identity/                ; 바운디드 컨텍스트 "계정". 의존성: kernel
     │   └── src/Identity/        AuthStatus LoginPolicy Model SignIn(상태 머신)
     ├── chat/                    ; 바운디드 컨텍스트 "대화". 의존성: kernel
     │   └── src/Chat/            Prompt Interaction Completion Conversation Turn(상태 머신)
     │                            ClaudePermissionMode CodexPolicy
+    ├── reasoning/               ; 바운디드 컨텍스트 "검증"(14절). 의존성: kernel
+    │   └── src/Reasoning/       Claim Statement Proof Draft Request Inquiry
+    │                            Diagnostic Report Verdict Policy Verification(상태 머신)
     ├── protocol/                ; 순수 와이어 코덱 + 제공자별 순수 상태 머신
     │   └── src/Protocol/        JsonLine JsonAccess QuestionCodec AuthorizationUrl
     │                            RuntimeEnvironment ClaudeProtocol CodexProtocol
@@ -427,7 +430,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 | 항목 | OCaml (`ocaml-agent`) | Haskell (`haskell-agent`) |
 | --- | --- | --- |
-| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 패키지 하나, 내부 라이브러리 7개 |
+| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 패키지 하나, 내부 라이브러리 8개(원본의 7개 + `reasoning`) |
 | 동시성 | Eio 파이버·`Switch`·`Promise`·`Stream` | GHC 스레드·`Scope`·`MVar`·`TBQueue`/`TQueue` |
 | 취소 | `Eio.Cancel.Cancelled` | 비동기 예외(`async`의 취소, `System.Timeout`) |
 | CPU 병렬 | `Eio.Executor_pool`(도메인 풀) | 스파크(`parListChunk`)와 스레드 + `force` |
@@ -463,3 +466,301 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 2. **Linux 패키지 의존성**: `release.sh`의 `.deb` 의존성(`libc6, libgmp10, libtinfo6`)은 Linux에서 빌드해 확인하지 않았다.
 3. **Codex 일시 오류**: 원본에서 로그인 직후 첫 턴의 `thread/start`가 `-32603 workspace routing discovery timed out`으로 실패한 적이 있다. 재현되면 이 오류만 한 번 재시도할지 검토한다.
 4. **턴 해석 루프 중복**: `CodexChat`과 `AntigravityChat`의 해석 루프가 거의 같다. 머신 타입이 달라 그대로 뒀다.
+
+## 14. 확장 설계(초안): Lean 검증 루프
+
+N1~N5를 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Verifier` 역할과 `VerifyClaim` 컨텍스트, `lean`을 실행하는 어댑터 `LeanCheck`, TUI 명령 `/prove`·`/proof`. N6(Mathlib, 상주 프로세스, 다른 백엔드)은 구현하지 않았다. 1~13절의 채팅 에이전트(신경망 쪽) 위에 기호 검증기를 얹어 신경-기호 에이전트로 만든다. 첫 기호 백엔드는 Lean 4다.
+
+검증된 범위: 가짜 에이전트 런타임과 실제 Lean 4.36.0으로 전체 흐름을 가상 터미널에서 확인했다. **실제 `claude`·`codex`·`agy` 계정으로는 확인하지 않았다**(13절 1번).
+
+### 14.1 목표와 범위
+
+사용자가 자연어로 쓴 주장을 에이전트가 Lean 명제와 증명으로 옮기고, 하네스가 Lean으로 검사한 결과를 **검증됨 / 미검증**으로 구분해 보여 준다.
+
+| 포함 (1단계) | 제외 (이후 단계) |
+| --- | --- |
+| 명령 `/prove <주장>` 하나 | 일반 대화 답변의 자동 검증 |
+| 코어 Lean만 사용(`import` 없음): `decide`·`omega`·`simp`·`grind` 등 | Mathlib, 사용자 Lake 프로젝트 |
+| 검사마다 `lean` 프로세스 하나 | 상주 프로세스(Lean REPL, LSP) |
+| 명제 하나 + 증명 하나 | 보조 정리, 정의 추가, 여러 명제 |
+| 실패 시 오류를 되먹여 재시도 | 증명 탐색(전술 단위 상호작용), 반례 생성 |
+| Lean 백엔드 하나 | SMT 솔버·규칙 엔진 등 다른 백엔드 |
+
+"범용"은 모든 질문을 검증한다는 뜻이 아니다. **기호 백엔드를 역할 뒤에 두어 교체할 수 있는 하네스**라는 뜻이고, 형식화할 수 없는 주장은 미검증으로 남는다.
+
+### 14.2 핵심 결정
+
+| # | 결정 | 근거 |
+| --- | --- | --- |
+| D11 | 검증은 **하네스가 강제하는 루프**다. 에이전트가 고르는 도구가 아니다. | 런타임 CLI는 스스로 `lean`을 실행할 수 있지만 그러면 검증 여부를 모델이 정한다. 하네스가 돌려야 건너뛸 수 없고 결과를 타입으로 구분할 수 있다. |
+| D12 | **명제는 하네스가 소유**한다. 에이전트는 명제 문장과 증명 본문을 따로 내고, 검사할 소스는 하네스가 조립한다. | 에이전트가 정리 문장을 쉬운 것으로 바꿔 통과시키는 것을 막는다. |
+| D13 | 형식화한 명제는 **사용자 승인**을 받은 뒤 증명 단계로 넘어간다. | Lean은 증명이 명제에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 사람만 판단할 수 있다. |
+| D14 | 판정은 종료 코드가 아니라 **`#print axioms` 결과**로 한다. | `sorry`는 경고라서 종료 코드가 0이다(14.6). 공리 목록에 `sorryAx`나 허용하지 않은 공리가 있으면 미검증이다. |
+| D15 | Lean도 **자식 프로세스**로 구동한다: `lean --json --stdin`. 소스는 표준 입력으로 넘기고 파일을 만들지 않는다. | D1과 같은 방식이라 `Process`·`Scope`·`LineChannel`·타임아웃을 그대로 쓴다. 출력은 메시지 하나가 JSON 한 줄이다. |
+| D16 | 에이전트가 낸 텍스트는 **검사 전에 순수 정책으로 거른다**(금지 토큰, 길이 상한). | Lean 소스는 정교화 중에 임의 코드를 실행할 수 있다(`#eval`, `run_cmd` 등). |
+| D17 | 기호 백엔드는 역할 `Verifier m` 뒤에 둔다. 어댑터는 **보고만** 하고 판정은 순수 도메인이 한다. | 4.3의 "해석기는 결정을 내리지 않는다"와 같다. 백엔드를 바꿔도 판정 규칙과 루프는 그대로다. |
+
+### 14.3 구조
+
+새 바운디드 컨텍스트 `reasoning`을 추가한다. `identity`·`chat`과 서로 모른다.
+
+```
+packages/
+├── kernel/src/Kernel/           + VerificationActivity (검증 활동), Event·Error에 생성자 추가   [N1 구현]
+├── reasoning/                   ; 바운디드 컨텍스트 "검증". 의존성: kernel                      [N1 구현]
+│   └── src/Reasoning/           Claim Statement Proof Diagnostic Report Verdict Inquiry
+│                                Draft(답변에서 Lean 블록 추출) Request(에이전트 요청문)
+│                                Policy(금지 토큰·허용 공리·상한·판정) Verification(상태 머신)
+├── protocol/src/Protocol/       + LeanProtocol (순수: 소스 조립, --json 메시지 디코딩,   [N2 구현]
+│                                  공리 목록 파싱, 진단 위치 환산)
+├── application/src/Application/ + Roles/Verifier, Contexts/VerifyClaim                        [N3 구현]
+├── protocol/src/Protocol/       + Bubblewrap (순수: 격리 실행 인자)                             [N4 구현]
+├── infrastructure/src/Infrastructure/
+│                                + LeanCheck (Verifier 연기자)                                   [N4 구현]
+├── infrastructure/lean/         ; 실제 Lean으로 도는 테스트 스위트 `lean-test`                  [N4 구현]
+├── presentation/src/Presentation/                                                             [N5 구현]
+│                                Command(/prove, /proof), Transcript(Verified 항목),
+│                                Approval(명제 승인 문구), App(VerifyClaim 액션)
+└── main/app/Main.hs             LeanCheck를 한 번 준비해 보관, VerifyClaim 실행              [N5 구현]
+```
+
+- `tests/architecture`의 `domain`에 `reasoning`을 넣었다. 허용 의존성은 `kernel`·`text`뿐이고, 순수 계층 검사와 "바운디드 컨텍스트는 서로 모른다" 검사를 받는다. 바깥 계층(`protocol`·`application`·`infrastructure`·`presentation`)은 `reasoning`에 의존할 수 있다.
+- 조합 루트가 `LeanCheck`를 `Verifier IO`로 주입한다. 실행 파일은 `PATH`의 `lean`이고 `HASKELL_AGENT_LEAN_EXECUTABLE`로 바꾼다. `LeanCheck.prepare`는 첫 `/prove` 때 한 번 실행하고 결과를 `MVar`에 보관한다. 준비에 실패하면 보관하지 않아 다음 `/prove`가 다시 시도한다.
+
+### 14.4 도메인 모델 (`packages/reasoning`, 순수)
+
+```haskell
+newtype Claim = Claim Text                 -- 사용자의 자연어 주장. validate: 비어 있지 않음, 상한 이하
+newtype Statement = Statement Text         -- Lean 명제 식. 생성자 비공개, Statement.admit으로만 만든다
+newtype Proof = Proof Text                 -- 전술 블록 본문. 생성자 비공개, Proof.admit으로만 만든다
+data Inquiry = WellFormed Statement | Holds Statement Proof   -- 검증기에 묻는 것
+
+data Severity = Information | Warning | Failure
+data Diagnostic = Diagnostic {severity :: Severity, line :: Int, column :: Int, message :: Text}
+data Report = Report {diagnostics :: [Diagnostic], axioms :: Maybe [Text]}
+
+data Verdict
+  = Verified {axioms :: [Text]}
+  | Rejected Reason
+data Reason
+  = Errors [Diagnostic]                    -- 오류 진단이 있다
+  | Incomplete                             -- sorryAx에 의존한다
+  | ForeignAxioms [Text]                   -- 허용 목록 밖의 공리에 의존한다
+  | Unconfirmed                            -- 공리 목록을 받지 못했다
+```
+
+`Policy`가 판정 규칙을 한곳에 둔다.
+
+| 규칙 | 값 |
+| --- | --- |
+| 허용 공리 | `propext`, `Classical.choice`, `Quot.sound` |
+| 금지 단어(명제·증명 공통) | `sorry`, `admit`, `native_decide`, `axiom`, `import`, 코드 실행(`run_cmd`, `run_tac`, `run_elab`, `run_meta`, `by_elab`, `unsafe`, `partial`, `extern`, `implemented_by`, `initialize`, `builtin_initialize`), 문법 확장(`macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`, `elab_rules`, `notation`, `infix`·`infixl`·`infixr`·`prefix`·`postfix`), 선언·범위(`theorem`, `lemma`, `def`, `abbrev`, `instance`, `structure`, `inductive`, `class`, `opaque`, `example`, `mutual`, `deriving`, `namespace`, `section`, `end`, `export`, `variable`, `universe`, `noncomputable`, `set_option`, `attribute`). 전체 목록은 `Policy.forbiddenWords` |
+| 금지 기호(공통) | 블록 주석 여는 기호 `/-`, `#` 바로 뒤에 글자가 오는 명령(`#eval`, `#print` 등. `#[1, 2]`는 허용) |
+| 금지 기호(명제만) | `:=`, `--` |
+| 제어 문자 | `\r`은 지우고, 줄바꿈·탭 밖의 제어 문자가 있으면 거부 |
+| 길이 상한 | 주장 4 KiB, 명제 4 KiB, 증명 64 KiB (UTF-8 바이트) |
+| 시도 횟수 | 증명 3회, 명제 형식화 2회 |
+| 되먹임 상한 | 진단 앞에서부터 8개, 합계 4 KiB |
+
+- `judge :: Report -> Verdict`: 오류 진단이 있으면 `Errors`, 공리 목록이 없으면 `Unconfirmed`, `sorryAx`가 있으면 `Incomplete`, 허용 목록 밖이 있으면 `ForeignAxioms`, 아니면 `Verified`.
+- 금지 단어는 식별자 문자(글자·숫자·`_`·`'`·`.`)로 끊은 토큰을 다시 `.`으로 나눈 **조각 전체**와 비교한다. `sorry.elim`은 걸리고 `sorry_free`·`Nat.partial_sum`은 걸리지 않는다.
+- 선언·범위 단어를 막는 이유: 증명 본문이 `namespace X`를 열고 `theorem claim`을 다시 선언하면 뒤따르는 `#print axioms claim`이 `X.claim`을 가리킬 수 있다.
+- 금지 토큰 검사는 **1차 방어선일 뿐**이다. 문자열 검사는 완전하지 않으므로 프로세스 격리(14.6)와 함께 쓴다.
+
+### 14.5 상태 머신 `Reasoning.Verification`
+
+4.4와 같은 모양(`step`·`need`)이다.
+
+```
+Formalizing{attempt}
+  ─ Drafted text ─▶ Screening{statement}        ; 명제가 정교화되는지 Lean으로 확인
+Screening
+  ─ Checked ok ───▶ Confirming{statement}       ; 사용자에게 명제 승인 요청
+  ─ Checked 오류 ─▶ Formalizing{attempt+1} | Unverified
+Confirming
+  ─ Approved ─────▶ Proving{statement, attempt}
+  ─ Declined ─────▶ Abandoned
+Proving
+  ─ Drafted text ─▶ Checking{statement, proof, attempt}
+Checking
+  ─ Checked Verified ─▶ Proved{statement, proof, axioms}
+  ─ Checked Rejected ─▶ Proving{attempt+1} | Unverified{statement, reason}
+어느 상태에서든 Broke error ─▶ Failed error
+```
+
+| 구분 | 값 |
+| --- | --- |
+| 입력(`Signal`) | `Drafted Text`(에이전트 답변 전문) · `Checked Report` · `Approved` · `Declined` · `Broke Error` |
+| 출력 | `step :: Verification -> Signal -> (Verification, [Event])`. 단계에 들어갈 때마다 `Event.Verification`을 낸다 |
+| 요구(`need`) | `Draft Text`(에이전트에게 보낼 요청문) · `Check Inquiry` · `Confirm {claim, statement}` · `Done Outcome` |
+| 결과(`Outcome`) | `Proved {statement, proof, axioms}` · `Unverified {subject, reason}` · `Abandoned Statement` · `Failed Error` |
+
+- 끝난 상태는 `Concluded Outcome` 하나이고 이후 입력은 모두 무시한다. 상태에 맞지 않는 입력(예: `Confirming`에서 `Drafted`)도 무시한다.
+- 에이전트 답변에서 Lean 코드를 뽑는 규칙은 `Reasoning.Draft`에 있다: `lean` 또는 `lean4`로 표시한 펜스 블록 중 **마지막** 것을 쓴다. 표시 없는 블록과 닫히지 않은 블록은 쓰지 않는다. 요청문을 쓰는 쪽과 답을 읽는 쪽이 같은 컨텍스트에 있도록 `protocol`이 아니라 도메인에 뒀다.
+- 에이전트 답변에서 Lean 코드를 뽑지 못하거나 `Policy`가 거부하면, Lean을 실행하지 않고 그 사유를 되먹여 시도 횟수를 하나 쓴다.
+- 재시도 요청문에는 명제, 직전 증명, 잘라 낸 진단만 넣는다. 요청문 작성은 순수 함수 `Request.formalize`·`Request.prove`다.
+- `Failed`는 이벤트를 내지 않는다. 오류는 컨텍스트의 `Left`로 돌아간다.
+- "승인받지 않은 명제를 증명하는 상태"는 표현할 수 없다. `Proving`은 `Confirming`에서 `Approved`로만 들어간다.
+
+### 14.6 Lean 프로토콜과 어댑터
+
+`Protocol.LeanProtocol`(순수)이 소스를 조립한다. 명제 확인용과 증명 검사용 두 가지다.
+
+```lean
+#check ((
+<명제>
+) : Prop)
+```
+
+```lean
+theorem claim :
+  <명제, 두 칸 들여쓰기>
+  := by
+  <증명 본문, 두 칸 들여쓰기>
+#print axioms _root_.claim
+```
+
+에이전트가 쓴 텍스트는 항상 **자기 줄에서 시작**한다. 그래서 진단의 줄·열을 본문 기준으로 되돌리는 계산이 뺄셈 하나다. 빈 줄은 들여쓰지 않는다.
+
+```haskell
+data Source = Source {text, bodyLine, bodyLength, indentation, axiomsLine :: Maybe Int}
+assemble :: Inquiry -> Source
+decode   :: Value -> Either Error Diagnostic       -- --json 한 줄
+axioms   :: Text -> Maybe [Text]                   -- 공리 안내문 파싱
+report   :: Source -> [Diagnostic] -> Report       -- 공리 줄 분리 + 위치 환산
+```
+
+- 공리 조회는 `_root_.claim`으로 한다. 증명 본문이 이름 공간을 열어도 하네스의 정리를 가리킨다(금지 단어와 겹치는 2차 방어).
+- `report`가 진단 위치를 **본문 기준**(1부터 시작하는 줄, 들여쓰기를 뺀 열)으로 바꾼다. 본문 밖에서 난 진단(예: `:= by` 줄에 붙는 `unsolved goals`)은 1행 0열로 옮긴다.
+- **판정에 쓰는 줄은 하네스가 안다.** `#print axioms _root_.claim`이 놓인 줄 번호를 조립할 때 기록하고, 그 줄에서 나온 `information` 메시지가 **정확히 하나**일 때만 공리 목록으로 읽는다. 다른 줄의 같은 모양 메시지는 일반 진단으로 남고, 그 줄에 둘 이상이면 공리 목록은 `Nothing`이다. 그 줄의 `error`(예: 정리가 선언되지 않음)는 진단으로 남는다.
+- 메시지 형식: `'claim' depends on axioms: [a, b]` 또는 `'claim' does not depend on any axioms`. 목록이 여러 줄로 접혀도 읽는다. 다른 이름(`'X.claim'`)이거나 형식이 조금이라도 다르면 `axioms = Nothing`이다.
+- `--json` 출력은 한 줄에 객체 하나이고 `severity`(`information`·`warning`·`error`), `data`, `pos.line`, `pos.column`을 읽는다. 디코딩은 기존 `JsonLine`·`JsonAccess`를 쓴다. 모르는 심각도나 빠진 필드는 `VerifierFailed`다(조용히 넘기면 오류를 놓칠 수 있다).
+
+Lean 4.36.0에서 확인한 동작(2026-12-04):
+
+| 입력 | 종료 코드 | 공리 줄 |
+| --- | --- | --- |
+| 올바른 증명 | 0 | `[propext, Quot.sound]` 등 |
+| 전술 실패 | 1 | `[sorryAx]` + `error` 메시지 |
+| `sorry` 사용 | **0** | `[sorryAx]` + `warning` |
+| `#check`에 없는 식별자 | 1 | `error` 메시지 |
+| 증명 본문이 `namespace X`에서 `claim`을 다시 선언 | 0 | `[sorryAx]` (`_root_.claim`이 원래 정리를 가리킴) |
+
+위 경우를 포함한 실제 출력 10건을 `packages/protocol/test/fixtures/lean-*.jsonl`에 녹화했다.
+
+코어 Lean만 쓰면 검사 한 번이 0.3~1.6초다.
+
+`Infrastructure.LeanCheck`:
+
+```haskell
+data Settings = Settings {executable, sandbox :: Maybe String, root, timeout, memoryMegabytes}
+data Isolation = Confined | Unconfined Text
+prepare   :: Settings -> IO (Either Error LeanCheck)     -- 한 번: 실행 파일 찾기, 격리 시험
+isolation :: LeanCheck -> Isolation
+verifier  :: LeanCheck -> Verifier IO
+elaborate :: LeanCheck -> Text -> IO (Either Error [Diagnostic])   -- 원시 소스 실행(테스트용)
+```
+
+```
+prepare : 환경을 줄인다(LeanProtocol.environment: PATH·HOME·ELAN_HOME·LANG·LC_*)
+          → PATH에서 lean을 찾는다(없으면 VerifierNotFound)
+          → <root>/lean 작업 디렉터리(0700)
+          → spawn [lean --print-prefix] → <prefix>/bin/lean 이 있으면 그 파일을 직접 쓴다
+          → 격리 시험: spawn [bwrap … -- <lean> --version] 이 0으로 끝나면 Confined
+check   : spawn [(bwrap … --) <lean> --json --stdin --threads=1 --memory=<MiB>]
+          → stdout·stderr 리더를 먼저 띄우고 stdin에 소스를 쓴 뒤 닫는다
+          → stdout 줄마다 JsonLine.decode → LeanProtocol.decode → 종료 대기
+          → 종료 코드 0·1이면 LeanProtocol.report, 그 밖이면 VerifierFailed
+```
+
+- **`elan` 프록시를 거치지 않는다.** `PATH`의 `lean`은 보통 `elan` 프록시이고, 네트워크가 막힌 격리 안에서는 채널 조회를 기다리느라 검사 한 번에 5초가 걸렸다. `--print-prefix`로 툴체인 위치를 한 번 알아낸 뒤 실제 실행 파일을 직접 띄우면 0.2~0.5초다. 조회가 실패하면 찾은 파일을 그대로 쓴다.
+- **격리**(`Protocol.Bubblewrap`): `--unshare-all --die-with-parent --new-session`, 루트 전체를 읽기 전용으로 붙이고, `/tmp`·`/var/tmp`·`/run`·`/mnt`·`/media`·`$HOME` 중 있는 것을 빈 tmpfs로 덮은 뒤, Lean 툴체인 디렉터리만 읽기 전용으로 되살린다. 작업 디렉터리는 격리 안의 `/tmp`다. 이 PC(bubblewrap 0.12.0)에서 확인한 결과: 홈 디렉터리 내용이 보이지 않고, 네트워크 이름 조회가 실패하고, 쓰기는 tmpfs에만 되고, 다른 프로세스가 보이지 않는다.
+- 격리를 쓸 수 없으면(`bwrap` 없음, 사용자 이름 공간 금지 등) **격리 없이 실행**하고 `Unconfined 사유`를 돌려준다. 조합 루트가 이것을 `Status` 이벤트로 한 번 알린다(N5). 홈 밖(`/srv` 등)에 있는 파일은 격리 안에서도 읽을 수 있다.
+- 검사 한 번의 제한 시간은 30초, 메모리 상한은 2048 MiB다. **시간 초과는 오류가 아니라 거부**다: `LeanProtocol.unfinished`가 "Lean did not finish within N seconds" 진단을 담은 `Report`를 만들고, 상태 머신은 이것을 되먹여 시도 횟수를 하나 쓴다. 느린 전술 하나 때문에 검증 전체가 실패로 끝나지 않게 한 것이다.
+- 종료 코드 0·1 밖(충돌, 시그널), JSON이 아닌 출력 줄, 16 MiB를 넘는 출력은 `VerifierFailed`이고 검증 전체가 `Failed`로 끝난다. stderr는 읽어서 버린다.
+- 범위 해제가 프로세스 그룹을 정리한다(7.3). `bwrap`은 `--new-session`으로 다른 세션에 자식을 두지만 `--die-with-parent`와 PID 이름 공간 때문에 `bwrap`이 죽으면 함께 끝난다.
+- `Kernel.Error`의 `VerifierNotFound Text`, `VerifierFailed Text`를 쓴다(N1에서 추가). `Process`가 내는 `RuntimeNotFound`·`RuntimeStartFailed`·`ProtocolViolation`은 검증기 오류로 바꿔 돌려준다.
+- 실행 파일 이름을 바꾸는 `HASKELL_AGENT_LEAN_EXECUTABLE`은 조합 루트가 읽어 `Settings.executable`에 넣는다.
+
+### 14.7 역할과 컨텍스트
+
+```haskell
+VerifyClaim.run
+  :: (Monad m)
+  => Agent m -> Verifier m -> Operator m
+  -> Conversation -> Claim
+  -> m (Conversation, Outcome)
+```
+
+- 결과에 `Either`가 없다. 실패는 `Outcome`의 `Failed Error` 하나로만 표현하고, 실패해도 그때까지 진행한 `Conversation`(세션 ID, 턴 기록)을 돌려준다.
+
+- 해석 루프는 `need`에 따라 세 역할 중 하나를 부른다: `Draft` → `TakeTurn.run`(Agent), `Check` → `Verifier.check`, `Confirm` → `Operator.respond`. 역할이 돌려준 `Left`는 `Broke` 입력이 된다. 판단 로직은 없다.
+- 상태 머신이 낸 `Event.Verification`은 `Operator.emit`으로 보낸다. 에이전트 턴의 이벤트(스트리밍 텍스트 등)와 같은 통로로 순서대로 나간다.
+- 에이전트 턴은 기존 `TakeTurn`을 그대로 쓰므로 세션이 이어지고, 스트리밍·도구 승인·취소도 그대로 동작한다.
+- 명제 승인은 `Interaction.Request`의 `StatementApproval {claim :: Text, statement :: Text}`로 기존 승인 대화상자에서 받는다. `Allow`만 승인이고 `Deny`·`Cancelled`·`Answers`는 모두 거절(`Abandoned`)이다. `chat`이 `reasoning`을 모르도록 필드는 `Text`다. N3에서는 `Approval.describe`가 주장과 명제를 보여 주는 것까지만 했고, 대화상자 문구는 N5에서 다듬는다.
+- 검증 중 에이전트의 **도구 사용은 막지 않는다.** 판정은 하네스의 검사만으로 정해지므로, 에이전트가 직접 `lean`을 돌려 보는 것은 시도 횟수를 아끼는 보조 수단이다.
+
+### 14.8 화면
+
+```
+ › /prove addition of natural numbers is commutative
+ ```lean                                                              ; 에이전트 답변(스트리밍)
+ ∀ a b : Nat, a + b = b + a
+ ```
+ --------------------------------------------------------------------
+ Statement to prove                                                   ; 승인 대화상자
+   claim: addition of natural numbers is commutative
+   statement:
+     ∀ a b : Nat, a + b = b + a
+ Does this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)
+ Confirmed the statement
+ Rejected; trying again: Writing a proof (attempt 2/3)                ; 재시도할 때만
+ ✔ Verified · ∀ a b : Nat, a + b = b + a · axioms: propext, Quot.sound
+  Checking the proof (attempt 2/3)… (Ctrl-C to cancel)                ; 상태 줄
+```
+
+| 명령 | 동작 |
+| --- | --- |
+| `/prove CLAIM` | `Claim.validate`를 통과하면 `VerifyClaim` 액션을 낸다. 다른 작업 중이면 거절한다. 입력 이력에 `/prove …`로 남는다 |
+| `/proof` | 마지막으로 검증된 명제와 증명을 Lean 코드 블록으로 다시 보여 준다. 작업 중에도 쓸 수 있다 |
+
+- `Kernel.Event`의 `Verification VerificationActivity`로 진행을 알린다. `VerificationActivity`는 `ToolActivity`처럼 kernel에 두는 표시용 값이다: `Progress {stage, attempt, limit}`(단계는 `Formalizing`·`Screening`·`Confirming`·`Proving`·`Checking`) · `Verified` · `Unverified` · `Abandoned`.
+- `Progress`는 **상태 줄 문구만 바꾸고** 대화 기록에 남기지 않는다. 형식화나 증명을 다시 시도할 때(`attempt > 1`)만 안내 한 줄을 남긴다.
+- `Verified`는 전용 항목 `Transcript.Verified`(밝은 녹색, 굵게), `Unverified`는 `Failure`(명제와 마지막 진단), `Abandoned`는 안내문이다.
+- 에이전트 답변 본문과 검증 결과는 **다른 항목**이다. 에이전트가 답변에 "증명됨"이라고 써도 검증 표시는 하네스의 판정에서만 나온다.
+- 명제 승인은 기존 승인 대화상자를 쓴다. 문구(`Approval.prompt`)와 결과 안내(`Approval.verdict`: "Confirmed/Declined the statement")만 다르고, 0.5초 무장 지연·끝까지 읽어야 승인·붙여넣기 무시 규칙은 그대로다.
+- `App`의 메시지 `VerificationFinished (Either Error (Conversation, Outcome))`가 대화를 갱신하고, `Proved`이면 명제와 증명을 `Model.proved`에 보관한다. `Left`는 취소나 준비 실패다.
+- 격리 없이 실행하게 되면(`Unconfined`) 조합 루트가 `Status` 이벤트 "Lean runs without a sandbox: 사유."를 한 번 보낸다.
+- 한계: 거부된 증명에 대한 Lean 진단은 에이전트에게만 되먹이고 화면에는 보이지 않는다. 마지막 시도가 실패했을 때만 `Unverified`에 진단이 나온다.
+
+### 14.9 테스트와 구현 순서
+
+| 계층 | 방식 |
+| --- | --- |
+| reasoning | 신호 열을 접어 상태 비교. `judge` 진리표, 금지 토큰 경계값, 시도 횟수 소진, 승인 없이 `Proving`에 못 들어감 |
+| protocol | 녹화한 `lean --json` 출력 픽스처 10건 → `Report`와 `Policy.judge`·`Policy.screen` 결과 비교. 소스 조립 결과 문자열과 줄 번호, 다른 줄의 가짜 공리 메시지 무시 |
+| application | 가짜 `Agent`·`Verifier`·`Operator`. 거절 시 `Abandoned`, 재시도 요청문에 진단 포함 |
+| infrastructure | `fake-runtime`이 `--json --stdin`으로 불리면 가짜 Lean이 된다(소스에 든 표식 단어로 시나리오 선택). 종료 코드 0·1 허용, 그 밖의 코드와 JSON 아닌 출력은 `VerifierFailed`, 시간 초과는 거부 보고, 환경 변수 축소, `lean`·`bwrap` 없음 |
+| 실제 Lean | 스위트 `lean-test`(12건). `lean`이 없으면 `skipped`를 찍고 성공으로 끝난다. `assemble`이 만든 소스를 실제로 검사(여러 줄 명제, 구조화된 증명 포함), 이름 공간 우회, 시간 초과, 격리(같은 탐침이 격리 없이는 파일을 읽고 격리 안에서는 못 읽음), 대본 에이전트 + 실제 Lean으로 `VerifyClaim` 전체 흐름 |
+
+| 단계 | 내용 | 완료 기준 |
+| --- | --- | --- |
+| N1 ✔ | `reasoning` 라이브러리, kernel 확장, 아키텍처 규칙 | 상태 머신·정책 테스트 통과 (`reasoning-test` 56건) |
+| N2 ✔ | `LeanProtocol`과 픽스처 | 프로토콜 테스트 통과 (`protocol-test`의 `lean` 19건) |
+| N3 ✔ | `Verifier` 역할, `VerifyClaim`, `StatementApproval` | 가짜 역할 테스트 통과 (`application-test`의 `verification` 9건) |
+| N4 ✔ | `LeanCheck`, 격리 | 가짜 런타임(`infrastructure-test`의 `lean check` 10건)과 실제 Lean 스위트(`lean-test` 12건) 통과 |
+| N5 ✔ | `/prove`·`/proof`, 승인 대화상자, 검증 항목, 조합 루트 | 순수 UI 테스트 통과(`presentation-test`에 9건 추가). 가상 터미널에서 가짜 Claude 런타임(`FAKE_SCENARIO=prove`) + 실제 Lean으로 형식화 → 승인 → 거부(`rfl`) → 재시도(`omega`) → `Verified` → `/proof` 확인, 종료 후 남은 프로세스 없음 |
+| N6 | Mathlib·상주 프로세스·두 번째 백엔드 | 별도 설계 |
+
+### 14.10 열린 질문
+
+1. **선행 조건**: 13절 1번(실제 CLI 미검증)이 먼저 풀려야 한다. 에이전트 턴이 실제로 돌지 않으면 이 루프도 돌지 않는다.
+2. **금지 토큰의 한계**: 문자열 검사는 우회될 수 있고 정상 증명을 거부할 수도 있다(예: 식별자 안의 `partial`). 토큰 경계 규칙을 어디까지 정교하게 할지, 조립한 소스를 독립 검사기(`lean4checker` 계열)로 한 번 더 확인할지 정해야 한다.
+3. **격리 없는 환경**: `bwrap`이 없는 Linux와 macOS에서는 지금 격리 없이 실행하고 알리기만 한다. 거부하도록 바꿀지, macOS의 `sandbox-exec`를 붙일지 정해야 한다.
+4. **명제 승인의 부담**: 사용자가 Lean 문법을 읽지 못하면 승인이 형식적이 된다. 명제를 자연어로 되풀어 함께 보여 줄 수 있지만 그 되풀이도 검증되지 않은 모델 출력이다.
+5. **Mathlib**: import만으로 수 초가 걸리고 툴체인 버전을 Mathlib에 맞춰야 한다. 상주 프로세스와 함께 도입해야 하며 프로젝트 위치(`lake env lean`)를 설정으로 받아야 한다.
+6. **Lean 버전 의존**: 공리 메시지 문구와 `--json` 필드는 4.36.0 기준이다. 버전이 바뀌면 깨질 수 있으므로 시작 시 `lean --version`을 확인하고 실제 Lean 스위트로 감시한다. 문구가 달라지면 파서는 `Nothing`을 돌려주므로 잘못 통과시키지는 않고 전부 미검증이 된다.
+8. **픽스처와 조립기의 연결**: 픽스처는 `assemble`과 같은 모양의 소스를 손으로 써서 녹화했다. 조립기를 바꾸면 픽스처를 다시 녹화해야 한다. `lean-test`가 조립기 출력을 실제 Lean에 넣어 보므로 어긋나면 거기서 드러난다.
+9. **검사 중 취소**: `runOperation`이 취소 신호와 경쟁시키므로 Ctrl-C는 작업 스레드에 비동기 예외로 전달되고 범위 해제가 `lean`을 정리하게 되어 있다. 정상 종료 후 남은 프로세스가 없는 것은 확인했지만, **검사 도중 Ctrl-C를 누르는 경우는 따로 시험하지 않았다.**
+10. **전체 제한 시간 없음**: 에이전트 턴(300초)과 검사(30초)마다 제한이 있을 뿐 `/prove` 전체에는 없다. 최악의 경우 턴 5회와 검사 5회를 모두 기다린다.
+7. **Antigravity 세션**: 형식화·증명 요청이 같은 대화에 섞인다. 검증용 턴을 별도 세션으로 뗄지 정해야 한다.

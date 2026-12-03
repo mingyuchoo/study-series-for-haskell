@@ -1,0 +1,16 @@
+module Kernel.VerificationActivity
+  ( Stage (..)
+  , VerificationActivity (..)
+  ) where
+
+import Data.Text (Text)
+
+data Stage = Formalizing | Screening | Confirming | Proving | Checking
+  deriving stock (Eq, Show)
+
+data VerificationActivity
+  = Progress {stage :: Stage, attempt :: Int, limit :: Int}
+  | Verified {statement :: Text, axioms :: [Text]}
+  | Unverified {subject :: Maybe Text, reason :: Text}
+  | Abandoned {statement :: Text}
+  deriving stock (Eq, Show)

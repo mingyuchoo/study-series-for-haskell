@@ -86,3 +86,4 @@ showInteraction = \case
   Interaction.FileChangeApproval {reason} -> "file change " <> fromMaybe "-" reason
   Interaction.Questions questions ->
     "questions " <> Text.intercalate ", " (map showQuestion questions)
+  Interaction.StatementApproval {claim, statement} -> "statement " <> claim <> " ⊢ " <> statement

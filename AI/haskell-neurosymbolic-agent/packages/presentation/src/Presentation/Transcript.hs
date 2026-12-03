@@ -35,6 +35,7 @@ data Entry
   | Tool {id :: Text, line :: Text}
   | Notice Text
   | Failure Text
+  | Verified Text
   deriving stock (Eq, Show)
 
 data Segment = Segment
@@ -234,6 +235,14 @@ entryLayout width = \case
   Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
+  Verified text ->
+    ( wrap
+        width
+        ""
+        (foreground Attributes.brightGreen `Attributes.withStyle` Attributes.bold)
+        text
+    , Nothing
+    )
 
 entryLines :: Int -> Entry -> [Line]
 entryLines width = fst . entryLayout width

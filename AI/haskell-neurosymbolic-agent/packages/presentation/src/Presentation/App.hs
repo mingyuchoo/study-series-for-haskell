@@ -47,6 +47,8 @@ import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
+import Kernel.VerificationActivity (VerificationActivity)
+import Kernel.VerificationActivity qualified as VerificationActivity
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Approval qualified as Approval
 import Presentation.Command (Command)
@@ -59,6 +61,12 @@ import Presentation.Render qualified as Render
 import Presentation.ToolNames (ToolNames)
 import Presentation.ToolNames qualified as ToolNames
 import Presentation.Transcript qualified as Transcript
+import Reasoning.Claim (Claim)
+import Reasoning.Claim qualified as Claim
+import Reasoning.Proof qualified as Proof
+import Reasoning.Statement qualified as Statement
+import Reasoning.Verification (Outcome)
+import Reasoning.Verification qualified as Verification
 
 data Auth
   = Unknown
@@ -106,6 +114,7 @@ data Model = Model
   , editor :: Editor
   , history :: [Text]
   , recall :: Maybe Int
+  , proved :: Maybe (Text, Text)
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -127,6 +136,7 @@ data Message
   | SignOutFinished Provider (Either Error ())
   | ModelsListed Provider (Either Error [Identity.Model])
   | TurnFinished (Either Error (Conversation, Completion))
+  | VerificationFinished (Either Error (Conversation, Outcome))
   | Finished
   deriving stock (Eq, Show)
 
@@ -137,6 +147,7 @@ data Action
   | SignOut Provider
   | ListModels Provider
   | SendTurn Conversation Text
+  | VerifyClaim Conversation Claim
   | Respond Interaction.Response
   | Arm Int
   | Cancel
@@ -162,6 +173,7 @@ start provider layoutMap size =
       , editor = Editor.empty
       , history = []
       , recall = Nothing
+      , proved = Nothing
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -208,10 +220,10 @@ dialogOverflows model pending = dialogExcess model pending > 0
 
 dialogFooter :: Pending -> Int -> Text
 dialogFooter pending hidden = case pending.dialog of
-  Permission _
+  Permission request
     | not pending.armed -> "Read the request; keys are accepted in a moment"
     | hidden > 0 -> more <> " to read all of it before allowing. [n] deny"
-    | otherwise -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"
+    | otherwise -> Approval.prompt request
   Questions {}
     | hidden > 0 -> more <> ". Type an answer and press Enter (Esc: cancel)"
     | otherwise -> "Type an answer and press Enter (Esc: cancel)"
@@ -343,6 +355,7 @@ switchProvider model provider
 runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
+  Command.ShowProof -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
@@ -361,6 +374,8 @@ execute model command
           (push model (Transcript.User text)) {reply = Silent}
           ("Waiting for " <> name)
           [SendTurn model.conversation text]
+      Command.Prove text -> prove model text
+      Command.ShowProof -> (showProof model, [])
       Command.Login {deviceCode} ->
         begin model ("Signing in to " <> name) [SignIn model.provider deviceCode]
       Command.Logout -> begin model ("Signing out of " <> name) [SignOut model.provider]
@@ -399,6 +414,21 @@ execute model command
           ("Sandbox: " <> CodexPolicy.sandboxToText sandbox)
   where
     name = Provider.displayName model.provider
+
+prove :: Model -> Text -> (Model, [Action])
+prove model text = case Claim.validate text of
+  Left reason -> (failure model reason, [])
+  Right claim ->
+    begin
+      (push model (Transcript.User ("/prove " <> Claim.toText claim))) {reply = Silent}
+      ("Verifying with " <> Provider.displayName model.provider <> " and Lean")
+      [VerifyClaim model.conversation claim]
+
+showProof :: Model -> Model
+showProof model = case model.proved of
+  Nothing -> notice model "Nothing has been verified yet; use /prove CLAIM."
+  Just (statement, body) ->
+    push model (Transcript.Assistant ReplyFormat.Markdown (Render.proof statement body))
 
 remember :: [Text] -> Text -> [Text]
 remember history text = case history of
@@ -469,11 +499,10 @@ respond model response summary = (notice (closeDialog model) summary, [Respond r
 answerPermission
   :: Model -> Interaction.Request -> Interaction.Response -> (Model, [Action])
 answerPermission model request response =
-  respond model response (verb <> " " <> Approval.subject request)
-  where
-    verb = case response of
-      Interaction.Allow -> "Allowed"
-      _ -> "Declined"
+  respond
+    model
+    response
+    (Approval.verdict request response <> " " <> Approval.subject request)
 
 cancelDialog :: Model -> Dialog -> (Model, [Action])
 cancelDialog model = \case
@@ -613,6 +642,28 @@ showTool model reported = case Layout.replaceTool closed.transcript resolved.id 
     line = Render.tool resolved
     closed = model {names, reply = closeReply model.reply}
 
+retried :: VerificationActivity.Stage -> Int -> Bool
+retried stage attempt =
+  attempt > 1
+    && stage `elem` [VerificationActivity.Formalizing, VerificationActivity.Proving]
+
+relabel :: Model -> Text -> Model
+relabel model label = case model.phase of
+  Working {pending} -> model {phase = Working {activity = label, pending}}
+  Idle -> model
+
+verificationEvent :: Model -> VerificationActivity -> Model
+verificationEvent model reported = case reported of
+  VerificationActivity.Progress {stage, attempt}
+    | retried stage attempt ->
+        notice (relabel model label) ("Rejected; trying again: " <> label)
+    | otherwise -> relabel model label
+  VerificationActivity.Verified {} -> push model (Transcript.Verified label)
+  VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
+  VerificationActivity.Abandoned {} -> notice model label
+  where
+    label = Render.verification reported
+
 agentEvent :: Model -> Event -> Model
 agentEvent model = \case
   Event.Text "" -> model
@@ -620,6 +671,7 @@ agentEvent model = \case
   Event.Tool reported -> showTool model reported
   Event.Status message -> notice model message
   event@Event.Authorization {} -> maybe model (notice model) (Render.event event)
+  Event.Verification reported -> verificationEvent model reported
   Event.Session _ -> model
 
 dialogOf :: Interaction.Request -> Dialog
@@ -685,6 +737,20 @@ turnFinished model = \case
       settled = model {conversation, reply = closeReply model.reply}
   Left reason -> reportError model {reply = closeReply model.reply} reason
 
+verificationFinished :: Model -> Either Error (Conversation, Outcome) -> Model
+verificationFinished model = \case
+  Left reason -> reportError settled reason
+  Right (conversation, outcome) -> case outcome of
+    Verification.Proved {statement, proof} ->
+      continued {proved = Just (Statement.toText statement, Proof.toText proof)}
+    Verification.Failed reason -> reportError continued reason
+    Verification.Unverified {} -> continued
+    Verification.Abandoned _ -> continued
+    where
+      continued = settled {conversation}
+  where
+    settled = model {reply = closeReply model.reply}
+
 resized :: Model -> (Int, Int) -> Model
 resized model size =
   model
@@ -718,6 +784,7 @@ update model = \case
     )
   ModelsListed _ (Left reason) -> (reportError model reason, [])
   TurnFinished result -> (turnFinished model result, [])
+  VerificationFinished result -> (verificationFinished model result, [])
   Finished -> (closed {phase = Idle, reply = closeReply closed.reply}, [])
     where
       closed = closeDialog model

@@ -24,13 +24,14 @@ packagesRoot :: FilePath
 packagesRoot = "packages"
 
 domain :: [String]
-domain = ["kernel", "identity", "chat"]
+domain = ["kernel", "identity", "chat", "reasoning"]
 
 allowed :: [(String, [String])]
 allowed =
   [ ("kernel", ["text"])
   , ("identity", ["kernel", "text"])
   , ("chat", ["kernel", "text"])
+  , ("reasoning", ["kernel", "text"])
   , ("protocol", domain <> ["aeson", "bytestring", "text"])
   , ("application", domain <> ["text"])
   ,

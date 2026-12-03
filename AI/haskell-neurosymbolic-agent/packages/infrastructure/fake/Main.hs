@@ -350,6 +350,16 @@ claudeTurn arguments = do
       sleepForever
     "failed" -> claudeResult False "max turns"
     "unstreamed" -> claudeResult True "Plain answer"
+    "prove" -> do
+      let asked = case user of
+            String text -> text
+            _ -> Text.empty
+          reply
+            | "Formalize" `Text.isPrefixOf` asked = "```lean\n∀ a b : Nat, a + b = b + a\n```"
+            | "rejected" `Text.isInfixOf` asked = "```lean\nintro a b\nomega\n```"
+            | otherwise = "```lean\nintro a b\nrfl\n```"
+      textDelta reply
+      claudeResult True reply
     _ -> do
       claudePermission >>= claudeToolEvents
       textDelta "Hello "
@@ -581,6 +591,49 @@ acp home = do
         _ -> pure ()
       acp home
 
+leanMessage :: Text -> Int -> Int -> Text -> IO ()
+leanMessage severity line column text =
+  emit $
+    object
+      [ ("severity", String severity)
+      , ("data", String text)
+      , ("pos", object [("line", number line), ("column", number column)])
+      ]
+
+lean :: IO ()
+lean = do
+  source <- Char8.getContents
+  let rows = Char8.lines source
+      mentions word = word `Char8.isInfixOf` source
+      axiomsLine = length (takeWhile (not . Char8.isPrefixOf "#print axioms") rows) + 1
+      asksAxioms = axiomsLine <= length rows
+      announce names =
+        when asksAxioms $
+          leanMessage "information" axiomsLine 0 ("'claim' depends on axioms: [" <> names <> "]")
+      answer
+        | mentions "fake_hang" = sleepForever
+        | mentions "fake_garbage" = say "not json"
+        | mentions "fake_crash" = exitWith (ExitFailure 3)
+        | mentions "fake_environment" = do
+            secret <- lookupEnv "ANTHROPIC_API_KEY"
+            home <- lookupEnv "HOME"
+            leanMessage
+              "warning"
+              1
+              0
+              ( Text.pack
+                  ("secret=" <> fromMaybe "none" secret <> " home=" <> maybe "none" (const "set") home)
+              )
+            announce "propext"
+        | mentions "fake_error" = do
+            leanMessage "error" (axiomsLine - 1) 2 "fake failure"
+            announce "sorryAx"
+            exitWith (ExitFailure 1)
+        | otherwise = do
+            unless asksAxioms (leanMessage "information" 1 0 "True : Prop")
+            announce "propext"
+  answer
+
 main :: IO ()
 main = do
   arguments <- getArgs
@@ -600,6 +653,9 @@ main = do
       [(status, "")] -> exitWith (ExitFailure status)
       _ -> exitWith (ExitFailure 64)
     ["hang"] -> hang
+    ["--print-prefix"] -> say "/nonexistent-lean-prefix"
+    ["--version"] -> say "Lean (fake)"
+    "--json" : "--stdin" : _ -> lean
     ["spawn-grandchild"] -> spawnGrandchild
     ["hold-lock", target] -> holdLock target
     _ -> exitWith (ExitFailure 64)

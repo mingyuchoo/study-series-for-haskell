@@ -1,5 +1,7 @@
 module Presentation.Render
   ( event
+  , verification
+  , proof
   , authStatus
   , signedOut
   , models
@@ -11,6 +13,7 @@ module Presentation.Render
 
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Identity.AuthStatus (AuthStatus)
 import Identity.AuthStatus qualified as AuthStatus
 import Identity.Model (Model)
@@ -23,11 +26,49 @@ import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
+import Kernel.VerificationActivity (VerificationActivity)
+import Kernel.VerificationActivity qualified as VerificationActivity
 
 authorization :: Text -> Maybe Text -> Text
 authorization url = \case
   Just code -> "Open this link and enter code " <> code <> ":\n  " <> url
   Nothing -> "Open this link to sign in:\n  " <> url
+
+stage :: VerificationActivity.Stage -> Text
+stage = \case
+  VerificationActivity.Formalizing -> "Formalizing the claim"
+  VerificationActivity.Screening -> "Checking the statement"
+  VerificationActivity.Confirming -> "Waiting for the statement to be confirmed"
+  VerificationActivity.Proving -> "Writing a proof"
+  VerificationActivity.Checking -> "Checking the proof"
+
+axiomList :: [Text] -> Text
+axiomList = \case
+  [] -> "no axioms"
+  axioms -> "axioms: " <> Text.intercalate ", " axioms
+
+verification :: VerificationActivity -> Text
+verification = \case
+  VerificationActivity.Progress {stage = current, attempt, limit}
+    | limit > 1 ->
+        stage current
+          <> " (attempt "
+          <> Text.pack (show attempt)
+          <> "/"
+          <> Text.pack (show limit)
+          <> ")"
+    | otherwise -> stage current
+  VerificationActivity.Verified {statement, axioms} ->
+    "✔ Verified · " <> statement <> " · " <> axiomList axioms
+  VerificationActivity.Unverified {subject, reason} ->
+    "✘ Unverified" <> maybe "" (" · " <>) subject <> "\n" <> reason
+  VerificationActivity.Abandoned {statement} -> "Abandoned · " <> statement
+
+proof :: Text -> Text -> Text
+proof statement body =
+  Text.intercalate
+    "\n"
+    ["Statement:", "```lean", statement, "```", "Proof:", "```lean", body, "```"]
 
 event :: Event -> Maybe Text
 event = \case
@@ -36,6 +77,7 @@ event = \case
   Event.Session _ -> Nothing
   Event.Text _ -> Nothing
   Event.Tool _ -> Nothing
+  Event.Verification activity -> Just (verification activity)
 
 signedOut :: Provider -> Text
 signedOut provider = Provider.displayName provider <> ": signed out; use /login to sign in"

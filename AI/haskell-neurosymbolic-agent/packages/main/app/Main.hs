@@ -3,15 +3,26 @@ module Main (main) where
 import Application.Contexts.ManageAccount qualified as ManageAccount
 import Application.Contexts.SignIn qualified as SignIn
 import Application.Contexts.TakeTurn qualified as TakeTurn
+import Application.Contexts.VerifyClaim qualified as VerifyClaim
 import Application.Operation (Operation)
 import Application.Operation qualified as Operation
 import Application.Roles.AccountKeeper (AccountKeeper)
 import Application.Roles.Agent (Agent)
 import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
+import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
-import Control.Concurrent (MVar, newEmptyMVar, putMVar, takeMVar, threadDelay, tryPutMVar)
+import Control.Concurrent
+  ( MVar
+  , modifyMVar
+  , newEmptyMVar
+  , newMVar
+  , putMVar
+  , takeMVar
+  , threadDelay
+  , tryPutMVar
+  )
 import Control.Concurrent.Async (mapConcurrently_, race, race_)
 import Control.Concurrent.STM
   ( TQueue
@@ -45,6 +56,8 @@ import Infrastructure.ClaudeChat qualified as ClaudeChat
 import Infrastructure.CodexAccount qualified as CodexAccount
 import Infrastructure.CodexChat qualified as CodexChat
 import Infrastructure.History qualified as History
+import Infrastructure.LeanCheck (LeanCheck)
+import Infrastructure.LeanCheck qualified as LeanCheck
 import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
 import Infrastructure.Profile (Profile)
@@ -56,12 +69,16 @@ import Infrastructure.Scope qualified as Scope
 import Infrastructure.SystemBrowser qualified as SystemBrowser
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Kernel.Event qualified as Event
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Layout qualified as Layout
 import Presentation.View qualified as View
+import Reasoning.Claim (Claim)
+import Reasoning.Claim qualified as Claim
+import Reasoning.Verification (Outcome)
 import System.Directory (getCurrentDirectory)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (ExitFailure), exitWith)
@@ -85,6 +102,7 @@ data Session = Session
   , post :: App.Message -> IO ()
   , operation :: IORef (Operation (MVar ()) (MVar Interaction.Response))
   , history :: Bool
+  , lean :: MVar (Maybe LeanCheck)
   }
 
 defaultTimeout :: Double
@@ -240,6 +258,42 @@ recordHistory session provider sessionId text =
     withProfile provider (\profile -> History.append profile cwd sessionId text)
       >>= either (session.post . App.HistoryFailed) pure
 
+leanExecutable :: IO String
+leanExecutable = fromMaybe "lean" . nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_EXECUTABLE"
+
+announceIsolation :: Session -> LeanCheck.Isolation -> IO ()
+announceIsolation session = \case
+  LeanCheck.Confined -> pure ()
+  LeanCheck.Unconfined reason ->
+    session.post
+      (App.AgentEvent (Event.Status ("Lean runs without a sandbox: " <> reason <> ".")))
+
+leanCheck :: Session -> IO (Either Error LeanCheck)
+leanCheck session = modifyMVar session.lean $ \case
+  Just ready -> pure (Just ready, Right ready)
+  Nothing -> do
+    root <- Profile.defaultRoot
+    executable <- leanExecutable
+    prepared <-
+      LeanCheck.prepare (LeanCheck.defaultSettings root) {LeanCheck.executable = executable}
+    traverse_ (announceIsolation session . LeanCheck.isolation) prepared
+    pure (either (const Nothing) Just prepared, prepared)
+
+verifyClaim
+  :: Session -> Conversation -> Claim -> IO (Either Error (Conversation, Outcome))
+verifyClaim session conversation claim =
+  withContext session (Conversation.provider conversation) $ \context ->
+    leanCheck session
+      >>= traverse
+        ( \lean ->
+            VerifyClaim.run
+              (chat context)
+              (LeanCheck.verifier lean)
+              (operator session)
+              conversation
+              claim
+        )
+
 historyEnabled :: IO Bool
 historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
 
@@ -281,6 +335,17 @@ perform session = \case
           TakeTurn.run (chat context) (operator session) conversation text
       )
       (session.post . App.TurnFinished)
+    pure True
+  App.VerifyClaim conversation claim -> do
+    recordHistory
+      session
+      (Conversation.provider conversation)
+      (Conversation.sessionId conversation)
+      ("/prove " <> Claim.toText claim)
+    runOperation
+      session
+      (verifyClaim session conversation claim)
+      (session.post . App.VerificationFinished)
     pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
@@ -331,6 +396,7 @@ runApplication = do
   workers <- workerCount
   operation <- newIORef Operation.idle
   history <- historyEnabled
+  lean <- newMVar Nothing
   let post = atomically . writeTQueue messages
   Terminal.with $ \terminal ->
     Scope.with $ \scope -> do
@@ -341,6 +407,7 @@ runApplication = do
               , post
               , operation
               , history
+              , lean
               }
       Scope.fork scope (Terminal.readEvents terminal post)
       race_ (runUi session terminal messages) watchSignals

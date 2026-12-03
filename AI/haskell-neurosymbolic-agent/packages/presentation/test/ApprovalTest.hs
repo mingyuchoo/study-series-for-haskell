@@ -47,6 +47,20 @@ tests =
         ( Approval.describe
             Interaction.CommandApproval {command = Just "ls \x202e; rm\x200b -rf", reason = Nothing}
         )
+      assertEqual
+        "statement"
+        [ "Statement to prove"
+        , "  claim: n + 0 = n"
+        , "  statement:"
+        , "    ∀ n : Nat,"
+        , "      n + 0 = n"
+        ]
+        ( Approval.describe
+            Interaction.StatementApproval
+              { claim = "n + 0 = n"
+              , statement = "∀ n : Nat,\n  n + 0 = n"
+              }
+        )
       assertEqual "ordinary text is unchanged" "héllo 세계 😀" (Approval.reveal "héllo 세계 😀")
       assertEqual
         "subject"

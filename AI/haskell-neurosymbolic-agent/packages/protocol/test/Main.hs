@@ -3,11 +3,13 @@ module Main (main) where
 import AntigravityProtocolTest qualified
 import AntigravityTurnTest qualified
 import AuthorizationUrlTest qualified
+import BubblewrapTest qualified
 import ClaudeProtocolTest qualified
 import ClaudeTurnTest qualified
 import CodexProtocolTest qualified
 import CodexTurnTest qualified
 import JsonLineTest qualified
+import LeanProtocolTest qualified
 import RuntimeEnvironmentTest qualified
 import Test.Tasty (defaultMain, testGroup)
 
@@ -25,4 +27,6 @@ main =
       , testGroup "codex turn machine" CodexTurnTest.tests
       , testGroup "antigravity" AntigravityProtocolTest.tests
       , testGroup "antigravity turn machine" AntigravityTurnTest.tests
+      , testGroup "lean" LeanProtocolTest.tests
+      , testGroup "bubblewrap" BubblewrapTest.tests
       ]

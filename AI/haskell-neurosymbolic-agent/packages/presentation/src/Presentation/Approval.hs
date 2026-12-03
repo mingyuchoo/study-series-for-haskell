@@ -5,6 +5,8 @@ module Presentation.Approval
   , choice
   , questionLines
   , subject
+  , prompt
+  , verdict
   ) where
 
 import Chat.Interaction qualified as Interaction
@@ -54,6 +56,9 @@ describe = \case
     "File change request" : optionalDetail "reason" reason
   Interaction.Questions questions ->
     ["The agent asks " <> Text.pack (show (length questions)) <> " question(s)"]
+  Interaction.StatementApproval {claim, statement} ->
+    ["Statement to prove", "  claim: " <> reveal claim]
+      <> map (("  " <>) . reveal) ("statement:" : map ("  " <>) (Text.lines statement))
 
 decision :: Text -> Interaction.Response
 decision answer = case Text.toLower (Text.strip answer) of
@@ -108,3 +113,16 @@ subject = \case
   Interaction.CommandApproval {command = Nothing} -> "a command"
   Interaction.FileChangeApproval {} -> "a file change"
   Interaction.Questions _ -> "the agent's questions"
+  Interaction.StatementApproval {} -> "the statement"
+
+prompt :: Interaction.Request -> Text
+prompt = \case
+  Interaction.StatementApproval {} ->
+    "Does this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
+  _ -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"
+
+verdict :: Interaction.Request -> Interaction.Response -> Text
+verdict request response = case (request, response) of
+  (Interaction.StatementApproval {}, Interaction.Allow) -> "Confirmed"
+  (_, Interaction.Allow) -> "Allowed"
+  _ -> "Declined"

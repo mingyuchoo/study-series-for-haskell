@@ -4,6 +4,7 @@ import AccountTest qualified
 import ChatTest qualified
 import ExecutableTest qualified
 import HistoryTest qualified
+import LeanCheckTest qualified
 import ParallelTest qualified
 import ProcessTest qualified
 import ProfileTest qualified
@@ -28,4 +29,5 @@ main = do
       , testGroup "account" AccountTest.tests
       , testGroup "chat" ChatTest.tests
       , testGroup "parallel" ParallelTest.tests
+      , testGroup "lean check" LeanCheckTest.tests
       ]

@@ -19,10 +19,15 @@ import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity (ToolActivity))
 import Kernel.ToolActivity qualified as ToolActivity
+import Kernel.VerificationActivity qualified as Activity
 import Presentation.App qualified as App
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
 import Presentation.Transcript qualified as Transcript
+import Reasoning.Claim qualified as Claim
+import Reasoning.Proof qualified as Proof
+import Reasoning.Statement qualified as Statement
+import Reasoning.Verification qualified as Verification
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 
@@ -87,6 +92,24 @@ question identifier =
 
 bashRequest :: Interaction.Request
 bashRequest = Interaction.ToolPermission {tool = "Bash", input = "{}"}
+
+progress :: Activity.Stage -> Int -> App.Message
+progress stage attempt =
+  App.AgentEvent (Event.Verification Activity.Progress {stage, attempt, limit = 3})
+
+proving :: App.Model
+proving = fst (submit idle "/prove n + 0 = n")
+
+statementRequest :: Interaction.Request
+statementRequest =
+  Interaction.StatementApproval {claim = "n + 0 = n", statement = "∀ n : Nat, n + 0 = n"}
+
+provedOutcome :: IO Verification.Outcome
+provedOutcome =
+  case (Statement.admit "∀ n : Nat, n + 0 = n", Proof.admit "intro n\nomega") of
+    (Right statement, Right proof) ->
+      pure Verification.Proved {statement, proof, axioms = ["propext"]}
+    _ -> assertFailure "the sample proof was not admitted"
 
 tests :: [TestTree]
 tests =
@@ -310,4 +333,95 @@ tests =
             apply signing [App.SignInFinished Provider.Claude (Right status), App.Finished]
       assertEqual "sign in" [App.SignIn Provider.Claude False] actions
       assertEqual "signed in" (App.SignedIn status) (App.authOf model Provider.Claude)
+  , testCase "prove starts a verification" $ do
+      let (model, actions) = submit idle "/prove n + 0 = n"
+      case actions of
+        [App.VerifyClaim _ claim] -> assertEqual "claim" "n + 0 = n" (Claim.toText claim)
+        _ -> assertFailure "expected a verification"
+      assertBool "busy" (App.busy model)
+      assertEqual "echo" (Just (Transcript.User "/prove n + 0 = n")) (newest model)
+  , testCase "an oversized claim never starts a verification" $ do
+      let (model, actions) = submit idle ("/prove " <> Text.replicate 5000 "a")
+      assertEqual "actions" [] actions
+      assertBool "failure" (isFailure (newest model))
+      assertBool "idle" (not (App.busy model))
+  , testCase "prove is refused while another operation runs" $ do
+      let (model, actions) = submit proving "/prove 1 = 1"
+      assertEqual "actions" [] actions
+      assertBool "busy notice" (isNotice (newest model))
+  , testCase "verification progress updates the status line, not the transcript" $ do
+      let (model, _) = apply proving [progress Activity.Checking 1]
+      assertEqual "activity" (Just "Checking the proof (attempt 1/3)") (App.activity model)
+      assertEqual "transcript" (newest proving) (newest model)
+  , testCase "a retry is noted in the transcript" $ do
+      let (model, _) = apply proving [progress Activity.Proving 2]
+      assertEqual
+        "notice"
+        (Just (Transcript.Notice "Rejected; trying again: Writing a proof (attempt 2/3)"))
+        (newest model)
+  , testCase "verification results are shown by kind" $ do
+      let shown activity = newest (fst (apply proving [App.AgentEvent (Event.Verification activity)]))
+      assertEqual
+        "verified"
+        (Just (Transcript.Verified "✔ Verified · 1 = 1 · no axioms"))
+        (shown Activity.Verified {statement = "1 = 1", axioms = []})
+      assertEqual
+        "unverified"
+        (Just (Transcript.Failure "✘ Unverified · 1 = 2\nline 1, column 0: decide failed"))
+        ( shown
+            Activity.Unverified
+              { subject = Just "1 = 2"
+              , reason = "line 1, column 0: decide failed"
+              }
+        )
+      assertBool "abandoned" (isNotice (shown Activity.Abandoned {statement = "1 = 1"}))
+  , testCase "the statement dialog asks whether the statement matches" $ do
+      let (asking, _) = apply proving [App.Asked statementRequest, App.Armed 1]
+      case App.dialogView asking of
+        Just view -> do
+          assertEqual
+            "footer"
+            "Does this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
+            view.footer
+          assertBool "statement is shown" (any ("∀ n : Nat" `Text.isInfixOf`) view.rows)
+        Nothing -> assertFailure "expected a dialog"
+      let (confirmed, confirmActions) = apply asking [yes]
+      assertEqual "allows" [Interaction.Allow] (responses confirmActions)
+      assertEqual
+        "notice"
+        (Just (Transcript.Notice "Confirmed the statement"))
+        (newest confirmed)
+      let (declined, declineActions) = apply asking [enter]
+      assertEqual "enter declines" [Interaction.Deny] (responses declineActions)
+      assertEqual
+        "notice"
+        (Just (Transcript.Notice "Declined the statement"))
+        (newest declined)
+  , testCase "a verified proof can be shown again" $ do
+      outcome <- provedOutcome
+      let conversation = Conversation.start (Just "s") Provider.Claude Prompt.defaultOptions
+          (before, _) = submit idle "/proof"
+          (finished, _) =
+            apply proving [App.VerificationFinished (Right (conversation, outcome)), App.Finished]
+          (shown, actions) = submit finished "/proof"
+      assertBool "nothing yet" (isNotice (newest before))
+      assertBool "idle" (not (App.busy finished))
+      assertEqual "session kept" (Just "s") (Conversation.sessionId finished.conversation)
+      assertEqual "no action" [] actions
+      case newest shown of
+        Just (Transcript.Assistant _ text) -> do
+          assertBool "statement" ("∀ n : Nat, n + 0 = n" `Text.isInfixOf` text)
+          assertBool "proof" ("intro n\nomega" `Text.isInfixOf` text)
+        _ -> assertFailure "expected the proof"
+  , testCase "a failed verification reports its error" $ do
+      let conversation = Conversation.start Nothing Provider.Claude Prompt.defaultOptions
+          (failed, _) =
+            apply
+              proving
+              [ App.VerificationFinished
+                  (Right (conversation, Verification.Failed (Error.VerifierNotFound "lean")))
+              ]
+          (cancelled, _) = apply proving [App.VerificationFinished (Left Error.Cancelled)]
+      assertBool "failure" (isFailure (newest failed))
+      assertEqual "cancelled" (Just (Transcript.Notice "Cancelled.")) (newest cancelled)
   ]

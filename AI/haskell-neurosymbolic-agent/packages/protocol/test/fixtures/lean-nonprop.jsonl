@@ -1,0 +1,1 @@
+{"caption":"","data":"Type mismatch\n  Nat\nhas type\n  Type\nof sort `Type 1` but is expected to have type\n  Prop\nof sort `Type`","endPos":{"column":9,"line":3},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":7,"line":1},"severity":"error"}

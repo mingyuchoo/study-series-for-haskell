@@ -31,6 +31,8 @@ data Command
   | SetPermissionMode ClaudePermissionMode
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
+  | Prove Text
+  | ShowProof
   | ShowHelp
   | Quit
   | Skip
@@ -115,6 +117,16 @@ sandbox =
     , summary = "Codex only: what commands may touch"
     }
 
+prove :: Entry
+prove =
+  Entry
+    { syntax = "/prove CLAIM"
+    , summary = "state CLAIM in Lean, confirm the statement, then check a proof with Lean"
+    }
+
+showProof :: Entry
+showProof = Entry {syntax = "/proof", summary = "show the last verified statement and proof"}
+
 showHelp :: Entry
 showHelp = Entry {syntax = "/help", summary = "show this help"}
 
@@ -127,6 +139,7 @@ sections =
   , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
+  , Section {title = "Verification", entries = [prove, showProof]}
   , Section {title = "General", entries = [showHelp, quit]}
   ]
 
@@ -190,6 +203,10 @@ parseCommand = \case
       SetSandbox
       mode
   "/sandbox" : _ -> usage sandbox
+  ["/prove"] -> usage prove
+  "/prove" : claim -> Prove (Text.unwords claim)
+  ["/proof"] -> ShowProof
+  "/proof" : _ -> usage showProof
   name : _ -> Invalid ("Unknown command " <> name <> "; type /help for commands.")
   [] -> Skip
 

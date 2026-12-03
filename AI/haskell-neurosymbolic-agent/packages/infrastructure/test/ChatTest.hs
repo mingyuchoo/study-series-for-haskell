@@ -53,6 +53,7 @@ showEvent = \case
   Event.Tool tool -> Just ("tool " <> fromMaybe "-" tool.name <> " " <> status tool.status)
   Event.Status message -> Just ("status " <> message)
   Event.Authorization {} -> Nothing
+  Event.Verification _ -> Nothing
   where
     status = \case
       ToolActivity.Pending -> "pending"

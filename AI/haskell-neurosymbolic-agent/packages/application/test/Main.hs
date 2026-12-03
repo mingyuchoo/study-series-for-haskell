@@ -4,6 +4,7 @@ import AuthenticationTest qualified
 import ChatTest qualified
 import OperationTest qualified
 import Test.Tasty (defaultMain, testGroup)
+import VerificationTest qualified
 
 main :: IO ()
 main =
@@ -13,4 +14,5 @@ main =
       [ testGroup "authentication" AuthenticationTest.tests
       , testGroup "chat" ChatTest.tests
       , testGroup "operation" OperationTest.tests
+      , testGroup "verification" VerificationTest.tests
       ]

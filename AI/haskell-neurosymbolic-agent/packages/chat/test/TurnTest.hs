@@ -19,6 +19,7 @@ display = \case
   Event.Tool tool -> "tool " <> tool.id
   Event.Status _ -> "other"
   Event.Authorization {} -> "other"
+  Event.Verification _ -> "other"
 
 run :: [Turn.Signal] -> (Turn, [Text])
 run signals = (state, map display events)

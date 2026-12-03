@@ -1,0 +1,2 @@
+{"caption":"","data":"omega could not prove the goal:\na possible counterexample may satisfy the constraints\n  a ≥ 0\nwhere\n a := ↑n","endPos":{"column":7,"line":5},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":2,"line":5},"severity":"error"}
+{"caption":"","data":"'claim' depends on axioms: [sorryAx]","endPos":{"column":6,"line":6},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":0,"line":6},"severity":"information"}

@@ -1,0 +1,3 @@
+{"caption":"","data":"Unknown identifier `n`","endPos":{"column":1,"line":2},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"lean.unknownIdentifier._namedError","pos":{"column":0,"line":2},"severity":"error"}
+{"caption":"","data":"Unknown identifier `n`","endPos":{"column":9,"line":2},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"lean.unknownIdentifier._namedError","pos":{"column":8,"line":2},"severity":"error"}
+{"caption":"","data":"sorry + 0 = sorry : Prop","endPos":{"column":6,"line":1},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":0,"line":1},"severity":"information"}

@@ -1,0 +1,1 @@
+{"caption":"","data":"∀ (n : Nat), n + 0 = n : Prop","endPos":{"column":6,"line":1},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":0,"line":1},"severity":"information"}

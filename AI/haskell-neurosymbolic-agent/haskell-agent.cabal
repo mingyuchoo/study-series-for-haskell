@@ -52,6 +52,7 @@ library kernel
     Kernel.Event
     Kernel.Provider
     Kernel.ToolActivity
+    Kernel.VerificationActivity
 
   build-depends:
     text,
@@ -88,6 +89,27 @@ library chat
     haskell-agent:kernel,
     text,
 
+library reasoning
+  import: shared
+  visibility: private
+  hs-source-dirs: packages/reasoning/src
+  exposed-modules:
+    Reasoning.Claim
+    Reasoning.Diagnostic
+    Reasoning.Draft
+    Reasoning.Inquiry
+    Reasoning.Policy
+    Reasoning.Proof
+    Reasoning.Report
+    Reasoning.Request
+    Reasoning.Statement
+    Reasoning.Verdict
+    Reasoning.Verification
+
+  build-depends:
+    haskell-agent:kernel,
+    text,
+
 library protocol
   import: shared
   visibility: private
@@ -96,6 +118,7 @@ library protocol
     Protocol.AntigravityProtocol
     Protocol.AntigravityTurn
     Protocol.AuthorizationUrl
+    Protocol.Bubblewrap
     Protocol.ClaudeProtocol
     Protocol.ClaudeTurn
     Protocol.CodexProtocol
@@ -103,6 +126,7 @@ library protocol
     Protocol.CodexTurn
     Protocol.JsonAccess
     Protocol.JsonLine
+    Protocol.LeanProtocol
     Protocol.Machine
     Protocol.QuestionCodec
     Protocol.RuntimeEnvironment
@@ -113,6 +137,7 @@ library protocol
     haskell-agent:chat,
     haskell-agent:identity,
     haskell-agent:kernel,
+    haskell-agent:reasoning,
     text,
 
 library application
@@ -123,16 +148,19 @@ library application
     Application.Contexts.ManageAccount
     Application.Contexts.SignIn
     Application.Contexts.TakeTurn
+    Application.Contexts.VerifyClaim
     Application.Operation
     Application.Roles.AccountKeeper
     Application.Roles.Agent
     Application.Roles.Authorizer
     Application.Roles.Operator
+    Application.Roles.Verifier
 
   build-depends:
     haskell-agent:chat,
     haskell-agent:identity,
     haskell-agent:kernel,
+    haskell-agent:reasoning,
     text,
 
 library infrastructure
@@ -152,6 +180,7 @@ library infrastructure
     Infrastructure.Executable
     Infrastructure.History
     Infrastructure.JsonConnection
+    Infrastructure.LeanCheck
     Infrastructure.LineChannel
     Infrastructure.Operation
     Infrastructure.Parallel
@@ -177,6 +206,7 @@ library infrastructure
     haskell-agent:identity,
     haskell-agent:kernel,
     haskell-agent:protocol,
+    haskell-agent:reasoning,
     parallel,
     process,
     stm,
@@ -209,6 +239,7 @@ library presentation
     haskell-agent:chat,
     haskell-agent:identity,
     haskell-agent:kernel,
+    haskell-agent:reasoning,
     text,
     vty,
 
@@ -226,6 +257,7 @@ executable haskell-agent
     haskell-agent:infrastructure,
     haskell-agent:kernel,
     haskell-agent:presentation,
+    haskell-agent:reasoning,
     stm,
     text,
     unix,
@@ -293,6 +325,24 @@ test-suite chat-test
     tasty-hunit,
     text,
 
+test-suite reasoning-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/reasoning/test
+  main-is: Main.hs
+  other-modules:
+    AdmissionTest
+    DraftTest
+    PolicyTest
+    RequestTest
+    VerificationTest
+
+  build-depends:
+    haskell-agent:kernel,
+    haskell-agent:reasoning,
+    tasty-hunit,
+    text,
+
 test-suite protocol-test
   import: test
   type: exitcode-stdio-1.0
@@ -302,12 +352,14 @@ test-suite protocol-test
     AntigravityProtocolTest
     AntigravityTurnTest
     AuthorizationUrlTest
+    BubblewrapTest
     ClaudeProtocolTest
     ClaudeTurnTest
     CodexProtocolTest
     CodexTurnTest
     Fixture
     JsonLineTest
+    LeanProtocolTest
     RuntimeEnvironmentTest
 
   build-depends:
@@ -317,6 +369,7 @@ test-suite protocol-test
     haskell-agent:identity,
     haskell-agent:kernel,
     haskell-agent:protocol,
+    haskell-agent:reasoning,
     tasty-hunit,
     text,
 
@@ -329,12 +382,14 @@ test-suite application-test
     AuthenticationTest
     ChatTest
     OperationTest
+    VerificationTest
 
   build-depends:
     haskell-agent:application,
     haskell-agent:chat,
     haskell-agent:identity,
     haskell-agent:kernel,
+    haskell-agent:reasoning,
     tasty-hunit,
     text,
 
@@ -349,6 +404,7 @@ test-suite infrastructure-test
     ExecutableTest
     Fixture
     HistoryTest
+    LeanCheckTest
     ParallelTest
     ProcessTest
     ProfileTest
@@ -369,10 +425,27 @@ test-suite infrastructure-test
     haskell-agent:infrastructure,
     haskell-agent:kernel,
     haskell-agent:protocol,
+    haskell-agent:reasoning,
     tasty-hunit,
     text,
     time,
     unix,
+
+test-suite lean-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: packages/infrastructure/lean
+  main-is: Main.hs
+  build-depends:
+    directory,
+    filepath,
+    haskell-agent:application,
+    haskell-agent:chat,
+    haskell-agent:infrastructure,
+    haskell-agent:kernel,
+    haskell-agent:reasoning,
+    tasty-hunit,
+    text,
 
 test-suite presentation-test
   import: test
@@ -396,6 +469,7 @@ test-suite presentation-test
     haskell-agent:identity,
     haskell-agent:kernel,
     haskell-agent:presentation,
+    haskell-agent:reasoning,
     tasty-hunit,
     tasty-quickcheck,
     text,

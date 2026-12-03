@@ -1,0 +1,2 @@
+{"caption":"","data":"unsolved goals\na b : Nat\n⊢ a + b = b + a","endPos":{"column":11,"line":4},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"Tactic.unsolvedGoals","pos":{"column":5,"line":3},"severity":"error"}
+{"caption":"","data":"'claim' depends on axioms: [sorryAx]","endPos":{"column":6,"line":5},"fileName":"<stdin>","isSilent":false,"keepFullRange":false,"kind":"[anonymous]","pos":{"column":0,"line":5},"severity":"information"}
