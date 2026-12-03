@@ -4,6 +4,7 @@ module Reasoning.Audit
   , separator
   , maxAssertions
   , instruction
+  , inquiry
   , assertions
   , examine
   , finding
@@ -47,29 +48,49 @@ available = \case
       <> Text.intercalate ", " (map Library.toText libraries)
       <> ". Do not write import lines."
 
+format :: [Library] -> [Text]
+format libraries =
+  [ "Each block is opened and closed by three backticks, whatever syntax the rest of the answer uses, and contains: the proposition, then a line that is exactly `"
+      <> separator
+      <> "`, then the tactics of its proof. For example:"
+  , "```" <> label
+  , "∀ n : Nat, n + 0 = n"
+  , separator
+  , "intro n"
+  , "omega"
+  , "```"
+  , available libraries
+      <> " Do not write the theorem keyword, a name, sorry, new declarations or commands."
+  ]
+
+inquiry :: [Library] -> Text
+inquiry libraries =
+  Text.intercalate
+    "\n"
+    ( [ "Your previous answer had no fenced code block labelled "
+          <> label
+          <> ". If that answer rests on a mathematical statement that can be stated and proved in Lean 4, reply now with only such blocks, at most "
+          <> Text.pack (show maxAssertions)
+          <> ", one per statement. If it does not, reply with exactly: none"
+      ]
+        <> format libraries
+        <> ["Do not use tools or run commands, and do not repeat or revise the answer."]
+    )
+
 instruction :: [Library] -> Text
 instruction libraries =
   Text.intercalate
     "\n"
-    [ "When your answer rests on a mathematical statement that can be stated and proved in Lean 4, "
-        <> "end the answer with at most "
-        <> Text.pack (show maxAssertions)
-        <> " fenced code blocks labelled "
-        <> label
-        <> ", one per statement. They are checked with Lean after you reply and the result is shown to the user. They do not count towards any length or format the user asks for."
-    , "Each block is opened and closed by three backticks, whatever syntax the rest of the answer uses, and contains: the proposition, then a line that is exactly `"
-        <> separator
-        <> "`, then the tactics of its proof. For example:"
-    , "```" <> label
-    , "∀ n : Nat, n + 0 = n"
-    , separator
-    , "intro n"
-    , "omega"
-    , "```"
-    , available libraries
-        <> " Do not write the theorem keyword, a name, sorry, new declarations or commands."
-    , "Do not run Lean yourself. Leave the blocks out when the answer contains nothing of this kind; never add one for a statement you cannot prove."
-    ]
+    $ [ "When your answer rests on a mathematical statement that can be stated and proved in Lean 4, "
+          <> "end the answer with at most "
+          <> Text.pack (show maxAssertions)
+          <> " fenced code blocks labelled "
+          <> label
+          <> ", one per statement. They are checked with Lean after you reply and the result is shown to the user. They do not count towards any length or format the user asks for."
+      ]
+      <> format libraries
+      <> [ "Do not run Lean yourself. Leave the blocks out when the answer contains nothing of this kind; never add one for a statement you cannot prove."
+         ]
 
 split :: Text -> Maybe Assertion
 split block = case break ((== separator) . Text.strip) (Text.lines block) of

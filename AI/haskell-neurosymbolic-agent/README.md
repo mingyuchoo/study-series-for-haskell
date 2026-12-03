@@ -103,7 +103,7 @@ scripts/release.sh
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
-| Verification | `/verify on\|off` | 답변에 든 Lean 주장의 자동 검사를 켜고 끈다 (기본 켜짐) |
+| Verification | `/verify ask\|on\|off` | 답변에 든 Lean 주장의 자동 검사. 기본은 `on`, `ask`는 블록이 없으면 되묻는다 |
 | Verification | `/prove CLAIM` | 주장을 Lean 명제로 옮기고, 명제를 확인받은 뒤, 증명을 Lean으로 검사 (`lean` 필요) |
 | | `/proof` | 마지막으로 검증된 명제와 증명 보기 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
@@ -132,10 +132,11 @@ scripts/release.sh
 - `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
 - 실제 Claude · Codex · Antigravity 계정으로 코어 Lean과 Mathlib 양쪽에서 확인했다. `/prove`가 도는 동안 에이전트가 도구나 명령을 쓰겠다고 하면 묻지 않고 거절한다. 사용자에게 묻는 것은 명제 승인 하나다.
 
-일반 대화에서도 검사한다. 답이 Lean으로 쓸 수 있는 수학적 명제에 기대면 에이전트가 답 끝에 `claim` 블록(명제와 증명)을 붙이고, 하네스가 그것을 Lean으로 검사해 답 아래에 `✔ Lean-checked` 또는 `✘ Not checked`를 보인다. `/verify off`로 끌 수 있다.
+일반 대화에서도 검사한다. 답이 Lean으로 쓸 수 있는 수학적 명제에 기대면 에이전트가 답 끝에 `claim` 블록(명제와 증명)을 붙이고, 하네스가 그것을 Lean으로 검사해 답 아래에 `✔ Lean-checked` 또는 `✘ Not checked`를 보인다. 기본 모드(`/verify on`)는 답에 든 블록만 검사한다. `/verify ask`로 바꾸면 블록이 없는 답에 한 번 되물어 받은 블록을 검사한다. 아예 끄려면 `/verify off`.
 
 - `Lean-checked`는 `Verified`보다 약하다. 명제를 고른 것이 에이전트이고 사용자가 확인하지 않았다. 화면에 보이는 그 명제가 참이라는 것만 뜻한다.
-- 에이전트가 블록을 붙이지 않으면 아무것도 검사하지 않는다(예: Codex는 "두 문장으로 답하라" 같은 제약이 있으면 생략했다). 표시가 없다는 것은 검사하지 않았다는 뜻이다.
+- 기본 모드에서는 에이전트가 블록을 붙이지 않으면 아무것도 검사하지 않는다(예: Codex는 "두 문장으로 답하라" 같은 제약이 있으면 생략했다). 표시가 없다는 것은 "틀렸다"가 아니라 검사하지 않았다는 뜻이다.
+- `ask` 모드는 블록 없는 답마다 턴을 하나 더 쓴다. 수학과 무관한 대화에서는 턴 수가 두 배가 된다.
 
 자세한 설계는 [docs/design.md](docs/design.md) 14절에 있다.
 

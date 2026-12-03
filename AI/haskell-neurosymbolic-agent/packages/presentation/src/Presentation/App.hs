@@ -51,7 +51,7 @@ import Kernel.VerificationActivity (VerificationActivity)
 import Kernel.VerificationActivity qualified as VerificationActivity
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Approval qualified as Approval
-import Presentation.Command (Command)
+import Presentation.Command (Checking, Command)
 import Presentation.Command qualified as Command
 import Presentation.Editor (Editor)
 import Presentation.Editor qualified as Editor
@@ -115,7 +115,7 @@ data Model = Model
   , history :: [Text]
   , recall :: Maybe Int
   , proved :: Maybe (Text, Text)
-  , checking :: Bool
+  , checking :: Checking
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -147,7 +147,7 @@ data Action
   | SignIn Provider Bool
   | SignOut Provider
   | ListModels Provider
-  | SendTurn Conversation Text Bool
+  | SendTurn Conversation Text Checking
   | VerifyClaim Conversation Claim
   | Respond Interaction.Response
   | Arm Int
@@ -175,7 +175,7 @@ start provider layoutMap size =
       , history = []
       , recall = Nothing
       , proved = Nothing
-      , checking = True
+      , checking = Command.CheckStated
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -428,14 +428,13 @@ prove model text = case Claim.validate text of
       ("Verifying with " <> Provider.displayName model.provider <> " and Lean")
       [VerifyClaim model.conversation claim]
 
-setChecking :: Model -> Bool -> Model
-setChecking model enabled =
-  notice
-    model {checking = enabled}
-    ( if enabled
-        then "Lean claims in answers are checked."
-        else "Lean claims in answers are no longer checked."
-    )
+setChecking :: Model -> Checking -> Model
+setChecking model chosen =
+  notice model {checking = chosen} $ case chosen of
+    Command.CheckAsked ->
+      "Lean claims in answers are checked; an answer without any is asked for them."
+    Command.CheckStated -> "Lean claims in answers are checked."
+    Command.NoChecking -> "Lean claims in answers are no longer checked."
 
 showProof :: Model -> Model
 showProof model = case model.proved of

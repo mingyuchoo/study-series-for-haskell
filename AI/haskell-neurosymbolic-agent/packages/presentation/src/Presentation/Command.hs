@@ -1,5 +1,6 @@
 module Presentation.Command
   ( Command (..)
+  , Checking (..)
   , Entry (..)
   , Section (..)
   , parse
@@ -17,6 +18,9 @@ import Data.Text qualified as Text
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 
+data Checking = NoChecking | CheckStated | CheckAsked
+  deriving stock (Eq, Show)
+
 data Command
   = Send Text
   | Login {deviceCode :: Bool}
@@ -32,7 +36,7 @@ data Command
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
   | Prove Text
-  | SetChecking Bool
+  | SetChecking Checking
   | ShowProof
   | ShowHelp
   | Quit
@@ -128,8 +132,9 @@ prove =
 checking :: Entry
 checking =
   Entry
-    { syntax = "/verify on|off"
-    , summary = "check the Lean claims the agent adds to its answers (on by default)"
+    { syntax = "/verify ask|on|off"
+    , summary =
+        "check the Lean claims in answers (on by default); ask also asks for them when an answer has none"
     }
 
 showProof :: Entry
@@ -214,8 +219,9 @@ parseCommand = \case
   ["/prove"] -> usage prove
   "/prove" : claim -> Prove (Text.unwords claim)
   ["/proof"] -> ShowProof
-  ["/verify", "on"] -> SetChecking True
-  ["/verify", "off"] -> SetChecking False
+  ["/verify", "ask"] -> SetChecking CheckAsked
+  ["/verify", "on"] -> SetChecking CheckStated
+  ["/verify", "off"] -> SetChecking NoChecking
   "/verify" : _ -> usage checking
   "/proof" : _ -> usage showProof
   name : _ -> Invalid ("Unknown command " <> name <> "; type /help for commands.")

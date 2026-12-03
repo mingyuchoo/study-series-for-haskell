@@ -99,6 +99,12 @@ tests =
       assertBool
         "no axiom line"
         (unchecked (Audit.finding "1 = 2" Report {diagnostics = [], axioms = Nothing}))
+  , testCase "the follow-up question asks for blocks only or the word none" $ do
+      let asked = Audit.inquiry []
+      assertBool "blocks only" ("reply now with only such blocks" `Text.isInfixOf` asked)
+      assertBool "none" ("reply with exactly: none" `Text.isInfixOf` asked)
+      assertBool "no tools" ("Do not use tools or run commands" `Text.isInfixOf` asked)
+      assertEqual "a reply of none has no claims" [] (Audit.assertions "none")
   , testCase "the instruction shows the block format and names what is imported" $ do
       let core = Audit.instruction []
           library = Audit.instruction (fromRight [] (Library.parse "Mathlib"))

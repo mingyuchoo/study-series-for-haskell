@@ -42,6 +42,7 @@ stage = \case
   VerificationActivity.Proving -> "Writing a proof"
   VerificationActivity.Checking -> "Checking the proof"
   VerificationActivity.Auditing -> "Checking a claim"
+  VerificationActivity.Eliciting -> "Asking for the claims behind the answer"
 
 axiomList :: [Text] -> Text
 axiomList = \case

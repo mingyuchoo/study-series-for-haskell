@@ -21,6 +21,7 @@ import Kernel.ToolActivity (ToolActivity (ToolActivity))
 import Kernel.ToolActivity qualified as ToolActivity
 import Kernel.VerificationActivity qualified as Activity
 import Presentation.App qualified as App
+import Presentation.Command qualified as Command
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
 import Presentation.Transcript qualified as Transcript
@@ -454,11 +455,14 @@ tests =
           (_, unchecked) = submit (fst (apply off [App.Finished])) "hello"
           (on, _) = submit off "/verify on"
           (_, checked) = submit on "hello"
-      assertEqual "default" (Just True) (flag sent)
+          (asking, _) = submit on "/verify ask"
+          (_, asked) = submit asking "hello"
+      assertEqual "default" (Just Command.CheckStated) (flag sent)
       assertEqual "no action" [] quiet
       assertBool "notice" (isNotice (newest off))
-      assertEqual "off" (Just False) (flag unchecked)
-      assertEqual "on again" (Just True) (flag checked)
+      assertEqual "off" (Just Command.NoChecking) (flag unchecked)
+      assertEqual "on" (Just Command.CheckStated) (flag checked)
+      assertEqual "ask" (Just Command.CheckAsked) (flag asked)
   , testCase "a failed verification reports its error" $ do
       let conversation = Conversation.start Nothing Provider.Claude Prompt.defaultOptions
           (failed, _) =

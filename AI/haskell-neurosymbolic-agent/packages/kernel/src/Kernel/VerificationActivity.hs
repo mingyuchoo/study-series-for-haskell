@@ -5,7 +5,7 @@ module Kernel.VerificationActivity
 
 import Data.Text (Text)
 
-data Stage = Formalizing | Screening | Confirming | Proving | Checking | Auditing
+data Stage = Formalizing | Screening | Confirming | Proving | Checking | Auditing | Eliciting
   deriving stock (Eq, Show)
 
 data VerificationActivity

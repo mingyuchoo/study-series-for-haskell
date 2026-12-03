@@ -78,6 +78,7 @@ import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
+import Presentation.Command qualified as Command
 import Presentation.Layout qualified as Layout
 import Presentation.View qualified as View
 import Reasoning.Claim (Claim)
@@ -381,11 +382,17 @@ perform session = \case
     runOperation
       session
       ( withContext session (Conversation.provider conversation) $ \context ->
-          if checked
-            then do
+          case checked of
+            Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation text
+            chosen -> do
               checker <- lazyVerifier session
-              TakeCheckedTurn.run (chat context) checker (operator session) conversation text
-            else TakeTurn.run (chat context) (operator session) conversation text
+              TakeCheckedTurn.run
+                (chosen == Command.CheckAsked)
+                (chat context)
+                checker
+                (operator session)
+                conversation
+                text
       )
       (session.post . App.TurnFinished)
     pure True

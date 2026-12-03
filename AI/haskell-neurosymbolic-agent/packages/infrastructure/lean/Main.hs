@@ -244,6 +244,7 @@ tests lean root =
               }
       _ <-
         TakeCheckedTurn.run
+          False
           agent
           (LeanCheck.verifier lean)
           listener

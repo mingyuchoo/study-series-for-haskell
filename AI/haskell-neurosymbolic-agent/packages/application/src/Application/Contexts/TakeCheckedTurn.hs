@@ -4,7 +4,7 @@ module Application.Contexts.TakeCheckedTurn
 
 import Application.Contexts.TakeTurn qualified as TakeTurn
 import Application.Roles.Agent (Agent)
-import Application.Roles.Operator (Operator)
+import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
 import Application.Roles.Verifier (Verifier)
 import Application.Roles.Verifier qualified as Verifier
@@ -12,6 +12,7 @@ import Chat.Completion (Completion)
 import Chat.Completion qualified as Completion
 import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
+import Chat.Interaction qualified as Interaction
 import Chat.Prompt (Prompt)
 import Chat.Prompt qualified as Prompt
 import Data.Text (Text)
@@ -49,15 +50,59 @@ inspect verifier operator total = \case
   where
     report = operator.emit . Event.Verification
 
-run
+quiet :: (Applicative m) => Operator m -> Operator m
+quiet operator =
+  Operator
+    { emit = \case
+        Event.Text _ -> pure ()
+        Event.Tool _ -> pure ()
+        event -> operator.emit event
+    , respond = const (pure Interaction.Deny)
+    }
+
+elicit
   :: (Monad m)
   => Agent m
   -> Verifier m
   -> Operator m
   -> Conversation
+  -> m (Conversation, [Assertion])
+elicit agent verifier operator conversation = do
+  operator.emit
+    ( Event.Verification
+        Activity.Progress {stage = Activity.Eliciting, attempt = 1, limit = 1}
+    )
+  answered <-
+    TakeTurn.ask
+      agent
+      (quiet operator)
+      ( instructed
+          (Audit.instruction verifier.libraries)
+          (Conversation.prompt conversation request)
+      )
+  case answered of
+    Left failure ->
+      (conversation, [])
+        <$ operator.emit
+          (Event.Status ("The claims were not asked for: " <> Error.toMessage failure))
+    Right completion ->
+      pure
+        ( Conversation.record conversation request completion
+        , Audit.assertions completion.text
+        )
+  where
+    request = Audit.inquiry verifier.libraries
+
+run
+  :: (Monad m)
+  => Bool
+  -> Agent m
+  -> Verifier m
+  -> Operator m
+  -> Conversation
   -> Text
   -> m (Either Error (Conversation, Completion))
-run agent verifier operator conversation text = do
+run asking agent verifier operator conversation text = do
   answered <-
     TakeTurn.ask
       agent
@@ -66,6 +111,11 @@ run agent verifier operator conversation text = do
   case answered of
     Left failure -> pure (Left failure)
     Right completion -> do
-      let found = Audit.assertions completion.text
+      let recorded = Conversation.record conversation text completion
+          stated = Audit.assertions completion.text
+      (continued, found) <-
+        if asking && null stated
+          then elicit agent verifier operator recorded
+          else pure (recorded, stated)
       inspect verifier operator (length found) (zip [1 ..] found)
-      pure (Right (Conversation.record conversation text completion, completion))
+      pure (Right (continued, completion))
