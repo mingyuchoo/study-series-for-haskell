@@ -1,0 +1,8 @@
+{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{}}}
+{"type":"system","subtype":"init","session_id":"claude-session","tools":["Bash"]}
+{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"tool-1","name":"Bash","input":{}}}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool-1","content":"README.md","is_error":false}]}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hello "}}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"세계"}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Hello 세계","session_id":"claude-session","usage":{"input_tokens":10,"output_tokens":2}}

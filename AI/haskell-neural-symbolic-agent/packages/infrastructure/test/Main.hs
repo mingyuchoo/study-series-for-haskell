@@ -1,0 +1,31 @@
+module Main (main) where
+
+import AccountTest qualified
+import ChatTest qualified
+import ExecutableTest qualified
+import HistoryTest qualified
+import ParallelTest qualified
+import ProcessTest qualified
+import ProfileTest qualified
+import RpcTest qualified
+import System.Environment (setEnv)
+import SystemPromptTest qualified
+import Test.Tasty (defaultMain, localOption, testGroup)
+import Test.Tasty.Runners (NumThreads (NumThreads))
+
+main :: IO ()
+main = do
+  setEnv "HASKELL_AGENT_PASS_ENV" "FAKE_SCENARIO"
+  defaultMain . localOption (NumThreads 1) $
+    testGroup
+      "infrastructure"
+      [ testGroup "executable" ExecutableTest.tests
+      , testGroup "profile" ProfileTest.tests
+      , testGroup "system prompt" SystemPromptTest.tests
+      , testGroup "history" HistoryTest.tests
+      , testGroup "process" ProcessTest.tests
+      , testGroup "rpc" RpcTest.tests
+      , testGroup "account" AccountTest.tests
+      , testGroup "chat" ChatTest.tests
+      , testGroup "parallel" ParallelTest.tests
+      ]

@@ -1,0 +1,208 @@
+module Presentation.Markdown
+  ( Style (..)
+  , Span (..)
+  , State
+  , start
+  , maxHighlightBytes
+  , baseStyle
+  , highlight
+  ) where
+
+import Control.Monad (guard)
+import Data.Char (isPunctuation, isSpace, isSymbol)
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Presentation.Highlight
+  ( Span (..)
+  , Style (..)
+  , angleUrl
+  , bareUrl
+  , bullet
+  , isWordCharacter
+  , limited
+  , maxHighlightBytes
+  , merge
+  , plainRun
+  , spans
+  , startsUrl
+  )
+
+data State
+  = Prose
+  | Fenced Char Int
+  deriving stock (Eq, Show)
+
+start :: State
+start = Prose
+
+baseStyle :: State -> Style
+baseStyle = \case
+  Prose -> Plain
+  Fenced _ _ -> CodeBlock
+
+highlight :: State -> Text -> (State, [Span])
+highlight = limited baseStyle structured
+
+structured :: State -> Text -> (State, [Span])
+structured state line = case state of
+  Fenced fence size
+    | Just (character, run, rest) <- fenceOf line
+    , character == fence
+    , run >= size
+    , Text.all isSpace rest ->
+        (Prose, spans Marker line)
+    | otherwise -> (state, spans CodeBlock line)
+  Prose -> case fenceOf line of
+    Just (character, run, _) -> (Fenced character run, spans Marker line)
+    Nothing -> (Prose, merge (block Plain line))
+
+indentOf :: Text -> Maybe (Text, Text)
+indentOf line = do
+  let (indent, body) = Text.span (== ' ') line
+  guard (Text.length indent <= 3)
+  pure (indent, body)
+
+fenceOf :: Text -> Maybe (Char, Int, Text)
+fenceOf line = do
+  (_, body) <- indentOf line
+  (character, _) <- Text.uncons body
+  guard (character == '`' || character == '~')
+  let (run, rest) = Text.span (== character) body
+  guard (Text.length run >= 3)
+  guard (character /= '`' || not (Text.any (== '`') rest))
+  pure (character, Text.length run, rest)
+
+isHeading :: Text -> Bool
+isHeading line = case indentOf line of
+  Just (_, body) ->
+    let (hashes, rest) = Text.span (== '#') body
+     in Text.length hashes `elem` [1 .. 6] && maybe True (isSpace . fst) (Text.uncons rest)
+  Nothing -> False
+
+isRule :: Text -> Bool
+isRule line = case indentOf line of
+  Just (_, body) -> case Text.uncons marks of
+    Just (character, _) ->
+      character `elem` ['-', '*', '_']
+        && Text.all (== character) marks
+        && Text.length marks >= 3
+        && Text.all (`elem` [' ', '\t', character]) body
+    Nothing -> False
+    where
+      marks = Text.filter (not . isSpace) body
+  Nothing -> False
+
+quoteOf :: Text -> Maybe (Text, Text)
+quoteOf line = do
+  (indent, body) <- indentOf line
+  ('>', rest) <- Text.uncons body
+  let (space, content) = Text.splitAt 1 rest
+      quoted
+        | space == " " = (indent <> "> ", content)
+        | otherwise = (indent <> ">", rest)
+  pure quoted
+
+bulletOf :: Text -> Maybe (Text, Text, Text)
+bulletOf = bullet (\_ character -> character `elem` ['-', '*', '+'])
+
+block :: Style -> Text -> [Span]
+block base line
+  | isHeading line = spans Heading line
+  | isRule line = spans Rule line
+  | Just (marker, rest) <- quoteOf line = spans Marker marker <> block Quote rest
+  | Just (indent, marker, rest) <- bulletOf line =
+      spans base indent <> spans Bullet marker <> inline base rest
+  | otherwise = inline base line
+
+findRun :: Char -> Int -> Text -> Maybe (Text, Text)
+findRun character size = search Text.empty
+  where
+    search seen text
+      | Text.null from = Nothing
+      | Text.length run == size = Just (seen <> before, after)
+      | otherwise = search (seen <> before <> run) after
+      where
+        (before, from) = Text.break (== character) text
+        (run, after) = Text.span (== character) from
+
+isSpecial :: Char -> Bool
+isSpecial character = character `elem` ['\\', '`', '*', '_', '[', '!', '<', 'h']
+
+inline :: Style -> Text -> [Span]
+inline base = go Nothing
+  where
+    go previous text = case Text.uncons text of
+      Nothing -> []
+      Just (character, rest) -> case character of
+        '\\'
+          | Just (escaped, after) <- Text.uncons rest
+          , isPunctuation escaped || isSymbol escaped ->
+              Span base (Text.pack [character, escaped]) : go (Just escaped) after
+        '`' -> code text
+        '*' -> delimited previous '*' text
+        '_' -> delimited previous '_' text
+        '[' -> link Text.empty text
+        '!' | "[" `Text.isPrefixOf` rest -> link "!" rest
+        '<' -> autolink previous text
+        'h'
+          | not (isWordCharacter previous)
+          , startsUrl text ->
+              let (url, after) = bareUrl text
+               in Span Url url : go (Just (Text.last url)) after
+        _ -> plain previous text
+
+    plain previous text = Span base run : go (lastOf previous run) after
+      where
+        (run, after) = plainRun isSpecial text
+
+    lastOf previous run
+      | Text.null run = previous
+      | otherwise = Just (Text.last run)
+
+    literal previous text size =
+      let (run, after) = Text.splitAt size text
+       in Span base run : go (lastOf previous run) after
+
+    code text = case findRun '`' size after of
+      Just (content, rest) -> Span Code (ticks <> content <> ticks) : go (Just '`') rest
+      Nothing -> Span base ticks : go (Just '`') after
+      where
+        (ticks, after) = Text.span (== '`') text
+        size = Text.length ticks
+
+    delimited previous delimiter text
+      | size > 2 = literal previous text size
+      | delimiter == '_' && isWordCharacter previous = literal previous text size
+      | otherwise = case findRun delimiter size after of
+          Just (content, rest)
+            | valid content rest ->
+                [Span Marker run, Span style content, Span Marker run]
+                  <> go (Just delimiter) rest
+          _ -> literal previous text size
+      where
+        (run, after) = Text.span (== delimiter) text
+        size = Text.length run
+        style
+          | size == 2 = Strong
+          | otherwise = Emphasis
+        valid content rest =
+          not (Text.null content)
+            && not (isSpace (Text.head content))
+            && not (isSpace (Text.last content))
+            && (delimiter /= '_' || not (isWordCharacter (fst <$> Text.uncons rest)))
+
+    link bang text = case Text.break (== ']') label of
+      (inner, closing)
+        | "](" `Text.isPrefixOf` closing
+        , (target, after) <- Text.break (== ')') (Text.drop 2 closing)
+        , not (Text.null after) ->
+            Span Link (bang <> "[" <> inner <> "]")
+              : Span Url ("(" <> target <> ")")
+              : go (Just ')') (Text.drop 1 after)
+      _ -> Span base (bang <> "[") : go (Just '[') label
+      where
+        label = Text.drop 1 text
+
+    autolink previous text = case angleUrl text of
+      Just (url, after) -> Span Url url : go (Just '>') after
+      Nothing -> literal previous text 1

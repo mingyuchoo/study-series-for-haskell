@@ -1,0 +1,28 @@
+module Main (main) where
+
+import AntigravityProtocolTest qualified
+import AntigravityTurnTest qualified
+import AuthorizationUrlTest qualified
+import ClaudeProtocolTest qualified
+import ClaudeTurnTest qualified
+import CodexProtocolTest qualified
+import CodexTurnTest qualified
+import JsonLineTest qualified
+import RuntimeEnvironmentTest qualified
+import Test.Tasty (defaultMain, testGroup)
+
+main :: IO ()
+main =
+  defaultMain $
+    testGroup
+      "protocol"
+      [ testGroup "json line" JsonLineTest.tests
+      , testGroup "authorization url" AuthorizationUrlTest.tests
+      , testGroup "runtime environment" RuntimeEnvironmentTest.tests
+      , testGroup "claude" ClaudeProtocolTest.tests
+      , testGroup "codex" CodexProtocolTest.tests
+      , testGroup "claude turn machine" ClaudeTurnTest.tests
+      , testGroup "codex turn machine" CodexTurnTest.tests
+      , testGroup "antigravity" AntigravityProtocolTest.tests
+      , testGroup "antigravity turn machine" AntigravityTurnTest.tests
+      ]
