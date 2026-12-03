@@ -60,6 +60,11 @@ verification = \case
     | otherwise -> stage current
   VerificationActivity.Verified {statement, axioms} ->
     "✔ Verified · " <> statement <> " · " <> axiomList axioms
+  VerificationActivity.Refuted {statement, axioms} ->
+    "✘ Refuted · "
+      <> statement
+      <> " · Lean checked a proof of the negation · "
+      <> axiomList axioms
   VerificationActivity.Unverified {subject, reason} ->
     "✘ Unverified" <> maybe "" (" · " <>) subject <> "\n" <> reason
   VerificationActivity.Abandoned {statement} -> "Abandoned · " <> statement

@@ -8,4 +8,5 @@ import Reasoning.Statement (Statement)
 data Inquiry
   = WellFormed Statement
   | Holds Statement Proof
+  | Fails Statement Proof
   deriving stock (Eq, Show)

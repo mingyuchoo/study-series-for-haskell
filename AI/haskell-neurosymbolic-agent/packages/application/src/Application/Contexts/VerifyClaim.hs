@@ -4,7 +4,7 @@ module Application.Contexts.VerifyClaim
 
 import Application.Contexts.TakeTurn qualified as TakeTurn
 import Application.Roles.Agent (Agent)
-import Application.Roles.Operator (Operator)
+import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
 import Application.Roles.Verifier (Verifier)
 import Application.Roles.Verifier qualified as Verifier
@@ -14,6 +14,7 @@ import Chat.Interaction qualified as Interaction
 import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Kernel.Event (Event)
+import Kernel.Event qualified as Event
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
 import Reasoning.Inquiry (Inquiry)
@@ -21,6 +22,16 @@ import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verification (Outcome)
 import Reasoning.Verification qualified as Verification
+
+declined :: Text
+declined = "Declined a request from the agent: verification turns do not use tools."
+
+unassisted :: (Applicative m) => Operator m -> Operator m
+unassisted operator =
+  Operator
+    { emit = operator.emit
+    , respond = const (Interaction.Deny <$ operator.emit (Event.Status declined))
+    }
 
 draft
   :: (Monad m)
@@ -33,7 +44,7 @@ draft agent operator conversation request =
   either
     (\failure -> (conversation, Verification.Broke failure))
     (\(continued, completion) -> (continued, Verification.Drafted completion.text))
-    <$> TakeTurn.run agent operator conversation request
+    <$> TakeTurn.run agent (unassisted operator) conversation request
 
 inspect :: (Functor m) => Verifier m -> Inquiry -> m Verification.Signal
 inspect verifier inquiry = either Verification.Broke Verification.Checked <$> verifier.check inquiry

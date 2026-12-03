@@ -157,6 +157,34 @@ tests =
         "search path"
         ("LEAN_PATH", "/a:/b")
         (Lean.searchPath ["/a", "/b"])
+  , testCase "a refutation states the negation and keeps its line numbers" $ do
+      let source =
+            Lean.assemble
+              (libraries "Mathlib")
+              ( Inquiry.Fails
+                  (statement "∀ n : Nat,\n  ∃ k : Nat, n = 2 * k")
+                  (proof "intro h\nomega")
+              )
+      assertEqual
+        "text"
+        ( Text.unlines
+            [ "import Mathlib"
+            , "theorem claim :"
+            , "  ¬ ("
+            , "    ∀ n : Nat,"
+            , "      ∃ k : Nat, n = 2 * k"
+            , "  )"
+            , "  := by"
+            , "  intro h"
+            , "  omega"
+            , "#print axioms _root_.claim"
+            ]
+        )
+        source.text
+      assertEqual
+        "lines"
+        (8, 2, Just 10)
+        (source.bodyLine, source.bodyLength, source.axiomsLine)
   , testCase "lean reads the source from standard input with bounded resources" $
       assertEqual
         "arguments"

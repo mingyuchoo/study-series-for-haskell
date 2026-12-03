@@ -177,6 +177,43 @@ tests lean root =
       case LeanCheck.isolation lean of
         LeanCheck.Confined -> leaks lean >>= assertBool "the canary stays hidden" . not
         LeanCheck.Unconfined reason -> Text.putStrLn ("    not confined: " <> reason)
+  , testCase "a proof of the negation is accepted for a false statement" $ do
+      result <-
+        check
+          lean
+          ( Inquiry.Fails
+              (admitted (Statement.admit "∀ n : Nat,\n  ∃ k : Nat, n = 2 * k"))
+              (admitted (Proof.admit "intro h\nhave ⟨k, hk⟩ := h 1\nomega"))
+          )
+      case Policy.judge result of
+        Verdict.Verified {} -> pure ()
+        other -> assertFailure ("unexpected verdict " <> show other)
+  , testCase "a proof of the negation is rejected for a true statement" $ do
+      result <-
+        check
+          lean
+          ( Inquiry.Fails
+              (admitted (Statement.admit "∀ n : Nat, n + 0 = n"))
+              (admitted (Proof.admit "intro h\nomega"))
+          )
+      assertBool "failures" (not (null (Report.failures result)))
+  , testCase "a false claim is refuted end to end with a scripted agent" $ do
+      agent <-
+        scripted
+          [ fenced "∀ n : Nat, ∃ k : Nat, n = 2 * k"
+          , "```refutation\nintro h\nhave ⟨k, hk⟩ := h 1\nomega\n```"
+          ]
+      (_, outcome) <-
+        VerifyClaim.run
+          agent
+          (LeanCheck.verifier lean)
+          approving
+          (Conversation.start Nothing Provider.Claude Prompt.defaultOptions)
+          (ok (Claim.validate "every natural number is even"))
+      case outcome of
+        Verification.Refuted {statement} ->
+          assertEqual "statement" "∀ n : Nat, ∃ k : Nat, n = 2 * k" (Statement.toText statement)
+        other -> assertFailure ("unexpected outcome " <> show other)
   , testCase "a claim is verified end to end with a scripted agent" $ do
       agent <-
         scripted

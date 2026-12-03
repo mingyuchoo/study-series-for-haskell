@@ -366,6 +366,14 @@ tests =
         (Just (Transcript.Verified "✔ Verified · 1 = 1 · no axioms"))
         (shown Activity.Verified {statement = "1 = 1", axioms = []})
       assertEqual
+        "refuted"
+        ( Just
+            ( Transcript.Refuted
+                "✘ Refuted · 1 = 2 · Lean checked a proof of the negation · no axioms"
+            )
+        )
+        (shown Activity.Refuted {statement = "1 = 2", axioms = []})
+      assertEqual
         "unverified"
         (Just (Transcript.Failure "✘ Unverified · 1 = 2\nline 1, column 0: decide failed"))
         ( shown
@@ -413,6 +421,22 @@ tests =
           assertBool "statement" ("∀ n : Nat, n + 0 = n" `Text.isInfixOf` text)
           assertBool "proof" ("intro n\nomega" `Text.isInfixOf` text)
         _ -> assertFailure "expected the proof"
+  , testCase "a refutation is shown again as a proof of the negation" $ do
+      outcome <-
+        ( \case
+            Verification.Proved {statement, proof, axioms} ->
+              Verification.Refuted {statement, proof, axioms}
+            other -> other
+        )
+          <$> provedOutcome
+      let conversation = Conversation.start Nothing Provider.Claude Prompt.defaultOptions
+          (finished, _) =
+            apply proving [App.VerificationFinished (Right (conversation, outcome)), App.Finished]
+          (shown, _) = submit finished "/proof"
+      case newest shown of
+        Just (Transcript.Assistant _ text) ->
+          assertBool "negation" ("¬ (∀ n : Nat, n + 0 = n)" `Text.isInfixOf` text)
+        _ -> assertFailure "expected the refutation"
   , testCase "a failed verification reports its error" $ do
       let conversation = Conversation.start Nothing Provider.Claude Prompt.defaultOptions
           (failed, _) =

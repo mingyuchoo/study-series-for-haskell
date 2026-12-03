@@ -26,6 +26,7 @@ import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
 import Reasoning.Library (Library)
 import Reasoning.Library qualified as Library
+import Reasoning.Proof (Proof)
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report (Report))
 import Reasoning.Report qualified as Report
@@ -89,24 +90,35 @@ assemble libraries = \case
           , axiomsLine = Nothing
           }
   Inquiry.Holds statement proof ->
-    let stated = map indent (Text.lines (Statement.toText statement))
-        body = map indent (Text.lines (Proof.toText proof))
-        bodyLine = length libraries + length stated + 3
-     in Source
-          { text =
-              Text.unlines
-                ( header libraries
-                    <> ["theorem claim :"]
-                    <> stated
-                    <> [Text.replicate margin " " <> ":= by"]
-                    <> body
-                    <> ["#print axioms _root_.claim"]
-                )
-          , bodyLine
-          , bodyLength = length body
-          , indentation = margin
-          , axiomsLine = Just (bodyLine + length body)
-          }
+    theorem libraries (map indent (Text.lines (Statement.toText statement))) proof
+  Inquiry.Fails statement proof ->
+    theorem
+      libraries
+      ( [indent "¬ ("]
+          <> map (indent . indent) (Text.lines (Statement.toText statement))
+          <> [indent ")"]
+      )
+      proof
+
+theorem :: [Library] -> [Text] -> Proof -> Source
+theorem libraries stated proof =
+  let body = map indent (Text.lines (Proof.toText proof))
+      bodyLine = length libraries + length stated + 3
+   in Source
+        { text =
+            Text.unlines
+              ( header libraries
+                  <> ["theorem claim :"]
+                  <> stated
+                  <> [Text.replicate margin " " <> ":= by"]
+                  <> body
+                  <> ["#print axioms _root_.claim"]
+              )
+        , bodyLine
+        , bodyLength = length body
+        , indentation = margin
+        , axiomsLine = Just (bodyLine + length body)
+        }
 
 severityOf :: Text -> Maybe Diagnostic.Severity
 severityOf = \case

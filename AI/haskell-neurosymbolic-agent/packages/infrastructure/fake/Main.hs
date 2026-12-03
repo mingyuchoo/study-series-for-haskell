@@ -360,6 +360,15 @@ claudeTurn arguments = do
             | otherwise = "```lean\nintro a b\nrfl\n```"
       textDelta reply
       claudeResult True reply
+    "refute" -> do
+      let asked = case user of
+            String text -> text
+            _ -> Text.empty
+          reply
+            | "Formalize" `Text.isPrefixOf` asked = "```lean\n∀ n : Nat, ∃ k : Nat, n = 2 * k\n```"
+            | otherwise = "```refutation\nintro h\nhave ⟨k, hk⟩ := h 1\nomega\n```"
+      textDelta reply
+      claudeResult True reply
     _ -> do
       claudePermission >>= claudeToolEvents
       textDelta "Hello "

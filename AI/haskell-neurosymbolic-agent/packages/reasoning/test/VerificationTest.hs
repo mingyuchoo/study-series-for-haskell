@@ -28,6 +28,9 @@ fenced body = "```lean\n" <> body <> "\n```"
 statementReply :: Verification.Signal
 statementReply = Verification.Drafted (fenced "∀ n : Nat, n + 0 = n")
 
+refutationReply :: Verification.Signal
+refutationReply = Verification.Drafted "```refutation\nintro h\nomega\n```"
+
 proofReply :: Verification.Signal
 proofReply = Verification.Drafted (fenced "intro n\nomega")
 
@@ -52,9 +55,13 @@ display = \case
   Event.Verification Activity.Progress {stage, attempt, limit} ->
     Text.pack (show stage <> " " <> show attempt <> "/" <> show limit)
   Event.Verification Activity.Verified {} -> "verified"
+  Event.Verification Activity.Refuted {} -> "refuted"
   Event.Verification Activity.Unverified {} -> "unverified"
   Event.Verification Activity.Abandoned {} -> "abandoned"
   _ -> "other"
+
+lastOf :: [a] -> Maybe a
+lastOf = foldl' (const Just) Nothing
 
 run :: [Verification.Signal] -> IO (Verification, [Text])
 run signals = do
@@ -92,6 +99,37 @@ tests =
           assertEqual "statement" "∀ n : Nat, n + 0 = n" (Statement.toText statement)
         _ -> assertFailure "expected a confirmation"
       assertEqual "events" ["Formalizing 1/2", "Screening 1/2", "Confirming 1/1"] events
+  , testCase "a refutation is checked against the negation and concludes refuted" $ do
+      let refuting = toConfirming <> [Verification.Approved, refutationReply]
+      (checking, _) <- run refuting
+      case Verification.need [] checking of
+        Verification.Check (Inquiry.Fails statement proof) -> do
+          assertEqual "statement" "∀ n : Nat, n + 0 = n" (Statement.toText statement)
+          assertEqual "proof" "intro h\nomega" (Proof.toText proof)
+        _ -> assertFailure "expected a check of the negation"
+      (state, events) <- run (refuting <> [proved])
+      case Verification.outcome state of
+        Just Verification.Refuted {axioms} -> assertEqual "axioms" ["propext"] axioms
+        _ -> assertFailure "expected a refuted outcome"
+      assertEqual "last event" (Just "refuted") (lastOf events)
+  , testCase "a rejected refutation is retried and may be followed by a proof" $ do
+      let refuting = toConfirming <> [Verification.Approved, refutationReply, broken]
+      (retrying, _) <- run refuting
+      text <- draftOf retrying
+      assertBool
+        "previous refutation"
+        ("```refutation\nintro h\nomega\n```" `Text.isInfixOf` text)
+      (state, _) <- run (refuting <> [proofReply, proved])
+      case Verification.outcome state of
+        Just Verification.Proved {} -> pure ()
+        _ -> assertFailure "expected a proved outcome"
+  , testCase "a refutation with a forbidden word is not checked" $ do
+      (state, _) <-
+        run
+          (toConfirming <> [Verification.Approved, Verification.Drafted "```refutation\nsorry\n```"])
+      case Verification.need [] state of
+        Verification.Draft _ -> pure ()
+        _ -> assertFailure "expected another draft request"
   , testCase "an approved statement is proved and checked" $ do
       (checking, _) <- run toChecking
       case Verification.need [] checking of

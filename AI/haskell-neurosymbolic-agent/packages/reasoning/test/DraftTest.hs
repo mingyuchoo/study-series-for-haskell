@@ -11,7 +11,26 @@ reply = Text.intercalate "\n"
 
 tests :: [TestTree]
 tests =
-  [ testCase "a lean block is extracted" $
+  [ testCase "a block labelled refutation is a refutation" $
+      assertEqual
+        "argument"
+        (Just (Draft.Refutation, "intro h\nomega"))
+        (Draft.argument (reply ["It is false.", "```refutation", "intro h", "omega", "```"]))
+  , testCase "the last labelled block decides the stance" $ do
+      assertEqual
+        "refutation last"
+        (Just (Draft.Refutation, "b"))
+        (Draft.argument (reply ["```lean", "a", "```", "```Refutation", "b", "```"]))
+      assertEqual
+        "proof last"
+        (Just (Draft.Affirmation, "b"))
+        (Draft.argument (reply ["```refutation", "a", "```", "```lean4", "b", "```"]))
+  , testCase "a statement is never taken from a refutation block" $
+      assertEqual
+        "statement"
+        (Just "a")
+        (Draft.extract (reply ["```lean", "a", "```", "```refutation", "b", "```"]))
+  , testCase "a lean block is extracted" $
       assertEqual
         "block"
         (Just "intro n\n  omega")

@@ -124,12 +124,12 @@ scripts/release.sh
 
 ## 주장 검증 (`/prove`)
 
-`/prove 주장`은 에이전트의 답을 Lean 4로 검사한다. 에이전트가 주장을 Lean 명제로 옮기면 그 명제가 주장과 같은 뜻인지 사용자에게 묻고, 승인하면 에이전트가 쓴 증명을 Lean이 검사한다. 거부된 증명은 Lean의 진단과 함께 에이전트에게 돌려보내 최대 3번 시도한다. `✔ Verified`는 Lean이 증명을 받아들였고 허용한 공리(`propext`, `Classical.choice`, `Quot.sound`)만 썼다는 뜻이다.
+`/prove 주장`은 에이전트의 답을 Lean 4로 검사한다. 에이전트가 주장을 Lean 명제로 옮기면 그 명제가 주장과 같은 뜻인지 사용자에게 묻고, 승인하면 에이전트가 쓴 증명을 Lean이 검사한다. 거부된 증명은 Lean의 진단과 함께 에이전트에게 돌려보내 최대 3번 시도한다. `✔ Verified`는 Lean이 증명을 받아들였고 허용한 공리(`propext`, `Classical.choice`, `Quot.sound`)만 썼다는 뜻이다. 명제가 거짓이면 에이전트는 부정 명제를 증명할 수 있고, Lean이 그것을 받아들이면 `✘ Refuted`로 표시한다. 어느 쪽도 증명하지 못하면 `✘ Unverified`다.
 
 - Lean은 증명이 **명제**에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 승인 대화상자에서 직접 판단해야 한다.
 - 기본은 코어 Lean이다(자연수·명제 논리 수준). `HASKELL_AGENT_LEAN_PROJECT`에 **이미 빌드한** Lake 프로젝트를 지정하면 그 프로젝트의 라이브러리(기본 `Mathlib`)를 가져와 실수·대수 등의 주장도 검사한다. 프로젝트를 빌드하지는 않으므로 먼저 `lake exe cache get`이나 `lake build`를 해 두어야 한다. 첫 검사는 Mathlib을 읽느라 20초쯤 걸릴 수 있고 이후는 검사당 3초쯤이다.
 - `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
-- 실제 Claude · Codex · Antigravity 계정으로는 아직 확인하지 않았다. 가짜 런타임과 실제 Lean으로만 검증했다.
+- 실제 Claude · Codex · Antigravity 계정으로 코어 Lean과 Mathlib 양쪽에서 확인했다. `/prove`가 도는 동안 에이전트가 도구나 명령을 쓰겠다고 하면 묻지 않고 거절한다. 사용자에게 묻는 것은 명제 승인 하나다.
 
 자세한 설계는 [docs/design.md](docs/design.md) 14절에 있다.
 

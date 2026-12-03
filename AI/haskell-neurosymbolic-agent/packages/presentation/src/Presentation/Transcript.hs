@@ -36,6 +36,7 @@ data Entry
   | Notice Text
   | Failure Text
   | Verified Text
+  | Refuted Text
   deriving stock (Eq, Show)
 
 data Segment = Segment
@@ -240,6 +241,14 @@ entryLayout width = \case
         width
         ""
         (foreground Attributes.brightGreen `Attributes.withStyle` Attributes.bold)
+        text
+    , Nothing
+    )
+  Refuted text ->
+    ( wrap
+        width
+        ""
+        (foreground Attributes.brightYellow `Attributes.withStyle` Attributes.bold)
         text
     , Nothing
     )

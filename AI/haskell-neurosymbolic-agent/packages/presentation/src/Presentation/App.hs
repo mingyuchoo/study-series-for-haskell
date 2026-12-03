@@ -659,6 +659,7 @@ verificationEvent model reported = case reported of
         notice (relabel model label) ("Rejected; trying again: " <> label)
     | otherwise -> relabel model label
   VerificationActivity.Verified {} -> push model (Transcript.Verified label)
+  VerificationActivity.Refuted {} -> push model (Transcript.Refuted label)
   VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
   VerificationActivity.Abandoned {} -> notice model label
   where
@@ -743,6 +744,10 @@ verificationFinished model = \case
   Right (conversation, outcome) -> case outcome of
     Verification.Proved {statement, proof} ->
       continued {proved = Just (Statement.toText statement, Proof.toText proof)}
+    Verification.Refuted {statement, proof} ->
+      continued
+        { proved = Just ("¬ (" <> Statement.toText statement <> ")", Proof.toText proof)
+        }
     Verification.Failed reason -> reportError continued reason
     Verification.Unverified {} -> continued
     Verification.Abandoned _ -> continued

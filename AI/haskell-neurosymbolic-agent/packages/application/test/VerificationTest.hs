@@ -47,6 +47,8 @@ data Stage = Stage
   , inquiries :: IORef [Inquiry]
   , requests :: IORef [Interaction.Request]
   , events :: IORef [Event]
+  , asking :: IORef [Interaction.Request]
+  , answers :: IORef [Interaction.Response]
   }
 
 data Result = Result
@@ -56,6 +58,7 @@ data Result = Result
   , inquiries :: [Inquiry]
   , requests :: [Interaction.Request]
   , events :: [Text]
+  , answers :: [Interaction.Response]
   }
 
 next :: IORef [Either Error a] -> IO (Either Error a)
@@ -71,6 +74,9 @@ agent stage =
         modifyIORef' stage.prompts (prompt :)
         count <- length <$> readIORef stage.prompts
         listener.emit (Event.Text "…")
+        asked <- readIORef stage.asking
+        answers <- traverse listener.respond asked
+        modifyIORef' stage.answers (<> answers)
         fmap
           (\text -> Completion {sessionId = "s" <> Text.pack (show count), text})
           <$> next stage.replies
@@ -96,9 +102,11 @@ display = \case
   Event.Verification Activity.Progress {stage, attempt} ->
     Text.pack (show stage <> " " <> show attempt)
   Event.Verification Activity.Verified {} -> "verified"
+  Event.Verification Activity.Refuted {} -> "refuted"
   Event.Verification Activity.Unverified {} -> "unverified"
   Event.Verification Activity.Abandoned {} -> "abandoned"
   Event.Text _ -> "text"
+  Event.Status _ -> "status"
   _ -> "other"
 
 play :: Interaction.Response -> [Either Error Text] -> [Either Error Report] -> IO Result
@@ -110,7 +118,16 @@ playWith
   -> [Either Error Text]
   -> [Either Error Report]
   -> IO Result
-playWith libraries response replies reports = do
+playWith = playAsking []
+
+playAsking
+  :: [Interaction.Request]
+  -> [Library]
+  -> Interaction.Response
+  -> [Either Error Text]
+  -> [Either Error Report]
+  -> IO Result
+playAsking asking libraries response replies reports = do
   stage <-
     Stage
       <$> newIORef replies
@@ -118,6 +135,8 @@ playWith libraries response replies reports = do
       <*> newIORef reports
       <*> newIORef []
       <*> newIORef []
+      <*> newIORef []
+      <*> newIORef asking
       <*> newIORef []
   claim <- either (const (assertFailure "invalid claim")) pure (Claim.validate "n + 0 = n")
   (conversation, outcome) <-
@@ -131,6 +150,10 @@ playWith libraries response replies reports = do
     <*> (reverse <$> readIORef stage.inquiries)
     <*> (reverse <$> readIORef stage.requests)
     <*> (map display . reverse <$> readIORef stage.events)
+    <*> readIORef stage.answers
+
+lastOf :: [a] -> Maybe a
+lastOf = foldl' (const Just) Nothing
 
 fenced :: Text -> Either Error Text
 fenced body = Right ("Here you go.\n```lean\n" <> body <> "\n```")
@@ -167,6 +190,8 @@ showInquiry = \case
   Inquiry.WellFormed statement -> "well-formed " <> Statement.toText statement
   Inquiry.Holds statement proof ->
     "holds " <> Statement.toText statement <> " by " <> Proof.toText proof
+  Inquiry.Fails statement proof ->
+    "fails " <> Statement.toText statement <> " by " <> Proof.toText proof
 
 tests :: [TestTree]
 tests =
@@ -207,6 +232,36 @@ tests =
         "requests"
         [True, True]
         (map (Text.isInfixOf "already imported: Mathlib." . (.text)) result.prompts)
+  , testCase "a refutation is checked as the negation and reported as refuted" $ do
+      result <-
+        play
+          Interaction.Allow
+          [stated, Right "It is false.\n```refutation\nintro h\nomega\n```"]
+          [screened, accepted]
+      case result.outcome of
+        Verification.Refuted {axioms} -> assertEqual "axioms" ["propext"] axioms
+        other -> assertFailure ("unexpected outcome " <> show other)
+      assertEqual
+        "second inquiry"
+        (Just True)
+        (Text.isPrefixOf "fails " . showInquiry <$> lastOf result.inquiries)
+      assertEqual "last event" (Just "refuted") (lastOf result.events)
+  , testCase "requests the agent makes during a verification turn are declined unasked" $ do
+      let command = Interaction.CommandApproval {command = Just "lean --version", reason = Nothing}
+      result <- playAsking [command] [] Interaction.Allow [stated, argued] [screened, accepted]
+      assertEqual "answers" [Interaction.Deny, Interaction.Deny] result.answers
+      assertEqual
+        "only the statement reaches the user"
+        [True]
+        [ case asked of
+            Interaction.StatementApproval {} -> True
+            _ -> False
+        | asked <- result.requests
+        ]
+      assertEqual "notices" 2 (length (filter (== "status") result.events))
+      case result.outcome of
+        Verification.Proved {} -> pure ()
+        other -> assertFailure ("unexpected outcome " <> show other)
   , testCase "a declined statement is never proved" $ do
       result <- play Interaction.Deny [stated, argued] [screened, accepted]
       case result.outcome of

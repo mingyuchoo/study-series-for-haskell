@@ -8,22 +8,30 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Draft (Stance)
+import Reasoning.Draft qualified as Draft
 import Reasoning.Library (Library)
 import Reasoning.Library qualified as Library
 import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 
 data Setback = Setback
-  { attempted :: Maybe Text
+  { attempted :: Maybe (Stance, Text)
   , report :: Text
   }
   deriving stock (Eq, Show)
 
+fenced :: Stance -> Text -> [Text]
+fenced stance body = ["```" <> Draft.label stance, body, "```"]
+
 block :: Text -> [Text]
-block body = ["```lean", body, "```"]
+block = fenced Draft.Affirmation
 
 paragraphs :: [[Text]] -> Text
 paragraphs = Text.intercalate "\n\n" . map (Text.intercalate "\n") . filter (not . null)
+
+unaided :: Text
+unaided = "- Do not use tools or run commands. Lean is run for you after you reply."
 
 available :: [Library] -> Text
 available = \case
@@ -44,6 +52,7 @@ formalize libraries claim objection =
       , "- The block contains only the proposition, such as: ∀ n : Nat, n + 0 = n"
       , available libraries
       , "- Do not write the theorem keyword, a name, a definition or a proof."
+      , unaided
       ]
     , maybe [] (\reason -> ["The previous attempt was rejected:", reason]) objection
     ]
@@ -59,7 +68,9 @@ prove libraries statement setback =
       , "- The block contains only the tactics that follow `by` in the proof of the proposition."
       , available libraries
       , "- Do not use sorry, new declarations or commands."
+      , unaided
+      , "- If the proposition is false, label the block refutation instead of lean and put in it only the tactics that follow `by` in the proof of ¬ (proposition)."
       ]
-    , maybe [] (maybe [] (("Previous attempt:" :) . block) . (.attempted)) setback
+    , maybe [] (maybe [] (("Previous attempt:" :) . uncurry fenced) . (.attempted)) setback
     , maybe [] (\failed -> ["The previous attempt was rejected:", failed.report]) setback
     ]

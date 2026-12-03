@@ -17,6 +17,7 @@ import Kernel.Event qualified as Event
 import Kernel.VerificationActivity (VerificationActivity)
 import Kernel.VerificationActivity qualified as Activity
 import Reasoning.Claim (Claim)
+import Reasoning.Draft (Stance)
 import Reasoning.Draft qualified as Draft
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
@@ -33,6 +34,7 @@ import Reasoning.Verdict qualified as Verdict
 
 data Outcome
   = Proved {statement :: Statement, proof :: Proof, axioms :: [Text]}
+  | Refuted {statement :: Statement, proof :: Proof, axioms :: [Text]}
   | Unverified {subject :: Maybe Statement, reason :: Text}
   | Abandoned Statement
   | Failed Error
@@ -43,7 +45,7 @@ data Verification
   | Screening {claim :: Claim, attempt :: Int, statement :: Statement}
   | Confirming {claim :: Claim, statement :: Statement}
   | Proving {statement :: Statement, attempt :: Int, setback :: Maybe Setback}
-  | Checking {statement :: Statement, attempt :: Int, proof :: Proof}
+  | Checking {statement :: Statement, attempt :: Int, stance :: Stance, proof :: Proof}
   | Concluded Outcome
   deriving stock (Eq, Show)
 
@@ -79,6 +81,8 @@ summary :: Outcome -> [VerificationActivity]
 summary = \case
   Proved {statement, axioms} ->
     [Activity.Verified {statement = Statement.toText statement, axioms}]
+  Refuted {statement, axioms} ->
+    [Activity.Refuted {statement = Statement.toText statement, axioms}]
   Unverified {subject, reason} ->
     [Activity.Unverified {subject = Statement.toText <$> subject, reason}]
   Abandoned statement -> [Activity.Abandoned {statement = Statement.toText statement}]
@@ -92,6 +96,16 @@ start claim = enter Formalizing {claim, attempt = 1, objection = Nothing}
 
 draft :: (Text -> Either Text a) -> Text -> Either Text a
 draft admit = maybe (Left Draft.missing) admit . Draft.extract
+
+argue :: Text -> Either Text (Stance, Proof)
+argue reply = case Draft.argument reply of
+  Nothing -> Left Draft.missing
+  Just (stance, body) -> (stance,) <$> Proof.admit body
+
+conclude :: Stance -> Statement -> Proof -> [Text] -> Outcome
+conclude = \case
+  Draft.Affirmation -> \statement proof axioms -> Proved {statement, proof, axioms}
+  Draft.Refutation -> \statement proof axioms -> Refuted {statement, proof, axioms}
 
 reformalize :: Claim -> Int -> Text -> (Verification, [Event])
 reformalize claim attempt reason
@@ -120,17 +134,20 @@ step state signal = case (state, signal) of
   (Confirming {statement}, Approved) ->
     enter Proving {statement, attempt = 1, setback = Nothing}
   (Confirming {statement}, Declined) -> enter (Concluded (Abandoned statement))
-  (Proving {statement, attempt}, Drafted reply) -> case draft Proof.admit reply of
-    Right proof -> enter Checking {statement, attempt, proof}
+  (Proving {statement, attempt}, Drafted reply) -> case argue reply of
+    Right (stance, proof) -> enter Checking {statement, attempt, stance, proof}
     Left reason ->
       reprove statement attempt Setback {attempted = Nothing, report = reason}
-  (Checking {statement, attempt, proof}, Checked report) -> case Policy.judge report of
-    Verdict.Verified {axioms} -> enter (Concluded Proved {statement, proof, axioms})
+  (Checking {statement, attempt, stance, proof}, Checked report) -> case Policy.judge report of
+    Verdict.Verified {axioms} -> enter (Concluded (conclude stance statement proof axioms))
     Verdict.Rejected reason ->
       reprove
         statement
         attempt
-        Setback {attempted = Just (Proof.toText proof), report = Policy.explain reason}
+        Setback
+          { attempted = Just (stance, Proof.toText proof)
+          , report = Policy.explain reason
+          }
   _ -> (state, [])
 
 need :: [Library] -> Verification -> Need
@@ -139,7 +156,8 @@ need libraries = \case
   Screening {statement} -> Check (Inquiry.WellFormed statement)
   Confirming {claim, statement} -> Confirm {claim, statement}
   Proving {statement, setback} -> Draft (Request.prove libraries statement setback)
-  Checking {statement, proof} -> Check (Inquiry.Holds statement proof)
+  Checking {statement, stance = Draft.Affirmation, proof} -> Check (Inquiry.Holds statement proof)
+  Checking {statement, stance = Draft.Refutation, proof} -> Check (Inquiry.Fails statement proof)
   Concluded concluded -> Done concluded
 
 run :: Claim -> [Signal] -> (Verification, [Event])

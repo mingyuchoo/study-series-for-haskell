@@ -11,6 +11,7 @@ data Stage = Formalizing | Screening | Confirming | Proving | Checking
 data VerificationActivity
   = Progress {stage :: Stage, attempt :: Int, limit :: Int}
   | Verified {statement :: Text, axioms :: [Text]}
+  | Refuted {statement :: Text, axioms :: [Text]}
   | Unverified {subject :: Maybe Text, reason :: Text}
   | Abandoned {statement :: Text}
   deriving stock (Eq, Show)

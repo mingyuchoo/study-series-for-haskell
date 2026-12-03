@@ -471,7 +471,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 N1~N6을 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Verifier` 역할과 `VerifyClaim` 컨텍스트, `lean`을 실행하는 어댑터 `LeanCheck`, TUI 명령 `/prove`·`/proof`, 그리고 Lake 프로젝트의 빌드된 라이브러리(Mathlib 등)를 가져와 쓰는 설정(N6, 14.11). 상주 프로세스와 두 번째 백엔드는 측정 결과에 따라 **보류했다**(14.11). 1~13절의 채팅 에이전트(신경망 쪽) 위에 기호 검증기를 얹어 신경-기호 에이전트로 만든다. 첫 기호 백엔드는 Lean 4다.
 
-검증된 범위: 가짜 에이전트 런타임과 실제 Lean 4.36.0(코어, 그리고 Mathlib v4.36.0)으로 전체 흐름을 가상 터미널에서 확인했다. **실제 `claude`·`codex`·`agy` 계정으로는 확인하지 않았다**(13절 1번).
+검증된 범위: 가짜 에이전트 런타임과 실제 Lean 4.36.0(코어, 그리고 Mathlib v4.36.0)으로 전체 흐름을 가상 터미널에서 확인했다. 실제 `claude` 계정(Claude Code 2.1.335)으로 `/prove`를 세 번 돌려 확인했다(2026-12-04): 코어 Lean에서 참인 주장 → 첫 시도에 `Verified`, Mathlib에서 실수 부등식 → 첫 시도에 `Verified`(`nlinarith`), 거짓 주장("모든 자연수는 짝수") → 3회 시도 후 `Unverified`. 거짓 주장에서 모델은 첫 시도부터 반례를 들어 증명할 수 없다고 답했지만 "반증됨" 결과가 없어 시도 횟수를 모두 썼다. 이를 계기로 반증 경로를 넣었고(14.12), 같은 주장을 다시 돌려 첫 시도에 `Refuted`가 나오는 것을 확인했다. 실제 `agy` 계정(Antigravity)으로도 두 번 돌렸다(2026-12-04): 참인 주장 → 첫 시도에 `Verified`, 거짓 주장 → `Refuted`. 단, Antigravity는 증명을 쓰는 턴에서 스스로 `lean`을 실행하려고 명령 승인을 요청했다. 승인 요청에 답하지 않으면 턴이 300초 뒤 시간 초과로 끝나고, 거절하면 그 시도는 블록 없는 답으로 소진된 뒤 다음 시도에서 반증이 통과했다(14.10의 11번, 이후 고침). 실제 `codex` 계정(codex-cli 0.173.0)으로도 세 번 돌렸다(2026-12-04, 도구 요청 자동 거절을 넣은 뒤): 코어 Lean에서 참인 주장 → 첫 시도에 `Verified`(`omega`), 거짓 주장 → 첫 시도에 `Refuted`, Mathlib에서 실수 부등식 → 첫 시도에 `Verified`(`nlinarith`). 도구 요청은 없었다. 그 뒤 Antigravity도 Mathlib에서 같은 실수 부등식을 돌려 도구 요청 없이 첫 시도에 `Verified`가 나왔다. 세 런타임 모두 명제 승인은 시험 스크립트가 눌렀고, 사람이 화면을 보며 쓴 것은 아니다.
 
 ### 14.1 목표와 범위
 
@@ -765,6 +765,7 @@ VerifyClaim.run
 8. **픽스처와 조립기의 연결**: 픽스처는 `assemble`과 같은 모양의 소스를 손으로 써서 녹화했다. 조립기를 바꾸면 픽스처를 다시 녹화해야 한다. `lean-test`가 조립기 출력을 실제 Lean에 넣어 보므로 어긋나면 거기서 드러난다.
 9. **검사 중 취소**: `runOperation`이 취소 신호와 경쟁시키므로 Ctrl-C는 작업 스레드에 비동기 예외로 전달되고 범위 해제가 `lean`을 정리하게 되어 있다. 정상 종료 후 남은 프로세스가 없는 것은 확인했지만, **검사 도중 Ctrl-C를 누르는 경우는 따로 시험하지 않았다.**
 10. **전체 제한 시간 없음**: 에이전트 턴(300초)과 검사(30초)마다 제한이 있을 뿐 `/prove` 전체에는 없다. 최악의 경우 턴 5회와 검사 5회를 모두 기다린다.
+11. **검증 턴의 도구 사용**: 런타임이 도구를 가진 채로 형식화·증명 턴을 돌기 때문에 에이전트가 직접 `lean`을 실행해 보려 한다(Antigravity에서 관찰). 판정은 여전히 하네스의 검사만으로 정해지므로 건전성 문제는 아니지만, 승인 대화상자가 끼어들고 거절하면 시도 한 번이 소진된다. **해결**: 두 요청문에 "도구를 쓰거나 명령을 실행하지 말라. Lean은 답한 뒤 하네스가 실행한다"를 넣었고, `VerifyClaim`은 검증 턴 동안 에이전트의 모든 요청(도구·명령·파일 변경·질문)을 사용자에게 묻지 않고 거절하며 `Status` 이벤트로 알린다. 사용자에게 가는 요청은 명제 승인뿐이다. 고친 뒤 Antigravity로 같은 거짓 주장을 다시 돌려 도구 요청 없이 첫 시도에 `Refuted`가 나왔다. 실제 런타임에서 자동 거절이 일어나는 경우는 관찰하지 못했고 가짜 역할 테스트로만 확인했다. 런타임 쪽에서 도구를 아예 끄지는 않았다.
 7. **Antigravity 세션**: 형식화·증명 요청이 같은 대화에 섞인다. 검증용 턴을 별도 세션으로 뗄지 정해야 한다.
 
 ### 14.11 N6: 라이브러리 가져오기 (Mathlib)
@@ -810,3 +811,22 @@ VerifyClaim.run
 - 실제 Mathlib으로 확인: 실수 명제의 형식 검사, `positivity` 증명 검증, 실패 위치가 증명 줄로 환산됨, `decide +native`는 Lean 오류 없이 통과하지만 공리 목록에 `claim._native.decide.ax_1_1`이 들어가 허용 목록 검사에서 거부됨, 격리 안에서 프로젝트의 `lean-toolchain`을 읽지 못함.
 - **하지 않은 것**: 프로젝트 빌드(사용자가 `lake build`나 `lake exe cache get`을 미리 해야 한다). 프로젝트의 `leanOptions`(`relaxedAutoImplicit` 등) 적용. `LEAN_PATH` 없이 모듈 위치를 넘기는 새 Lake 캐시 배치 지원. Mathlib 전술이 금지 토큰에 걸리는 경우의 조사(예: `set_option … in`, `notation` 계열은 계속 거부된다). 메모리 한도 16384 MiB가 무거운 증명에 충분한지.
 - 네트워크를 쓰는 전술(`polyrith`, `exact?`의 원격 검색 등)은 격리 안에서 실패한다. 의도한 동작이다.
+
+### 14.12 반증 (`Refuted`)
+
+거짓 주장에 대해 "증명 실패"와 "거짓임이 확인됨"을 구분한다. 에이전트가 거짓이라고 **말하는 것**은 검증이 아니므로, 부정 명제의 증명을 Lean이 받아들였을 때만 `Refuted`다.
+
+| 위치 | 내용 |
+| --- | --- |
+| `Reasoning.Draft` | `Stance = Affirmation \| Refutation`. `argument`는 답변의 마지막 표시 블록을 고른다: `lean`·`lean4`는 증명, `refutation`은 반증. 명제를 뽑는 `extract`는 `refutation` 블록을 보지 않는다 |
+| `Reasoning.Request.prove` | 규칙 한 줄 추가: 명제가 거짓이면 블록 표시를 `refutation`으로 하고 `¬ (명제)`의 증명 전술을 넣는다. 재시도 요청문은 이전 시도를 그 표시 그대로 보여 준다 |
+| `Reasoning.Inquiry` | `Fails Statement Proof` 추가 |
+| `Reasoning.Verification` | `Checking`에 `stance`. 결과 `Refuted {statement, proof, axioms}`. 판정(`Policy.judge`)·금지 토큰·시도 횟수는 증명과 같다. 한 주장 안에서 반증이 거부된 뒤 증명으로(또는 그 반대로) 바꿔 시도할 수 있다 |
+| `LeanProtocol.assemble` | `theorem claim :` 아래에 `¬ (` · 명제(한 단계 더 들여쓰기) · `)`를 놓는다. 본문 줄 번호 계산은 같은 함수를 쓴다 |
+| `Kernel.VerificationActivity` | `Refuted {statement, axioms}` |
+| 화면 | `✘ Refuted · 명제 · Lean checked a proof of the negation · 공리`(굵은 밝은 노랑). `/proof`는 `¬ (명제)`와 그 증명을 보여 준다 |
+
+- 명제는 여전히 하네스가 소유하고(D12) 사용자가 승인한 것(D13)이므로, `¬ (명제)`도 하네스가 조립한다. 에이전트는 무엇을 부정할지 고르지 못한다.
+- `Refuted`는 **승인한 명제**가 거짓이라는 뜻이다. 형식화가 주장과 어긋났다면(예: 주장은 참인데 명제를 너무 강하게 옮김) 반증된 것은 명제이지 주장이 아니다. 승인 단계가 이 차이를 막는 유일한 장치다.
+- 확인: `reasoning-test` 70건, `protocol-test` 103건, `application-test` 22건, `presentation-test` 76건, `lean-test` 15건(Mathlib 지정 시 20건). 실제 Lean으로 참인 명제의 반증이 거부되는 것, 가짜 런타임(`FAKE_SCENARIO=refute`)과 실제 Claude 계정으로 "모든 자연수는 짝수"가 첫 시도에 `Refuted`가 되는 것을 확인했다.
+- 하지 않은 것: 반례 값 자체를 따로 뽑아 보여 주기. 참도 거짓도 증명하지 못한 경우의 구분(지금처럼 `Unverified`).

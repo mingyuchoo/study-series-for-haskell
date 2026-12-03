@@ -55,11 +55,41 @@ tests =
             Request.prove
               []
               stated
-              (Just Setback {attempted = Just "omega", report = "line 2, column 2: failed"})
+              ( Just
+                  Setback
+                    { attempted = Just (Draft.Affirmation, "omega")
+                    , report = "line 2, column 2: failed"
+                    }
+              )
         )
           <$> statement
       assertEqual "previous proof" (Just "omega") (Draft.extract text)
       assertBool "report" (contains "line 2, column 2: failed" text)
+  , testCase "both requests tell the agent not to use tools" $ do
+      asked <- (\claimed -> Request.formalize [] claimed Nothing) <$> claim
+      wanted <- (\stated -> Request.prove [] stated Nothing) <$> statement
+      assertBool "statement request" (contains "Do not use tools or run commands." asked)
+      assertBool "proof request" (contains "Do not use tools or run commands." wanted)
+  , testCase "the proof request explains how to refute a false proposition" $ do
+      text <- (\stated -> Request.prove [] stated Nothing) <$> statement
+      assertBool "label" (contains "label the block refutation instead of lean" text)
+      assertEqual
+        "no refutation block yet"
+        (Just (Draft.Affirmation, "∀ n : Nat, n + 0 = n"))
+        (Draft.argument text)
+  , testCase "a retry after a refutation shows it under its own label" $ do
+      text <-
+        ( \stated ->
+            Request.prove
+              []
+              stated
+              (Just Setback {attempted = Just (Draft.Refutation, "intro h"), report = "failed"})
+        )
+          <$> statement
+      assertEqual
+        "previous refutation"
+        (Just (Draft.Refutation, "intro h"))
+        (Draft.argument text)
   , testCase "a proof retry without an admitted proof carries only the report" $ do
       text <-
         ( \stated ->
