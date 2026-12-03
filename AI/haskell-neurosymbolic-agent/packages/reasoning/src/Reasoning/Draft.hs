@@ -3,6 +3,7 @@ module Reasoning.Draft
   , extract
   , argument
   , fenced
+  , definitions
   , label
   , missing
   ) where
@@ -56,6 +57,11 @@ labelled reply = [(stance, body) | (opened, body) <- fenced reply, Just stance <
 
 extract :: Text -> Maybe Text
 extract = fmap snd . final . filter ((== Affirmation) . fst) . labelled
+
+definitions :: Text -> Maybe Text
+definitions reply = case reverse [body | (opened, body) <- fenced reply, opened == "definitions"] of
+  block : _ -> Just block
+  [] -> Nothing
 
 argument :: Text -> Maybe (Stance, Text)
 argument = final . labelled

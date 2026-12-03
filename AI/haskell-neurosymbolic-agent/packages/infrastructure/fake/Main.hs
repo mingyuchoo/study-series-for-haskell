@@ -365,6 +365,16 @@ claudeTurn arguments = do
             "Yes, it is.\n\n```claim\n∀ a b : Nat, a + b = b + a\n:= by\nintro a b\nomega\n```\n\n```claim\n∀ n : Nat, n = 0\n:= by\nintro n\nomega\n```\n"
       textDelta reply
       claudeResult True reply
+    "model" -> do
+      let asked = case user of
+            String text -> text
+            _ -> Text.empty
+          reply
+            | "Formalize" `Text.isPrefixOf` asked =
+                "```definitions\ndef double (n : Nat) : Nat := n + n\n```\n```lean\n∀ n : Nat, double n = 2 * n\n```"
+            | otherwise = "```lean\nintro n\nunfold double\nomega\n```"
+      textDelta reply
+      claudeResult True reply
     "refute" -> do
       let asked = case user of
             String text -> text

@@ -8,6 +8,7 @@ import Kernel.Event qualified as Event
 import Kernel.VerificationActivity qualified as Activity
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Diagnostic (Diagnostic (..))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry qualified as Inquiry
@@ -130,6 +131,35 @@ tests =
       case Verification.need [] state of
         Verification.Draft _ -> pure ()
         _ -> assertFailure "expected another draft request"
+  , testCase "definitions travel with the statement to the check and the outcome" $ do
+      let formalized =
+            Verification.Drafted
+              "```definitions\ndef double (n : Nat) : Nat := n + n\n```\n```lean\n∀ n : Nat, double n = 2 * n\n```"
+          given statement = Definitions.toText <$> Statement.definitions statement
+          source = Just "def double (n : Nat) : Nat := n + n"
+      (screening, _) <- run [formalized]
+      case Verification.need [] screening of
+        Verification.Check (Inquiry.WellFormed statement) ->
+          assertEqual "screened with definitions" source (given statement)
+        _ -> assertFailure "expected a well-formedness check"
+      (confirming, _) <- run [formalized, clean]
+      case Verification.need [] confirming of
+        Verification.Confirm {statement} -> assertEqual "confirmed with definitions" source (given statement)
+        _ -> assertFailure "expected a confirmation"
+      (state, events) <- run [formalized, clean, Verification.Approved, proofReply, proved]
+      case Verification.outcome state of
+        Just Verification.Proved {statement} -> assertEqual "proved with definitions" source (given statement)
+        _ -> assertFailure "expected a proved outcome"
+      assertEqual "last event" (Just "verified") (lastOf events)
+  , testCase "definitions that the policy refuses send the claim back for another statement" $ do
+      (state, events) <-
+        run
+          [ Verification.Drafted
+              "```definitions\naxiom cheat : 1 = 2\n```\n```lean\n1 = 2\n```"
+          ]
+      text <- draftOf state
+      assertBool "objection" ("axiom" `Text.isInfixOf` text)
+      assertEqual "events" ["Formalizing 1/2", "Formalizing 2/2"] events
   , testCase "an approved statement is proved and checked" $ do
       (checking, _) <- run toChecking
       case Verification.need [] checking of

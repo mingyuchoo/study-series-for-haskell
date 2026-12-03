@@ -17,6 +17,7 @@ import Kernel.Event qualified as Event
 import Kernel.VerificationActivity (VerificationActivity)
 import Kernel.VerificationActivity qualified as Activity
 import Reasoning.Claim (Claim)
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Draft (Stance)
 import Reasoning.Draft qualified as Draft
 import Reasoning.Inquiry (Inquiry)
@@ -80,13 +81,35 @@ activity = \case
 summary :: Outcome -> [VerificationActivity]
 summary = \case
   Proved {statement, axioms} ->
-    [Activity.Verified {statement = Statement.toText statement, axioms}]
+    [ Activity.Verified
+        { statement = Statement.toText statement
+        , axioms
+        , modelled = modelled statement
+        }
+    ]
   Refuted {statement, axioms} ->
-    [Activity.Refuted {statement = Statement.toText statement, axioms}]
+    [ Activity.Refuted
+        { statement = Statement.toText statement
+        , axioms
+        , modelled = modelled statement
+        }
+    ]
   Unverified {subject, reason} ->
     [Activity.Unverified {subject = Statement.toText <$> subject, reason}]
   Abandoned statement -> [Activity.Abandoned {statement = Statement.toText statement}]
   Failed _ -> []
+
+modelled :: Statement -> Bool
+modelled statement = case Statement.definitions statement of
+  Just _ -> True
+  Nothing -> False
+
+formal :: Text -> Either Text Statement
+formal reply = do
+  statement <- draft Statement.admit reply
+  case Draft.definitions reply of
+    Nothing -> Right statement
+    Just body -> (`Statement.define` statement) <$> Definitions.admit body
 
 enter :: Verification -> (Verification, [Event])
 enter state = (state, activity state)
@@ -127,7 +150,7 @@ step state signal = case (state, signal) of
     either
       (reformalize claim attempt)
       (\statement -> enter Screening {claim, attempt, statement})
-      (draft Statement.admit reply)
+      (formal reply)
   (Screening {claim, attempt, statement}, Checked report) -> case Policy.screen report of
     [] -> enter Confirming {claim, statement}
     failures -> reformalize claim attempt (Policy.feedback failures)

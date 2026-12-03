@@ -5,6 +5,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Draft qualified as Draft
 import Reasoning.Library qualified as Library
 import Reasoning.Request (Setback (..))
@@ -65,6 +66,24 @@ tests =
           <$> statement
       assertEqual "previous proof" (Just "omega") (Draft.extract text)
       assertBool "report" (contains "line 2, column 2: failed" text)
+  , testCase "the formalization request explains the definitions block" $ do
+      asked <- (\claimed -> Request.formalize [] claimed Nothing) <$> claim
+      assertBool "label" (contains "fenced code block labelled definitions" asked)
+      assertBool "faithful" (contains "not about the original code" asked)
+  , testCase "the proof request shows the definitions the proposition is about" $ do
+      let defined = do
+            given <- Definitions.admit "def double (n : Nat) : Nat := n + n"
+            Statement.define given <$> Statement.admit "∀ n : Nat, double n = 2 * n"
+      case defined of
+        Right stated -> do
+          let text = Request.prove [] stated Nothing
+          assertBool "definitions" (contains "def double (n : Nat) : Nat := n + n" text)
+          assertBool "fixed" (contains "cannot be changed" text)
+          assertEqual
+            "the proposition is still the last lean block"
+            (Just "∀ n : Nat, double n = 2 * n")
+            (Draft.extract text)
+        Left reason -> assertFailure (Text.unpack reason)
   , testCase "both requests tell the agent not to use tools" $ do
       asked <- (\claimed -> Request.formalize [] claimed Nothing) <$> claim
       wanted <- (\stated -> Request.prove [] stated Nothing) <$> statement

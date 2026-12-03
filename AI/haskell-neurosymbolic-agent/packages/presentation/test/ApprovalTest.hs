@@ -7,7 +7,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Presentation.Approval qualified as Approval
 import Test.Tasty (TestTree)
-import Test.Tasty.HUnit (assertEqual, testCase)
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
 question :: Bool -> [Text] -> Question
 question multiSelect options = Question {id = "q", text = "Pick?", options, multiSelect}
@@ -58,9 +58,30 @@ tests =
         ( Approval.describe
             Interaction.StatementApproval
               { claim = "n + 0 = n"
+              , definitions = Nothing
               , statement = "∀ n : Nat,\n  n + 0 = n"
               }
         )
+      let modelled =
+            Interaction.StatementApproval
+              { claim = "double doubles"
+              , definitions = Just "def double (n : Nat) : Nat :=\n  n + n"
+              , statement = "∀ n : Nat, double n = 2 * n"
+              }
+      assertEqual
+        "definitions"
+        [ "Statement to prove"
+        , "  claim: double doubles"
+        , "  definitions (the statement is about these, not your original code):"
+        , "    def double (n : Nat) : Nat :="
+        , "      n + n"
+        , "  statement:"
+        , "    ∀ n : Nat, double n = 2 * n"
+        ]
+        (Approval.describe modelled)
+      assertBool
+        "the question names the definitions"
+        ("Do these definitions and this statement" `Text.isPrefixOf` Approval.prompt modelled)
       assertEqual "ordinary text is unchanged" "héllo 세계 😀" (Approval.reveal "héllo 세계 😀")
       assertEqual
         "subject"

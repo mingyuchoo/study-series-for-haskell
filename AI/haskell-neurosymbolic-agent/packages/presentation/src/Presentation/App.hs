@@ -63,7 +63,9 @@ import Presentation.ToolNames qualified as ToolNames
 import Presentation.Transcript qualified as Transcript
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Proof qualified as Proof
+import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verification (Outcome)
 import Reasoning.Verification qualified as Verification
@@ -752,15 +754,24 @@ turnFinished model = \case
       settled = model {conversation, reply = closeReply model.reply}
   Left reason -> reportError model {reply = closeReply model.reply} reason
 
+given :: Statement -> Text
+given = maybe "" ((<> "\n\n") . Definitions.toText) . Statement.definitions
+
 verificationFinished :: Model -> Either Error (Conversation, Outcome) -> Model
 verificationFinished model = \case
   Left reason -> reportError settled reason
   Right (conversation, outcome) -> case outcome of
     Verification.Proved {statement, proof} ->
-      continued {proved = Just (Statement.toText statement, Proof.toText proof)}
+      continued
+        { proved = Just (given statement <> Statement.toText statement, Proof.toText proof)
+        }
     Verification.Refuted {statement, proof} ->
       continued
-        { proved = Just ("¬ (" <> Statement.toText statement <> ")", Proof.toText proof)
+        { proved =
+            Just
+              ( given statement <> "¬ (" <> Statement.toText statement <> ")"
+              , Proof.toText proof
+              )
         }
     Verification.Failed reason -> reportError continued reason
     Verification.Unverified {} -> continued

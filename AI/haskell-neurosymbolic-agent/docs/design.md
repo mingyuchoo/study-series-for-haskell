@@ -482,7 +482,7 @@ N1~N6을 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Ver
 | 명령 `/prove <주장>`, 그리고 일반 대화 답변에 든 주장의 자동 검사(14.13) | 답변 속 주장을 하네스가 스스로 찾아내는 일 |
 | 기본은 코어 Lean(`import` 없음): `decide`·`omega`·`simp`·`grind` 등. 설정하면 Lake 프로젝트의 빌드된 모듈을 가져온다(N6) | 프로젝트를 빌드·갱신하는 일(`lake build`, 캐시 내려받기) |
 | 검사마다 `lean` 프로세스 하나 | 상주 프로세스(Lean REPL, LSP) |
-| 명제 하나 + 증명 하나 | 보조 정리, 정의 추가, 여러 명제 |
+| 명제 하나 + 증명 하나, 필요하면 명제가 말하는 Lean 정의(14.15) | 보조 정리, 여러 명제 |
 | 실패 시 오류를 되먹여 재시도 | 증명 탐색(전술 단위 상호작용), 반례 생성 |
 | Lean 백엔드 하나 | SMT 솔버·규칙 엔진 등 다른 백엔드 |
 
@@ -909,3 +909,60 @@ VerifyClaim.run
 - 테스트: `application-test`의 `checked turn` 11건(같은 세션으로 되묻는지, 되묻는 턴의 글이 화면에 안 나가는지, 요청이 거절되는지, `none`, 실패, 블록이 이미 있으면 되묻지 않는지), `reasoning-test` 82건.
 - 하지 않은 것: 되물음에 든 시간과 토큰 측정. Antigravity로 되묻기 확인. 되물은 답이 `none`도 블록도 아닐 때의 별도 처리(지금은 블록이 없으면 조용히 끝난다).
 - 남는 한계: 되물어도 명제를 고르는 것은 여전히 모델이다. `Lean-checked`의 의미(14.13)는 달라지지 않는다.
+
+### 14.15 코드에 대한 주장: 정의를 포함하는 `/prove`
+
+수학 밖의 주장 가운데 **순수 함수의 성질**을 다룬다. Lean은 Lean으로 쓴 것만 증명하므로, 에이전트가 코드를 Lean 정의로 옮기고 그 정의에 대한 명제를 증명한다.
+
+**보증 범위**: Lean이 보증하는 것은 "승인한 Lean 정의가 그 성질을 만족한다"까지다. 정의가 원래 코드와 같은지는 보증하지 않는다. 그 고리는 사용자의 승인뿐이고(D13의 확장), 결과 줄에 항상 `about the Lean definitions you confirmed, not the original code`를 붙인다.
+
+| # | 결정 | 근거 |
+| --- | --- | --- |
+| D20 | **정의도 하네스가 소유한다.** 에이전트는 형식화 단계에서 `definitions` 블록과 `lean` 블록(명제)을 내고, 승인 뒤에는 정의를 바꿀 수 없다. 증명 요청문은 정의를 보여 주기만 한다. | D12와 같다. 증명이 막힐 때 정의를 쉬운 것으로 바꾸는 것을 막는다. |
+| D21 | 정의에는 **별도의 허용 목록**을 쓴다. `def`·`abbrev`·`structure`·`inductive`·`class`·`instance`·`deriving`·`mutual`·`end`만 풀고 나머지 금지 토큰은 그대로다. | `theorem`·`axiom`·`sorry`·`partial`·`unsafe`·`implemented_by`·`opaque`·`notation`·`set_option`·`#명령`이 계속 막힌다. `partial`이 막히므로 모든 함수의 종료성을 Lean이 확인한다. |
+| D22 | 자동 검사(14.13)에는 **넣지 않는다.** | 승인 없이 정의까지 모델이 고르면 실제 코드보다 쉬운 모델을 만들어 통과시켜도 `Lean-checked`가 뜬다. |
+
+| 위치 | 내용 |
+| --- | --- |
+| `Reasoning.Definitions` | 값 객체. `admit`은 `Policy.examineWith Policy.definitionWords`(상한 16 KiB) |
+| `Reasoning.Statement` | 명제가 자기 정의를 지닌다: `define`, `definitions`. `toText`는 명제만 돌려준다. 그래서 상태 머신·`Inquiry`·결과 타입은 바뀌지 않았다 |
+| `Reasoning.Draft.definitions` | 답변의 마지막 `definitions` 블록 |
+| `Reasoning.Request` | 형식화 요청문에 정의 블록 규칙(허용 키워드, 전함수, 충실한 번역). 증명 요청문은 정의를 "이미 범위에 있고 바꿀 수 없다"며 보여 준다 |
+| `Reasoning.Verification` | 형식화 답에서 명제와 정의를 함께 받아들인다. 정의가 정책에 걸리면 형식화 재시도 |
+| `LeanProtocol.assemble` | `import` 줄 → 정의 → `#check` 또는 `theorem claim`. `Source`에 `preludeLine`·`preludeLength`. 정의 안의 진단은 정의 기준 줄 번호와 `in the definitions:` 머리말로 환산한다 |
+| `Interaction.StatementApproval` | `definitions :: Maybe Text` 추가. 대화상자가 정의를 명제 위에 보이고 질문이 "Do these definitions and this statement say what you meant?"로 바뀐다 |
+| `VerificationActivity` | `Verified`·`Refuted`에 `modelled :: Bool` |
+| `/proof` | 정의, 명제, 증명을 함께 보여 준다 |
+
+판정은 그대로다. `#print axioms claim`이 정의가 의존하는 공리까지 따라가므로 정의 쪽에서 들어온 공리도 허용 목록 검사에 걸린다.
+
+**확인**
+
+- 실제 Lean(`lean-test`): 삽입 정렬의 `place`가 길이를 1 늘린다는 성질이 검증되고, "정렬 결과는 입력과 같다"는 거짓 성질이 반증된다. 종료하지 않는 정의(`def loop n := loop (n + 1)`)는 형식 검사에서 `in the definitions:` 진단으로 걸린다.
+- 실제 Claude 계정(2026-12-04):
+
+| 주장 | 정의 | 결과 |
+| --- | --- | --- |
+| Haskell `rev`가 `rev (rev xs) = xs`를 만족한다 | 원본과 같은 모양의 `def rev` | 첫 시도에 `Verified` |
+| Haskell `dedup`이 리스트 길이를 바꾸지 않는다 (거짓) | 종료성을 위해 **연료 인자를 넣은** `dedupFuel`과 `dedup` | 첫 시도에 `Refuted` |
+
+두 번째 경우가 이 경로의 한계를 보여 준다. 원본은 구조적 재귀가 아니라서 모델이 연료를 쓰는 다른 모양으로 옮겼다. 반증된 것은 그 Lean 정의이고, 원본과 같은 함수인지는 대화상자에서 사람이 판단했어야 한다(시험에서는 스크립트가 승인했다).
+
+- 테스트: `reasoning-test` 91건(`definitions` 5건 등), `protocol-test` 105건, `lean-test` 18건(Mathlib 지정 시 23건), `presentation-test` 77건. 가짜 런타임 시나리오 `FAKE_SCENARIO=model`.
+
+**한계와 하지 않은 것**
+
+- 코어 Lean에 이미 있는 이름(`insert`, `sort` 등)으로 정의하면 모호성 오류가 난다. 요청문에 따로 알리지 않았고, 형식 검사 오류가 에이전트에게 돌아가 다시 시도하게 될 뿐이다.
+- `instance`를 허용하므로 정의가 `+` 같은 표기의 뜻을 바꿀 수 있다. 승인 대화상자에 그대로 보이지만 놓치기 쉽다.
+- 입출력, 가변 상태, 동시성, 성능, 부동소수점, 정수 넘침은 대상이 아니다.
+- 정의에 대한 반례 탐색(2단계)과 실제 코드와 모델의 비교 실행(3단계)은 하지 않았다.
+- 같은 두 주장을 Codex와 Antigravity로도 돌렸다(2026-12-04, 코어 Lean):
+
+| 런타임 | `rev (rev xs) = xs` (참) | `dedup`은 길이를 바꾸지 않는다 (거짓) |
+| --- | --- | --- |
+| Claude | 첫 시도에 `Verified` | 첫 시도에 `Refuted` (연료 인자를 쓴 정의) |
+| Antigravity | 첫 시도에 `Verified`, 공리 없음 (다형 `rev {α}` 정의, 보조 사실을 증명 안에서 직접 세움) | `Refuted` (`termination_by`·`decreasing_by`로 종료성을 증명한 정의) |
+| Codex | 정의는 원본과 같았으나 **3회 모두 증명 실패 → `Unverified`** (코어 Lean에 없는 `List.reverseRecOn` 등을 씀) | 정의 없이 "이 등식을 만족하는 모든 함수 `dedup`에 대해…"라는 명제로 옮겼고, 반증을 시도하지 않고 증명만 3회 실패 → `Unverified` |
+
+  Codex의 두 경우 모두 하네스는 틀린 증명을 통과시키지 않았다. 참인 성질이 `Unverified`로 남은 것은 모델의 증명 능력 문제이고, `Unverified`가 "거짓"을 뜻하지 않는다는 점이 여기서도 드러난다. 같은 코드를 세 런타임이 서로 다른 모양(연료, `termination_by`, 함수에 대한 전칭)으로 옮겼다는 것도 승인 단계가 왜 필요한지 보여 준다.
+- `/prove`는 한 줄 입력이라 긴 코드를 주장에 넣기 어렵다(주장 상한 4 KiB).

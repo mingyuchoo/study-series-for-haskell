@@ -17,6 +17,7 @@ import Kernel.Event (Event)
 import Kernel.Event qualified as Event
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
@@ -62,6 +63,7 @@ confirm operator claim statement =
     <$> operator.respond
       Interaction.StatementApproval
         { claim = Claim.toText claim
+        , definitions = Definitions.toText <$> Statement.definitions statement
         , statement = Statement.toText statement
         }
 

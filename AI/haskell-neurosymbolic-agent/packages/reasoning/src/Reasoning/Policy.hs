@@ -2,6 +2,9 @@ module Reasoning.Policy
   ( Objection (..)
   , allowedAxioms
   , forbiddenWords
+  , definitionWords
+  , maxDefinitionsBytes
+  , examineWith
   , maxClaimBytes
   , maxStatementBytes
   , maxProofBytes
@@ -97,6 +100,19 @@ forbiddenWords =
   , "attribute"
   ]
 
+definitionWords :: [Text]
+definitionWords =
+  [ "def"
+  , "abbrev"
+  , "instance"
+  , "structure"
+  , "inductive"
+  , "class"
+  , "deriving"
+  , "mutual"
+  , "end"
+  ]
+
 blockComment :: Text
 blockComment = "/-"
 
@@ -108,6 +124,9 @@ maxClaimBytes = 4 * 1024
 
 maxStatementBytes :: Int
 maxStatementBytes = 4 * 1024
+
+maxDefinitionsBytes :: Int
+maxDefinitionsBytes = 16 * 1024
 
 maxProofBytes :: Int
 maxProofBytes = 64 * 1024
@@ -137,17 +156,25 @@ hasCommand text =
     (Text.zip text (Text.drop 1 text))
 
 forbidden :: [Text] -> Text -> [Text]
-forbidden marks text =
-  sort (nub (filter (`elem` forbiddenWords) (wordsOf text)))
+forbidden = forbiddenExcept []
+
+forbiddenExcept :: [Text] -> [Text] -> Text -> [Text]
+forbiddenExcept permitted marks text =
+  sort (nub (filter refused (wordsOf text)))
     <> filter (`Text.isInfixOf` text) (blockComment : marks)
     <> [commandMark | hasCommand text]
+  where
+    refused word = word `elem` forbiddenWords && word `notElem` permitted
 
 isUnprintable :: Char -> Bool
 isUnprintable character =
   (character < ' ' && character `notElem` ['\n', '\t']) || character == '\DEL'
 
 examine :: Int -> [Text] -> Text -> Either Objection Text
-examine limit marks text
+examine = examineWith []
+
+examineWith :: [Text] -> Int -> [Text] -> Text -> Either Objection Text
+examineWith permitted limit marks text
   | Text.null (Text.strip cleaned) = Left Blank
   | lengthWord8 cleaned > limit = Left (Oversized limit)
   | Text.any isUnprintable cleaned = Left Unprintable
@@ -155,7 +182,7 @@ examine limit marks text
   | otherwise = Right cleaned
   where
     cleaned = Text.filter (/= '\r') text
-    found = forbidden marks cleaned
+    found = forbiddenExcept permitted marks cleaned
 
 describe :: Objection -> Text
 describe = \case

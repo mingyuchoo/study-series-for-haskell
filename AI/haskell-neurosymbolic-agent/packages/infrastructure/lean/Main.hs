@@ -25,6 +25,7 @@ import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
 import Kernel.VerificationActivity qualified as Activity
 import Reasoning.Claim qualified as Claim
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
@@ -180,6 +181,60 @@ tests lean root =
       case LeanCheck.isolation lean of
         LeanCheck.Confined -> leaks lean >>= assertBool "the canary stays hidden" . not
         LeanCheck.Unconfined reason -> Text.putStrLn ("    not confined: " <> reason)
+  , testCase "a property of a defined function is verified and a wrong one refuted" $ do
+      let sorting =
+            Text.unlines
+              [ "def place (x : Nat) : List Nat → List Nat"
+              , "  | [] => [x]"
+              , "  | y :: ys => if x ≤ y then x :: y :: ys else y :: place x ys"
+              , ""
+              , "def arrange : List Nat → List Nat"
+              , "  | [] => []"
+              , "  | x :: xs => place x (arrange xs)"
+              ]
+          about stated =
+            Statement.define
+              (admitted (Definitions.admit sorting))
+              (admitted (Statement.admit stated))
+      shaped <-
+        check lean (Inquiry.WellFormed (about "∀ l : List Nat, (arrange l).length = l.length"))
+      assertEqual "well formed" [] (Policy.screen shaped)
+      kept <-
+        check
+          lean
+          ( Inquiry.Holds
+              (about "∀ x : Nat, ∀ l : List Nat, (place x l).length = l.length + 1")
+              ( admitted
+                  ( Proof.admit
+                      "intro x l\ninduction l with\n| nil => rfl\n| cons y ys ih =>\n  unfold place\n  split <;> simp [ih]"
+                  )
+              )
+          )
+      case Policy.judge kept of
+        Verdict.Verified {} -> pure ()
+        other -> assertFailure ("unexpected verdict " <> show other)
+      wrong <-
+        check
+          lean
+          ( Inquiry.Fails
+              (about "∀ l : List Nat, arrange l = l")
+              (admitted (Proof.admit "intro h\nhave contra := h [2, 1]\nsimp [arrange, place] at contra"))
+          )
+      case Policy.judge wrong of
+        Verdict.Verified {} -> pure ()
+        other -> assertFailure ("unexpected verdict " <> show other)
+  , testCase "a definition that does not terminate is caught when the statement is screened" $ do
+      let looping =
+            Statement.define
+              (admitted (Definitions.admit "def loop (n : Nat) : Nat := loop (n + 1)"))
+              (admitted (Statement.admit "loop 0 = loop 0"))
+      result <- check lean (Inquiry.WellFormed looping)
+      assertBool
+        "reported in the definitions"
+        ( any
+            (\found -> "in the definitions: " `Text.isPrefixOf` found.message)
+            (Policy.screen result)
+        )
   , testCase "a proof of the negation is accepted for a false statement" $ do
       result <-
         check

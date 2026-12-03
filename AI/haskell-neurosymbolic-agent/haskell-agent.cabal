@@ -96,6 +96,7 @@ library reasoning
   exposed-modules:
     Reasoning.Audit
     Reasoning.Claim
+    Reasoning.Definitions
     Reasoning.Diagnostic
     Reasoning.Draft
     Reasoning.Inquiry
@@ -336,6 +337,7 @@ test-suite reasoning-test
   other-modules:
     AdmissionTest
     AuditTest
+    DefinitionsTest
     DraftTest
     LibraryTest
     PolicyTest

@@ -103,7 +103,11 @@ proving = fst (submit idle "/prove n + 0 = n")
 
 statementRequest :: Interaction.Request
 statementRequest =
-  Interaction.StatementApproval {claim = "n + 0 = n", statement = "∀ n : Nat, n + 0 = n"}
+  Interaction.StatementApproval
+    { claim = "n + 0 = n"
+    , definitions = Nothing
+    , statement = "∀ n : Nat, n + 0 = n"
+    }
 
 provedOutcome :: IO Verification.Outcome
 provedOutcome =
@@ -365,7 +369,7 @@ tests =
       assertEqual
         "verified"
         (Just (Transcript.Verified "✔ Verified · 1 = 1 · no axioms"))
-        (shown Activity.Verified {statement = "1 = 1", axioms = []})
+        (shown Activity.Verified {statement = "1 = 1", axioms = [], modelled = False})
       assertEqual
         "checked"
         (Just (Transcript.Verified "✔ Lean-checked · 1 = 1 · no axioms"))
@@ -381,7 +385,7 @@ tests =
                 "✘ Refuted · 1 = 2 · Lean checked a proof of the negation · no axioms"
             )
         )
-        (shown Activity.Refuted {statement = "1 = 2", axioms = []})
+        (shown Activity.Refuted {statement = "1 = 2", axioms = [], modelled = False})
       assertEqual
         "unverified"
         (Just (Transcript.Failure "✘ Unverified · 1 = 2\nline 1, column 0: decide failed"))

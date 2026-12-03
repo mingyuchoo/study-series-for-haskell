@@ -10,8 +10,8 @@ data Stage = Formalizing | Screening | Confirming | Proving | Checking | Auditin
 
 data VerificationActivity
   = Progress {stage :: Stage, attempt :: Int, limit :: Int}
-  | Verified {statement :: Text, axioms :: [Text]}
-  | Refuted {statement :: Text, axioms :: [Text]}
+  | Verified {statement :: Text, axioms :: [Text], modelled :: Bool}
+  | Refuted {statement :: Text, axioms :: [Text], modelled :: Bool}
   | Checked {statement :: Text, axioms :: [Text]}
   | Unchecked {statement :: Text, reason :: Text}
   | Unverified {subject :: Maybe Text, reason :: Text}

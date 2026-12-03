@@ -56,9 +56,15 @@ describe = \case
     "File change request" : optionalDetail "reason" reason
   Interaction.Questions questions ->
     ["The agent asks " <> Text.pack (show (length questions)) <> " question(s)"]
-  Interaction.StatementApproval {claim, statement} ->
+  Interaction.StatementApproval {claim, definitions, statement} ->
     ["Statement to prove", "  claim: " <> reveal claim]
-      <> map (("  " <>) . reveal) ("statement:" : map ("  " <>) (Text.lines statement))
+      <> maybe
+        []
+        (section "definitions (the statement is about these, not your original code):")
+        definitions
+      <> section "statement:" statement
+    where
+      section title body = map (("  " <>) . reveal) (title : map ("  " <>) (Text.lines body))
 
 decision :: Text -> Interaction.Response
 decision answer = case Text.toLower (Text.strip answer) of
@@ -117,6 +123,8 @@ subject = \case
 
 prompt :: Interaction.Request -> Text
 prompt = \case
+  Interaction.StatementApproval {definitions = Just _} ->
+    "Do these definitions and this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
   Interaction.StatementApproval {} ->
     "Does this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
   _ -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"

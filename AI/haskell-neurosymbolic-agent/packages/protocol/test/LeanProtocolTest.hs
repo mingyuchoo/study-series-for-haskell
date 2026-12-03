@@ -7,6 +7,7 @@ import Fixture qualified
 import GHC.Stack (HasCallStack)
 import Protocol.LeanProtocol (Source (..))
 import Protocol.LeanProtocol qualified as Lean
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Diagnostic (Diagnostic (..))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry qualified as Inquiry
@@ -34,6 +35,12 @@ holds stated body = Lean.assemble [] (Inquiry.Holds (statement stated) (proof bo
 wellFormed :: Text -> Source
 wellFormed = Lean.assemble [] . Inquiry.WellFormed . statement
 
+defined :: (HasCallStack) => Text -> Text -> Statement
+defined given stated =
+  Statement.define
+    (either (error . Text.unpack) id (Definitions.admit given))
+    (statement stated)
+
 libraries :: (HasCallStack) => Text -> [Library]
 libraries = either (error . Text.unpack) id . Library.parse
 
@@ -41,6 +48,8 @@ recorded :: Int -> Source
 recorded bodyLength =
   Source
     { text = ""
+    , preludeLine = 1
+    , preludeLength = 0
     , bodyLine = 4
     , bodyLength
     , indentation = 2
@@ -185,6 +194,57 @@ tests =
         "lines"
         (8, 2, Just 10)
         (source.bodyLine, source.bodyLength, source.axiomsLine)
+  , testCase "definitions sit between the imports and the theorem and shift the lines" $ do
+      let stated = defined "def double (n : Nat) : Nat :=\n  n + n" "∀ n : Nat, double n = 2 * n"
+          proving = Lean.assemble (libraries "Mathlib") (Inquiry.Holds stated (proof "intro n\nomega"))
+          refuting = Lean.assemble [] (Inquiry.Fails stated (proof "intro h"))
+          stating = Lean.assemble [] (Inquiry.WellFormed stated)
+      assertEqual
+        "proof text"
+        ( Text.unlines
+            [ "import Mathlib"
+            , "def double (n : Nat) : Nat :="
+            , "  n + n"
+            , "theorem claim :"
+            , "  ∀ n : Nat, double n = 2 * n"
+            , "  := by"
+            , "  intro n"
+            , "  omega"
+            , "#print axioms _root_.claim"
+            ]
+        )
+        proving.text
+      assertEqual
+        "proof lines"
+        (2, 2, 7, Just 9)
+        (proving.preludeLine, proving.preludeLength, proving.bodyLine, proving.axiomsLine)
+      assertEqual "refutation body" (8, Just 9) (refuting.bodyLine, refuting.axiomsLine)
+      assertEqual
+        "statement text"
+        "def double (n : Nat) : Nat :=\n  n + n\n#check ((\n∀ n : Nat, double n = 2 * n\n) : Prop)\n"
+        stating.text
+      assertEqual
+        "statement lines"
+        (1, 2, 4)
+        (stating.preludeLine, stating.preludeLength, stating.bodyLine)
+  , testCase "an error inside the definitions is reported against their lines" $ do
+      let stated = defined "def double (n : Nat) : Nat :=\n  n + missing" "∀ n : Nat, double n = 2 * n"
+          source = Lean.assemble (libraries "Mathlib") (Inquiry.WellFormed stated)
+          failure line column =
+            Diagnostic {severity = Diagnostic.Failure, line, column, message = "unknown identifier"}
+          result = Lean.report source [failure 3 6, failure 5 0, failure 1 0]
+      assertEqual
+        "diagnostics"
+        [ Diagnostic
+            { severity = Diagnostic.Failure
+            , line = 2
+            , column = 6
+            , message = "in the definitions: unknown identifier"
+            }
+        , failure 1 0
+        , failure 1 0
+        ]
+        result.diagnostics
   , testCase "lean reads the source from standard input with bounded resources" $
       assertEqual
         "arguments"

@@ -66,13 +66,14 @@ verification = \case
           <> Text.pack (show limit)
           <> ")"
     | otherwise -> stage current
-  VerificationActivity.Verified {statement, axioms} ->
-    "✔ Verified · " <> statement <> " · " <> axiomList axioms
-  VerificationActivity.Refuted {statement, axioms} ->
+  VerificationActivity.Verified {statement, axioms, modelled} ->
+    "✔ Verified · " <> statement <> " · " <> axiomList axioms <> scope modelled
+  VerificationActivity.Refuted {statement, axioms, modelled} ->
     "✘ Refuted · "
       <> statement
       <> " · Lean checked a proof of the negation · "
       <> axiomList axioms
+      <> scope modelled
   VerificationActivity.Checked {statement, axioms} ->
     "✔ Lean-checked · " <> statement <> " · " <> axiomList axioms
   VerificationActivity.Unchecked {statement, reason} ->
@@ -80,6 +81,11 @@ verification = \case
   VerificationActivity.Unverified {subject, reason} ->
     "✘ Unverified" <> maybe "" (" · " <>) subject <> "\n" <> reason
   VerificationActivity.Abandoned {statement} -> "Abandoned · " <> statement
+
+scope :: Bool -> Text
+scope = \case
+  True -> " · about the Lean definitions you confirmed, not the original code"
+  False -> ""
 
 proof :: Text -> Text -> Text
 proof statement body =

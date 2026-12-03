@@ -20,6 +20,7 @@ import Data.Text qualified as Text
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Protocol.JsonAccess qualified as Json
+import Reasoning.Definitions qualified as Definitions
 import Reasoning.Diagnostic (Diagnostic (Diagnostic))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
@@ -30,10 +31,13 @@ import Reasoning.Proof (Proof)
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report (Report))
 import Reasoning.Report qualified as Report
+import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 
 data Source = Source
   { text :: Text
+  , preludeLine :: Int
+  , preludeLength :: Int
   , bodyLine :: Int
   , bodyLength :: Int
   , indentation :: Int
@@ -82,38 +86,54 @@ assemble :: [Library] -> Inquiry -> Source
 assemble libraries = \case
   Inquiry.WellFormed statement ->
     let body = Text.lines (Statement.toText statement)
+        prelude = defined statement
      in Source
-          { text = Text.unlines (header libraries <> ["#check (("] <> body <> [") : Prop)"])
-          , bodyLine = length libraries + 2
+          { text =
+              Text.unlines
+                (header libraries <> prelude <> ["#check (("] <> body <> [") : Prop)"])
+          , preludeLine = length libraries + 1
+          , preludeLength = length prelude
+          , bodyLine = length libraries + length prelude + 2
           , bodyLength = length body
           , indentation = 0
           , axiomsLine = Nothing
           }
   Inquiry.Holds statement proof ->
-    theorem libraries (map indent (Text.lines (Statement.toText statement))) proof
+    theorem
+      libraries
+      (defined statement)
+      (map indent (Text.lines (Statement.toText statement)))
+      proof
   Inquiry.Fails statement proof ->
     theorem
       libraries
+      (defined statement)
       ( [indent "¬ ("]
           <> map (indent . indent) (Text.lines (Statement.toText statement))
           <> [indent ")"]
       )
       proof
 
-theorem :: [Library] -> [Text] -> Proof -> Source
-theorem libraries stated proof =
+defined :: Statement -> [Text]
+defined = maybe [] (Text.lines . Definitions.toText) . Statement.definitions
+
+theorem :: [Library] -> [Text] -> [Text] -> Proof -> Source
+theorem libraries prelude stated proof =
   let body = map indent (Text.lines (Proof.toText proof))
-      bodyLine = length libraries + length stated + 3
+      bodyLine = length libraries + length prelude + length stated + 3
    in Source
         { text =
             Text.unlines
               ( header libraries
+                  <> prelude
                   <> ["theorem claim :"]
                   <> stated
                   <> [Text.replicate margin " " <> ":= by"]
                   <> body
                   <> ["#print axioms _root_.claim"]
               )
+        , preludeLine = length libraries + 1
+        , preludeLength = length prelude
         , bodyLine
         , bodyLength = length body
         , indentation = margin
@@ -170,6 +190,13 @@ rebase source diagnostic
         , column = max 0 (diagnostic.column - source.indentation)
         , message = diagnostic.message
         }
+  | early >= 0 && early < source.preludeLength =
+      Diagnostic
+        { severity = diagnostic.severity
+        , line = early + 1
+        , column = diagnostic.column
+        , message = "in the definitions: " <> diagnostic.message
+        }
   | otherwise =
       Diagnostic
         { severity = diagnostic.severity
@@ -179,6 +206,7 @@ rebase source diagnostic
         }
   where
     offset = diagnostic.line - source.bodyLine
+    early = diagnostic.line - source.preludeLine
 
 report :: Source -> [Diagnostic] -> Report
 report source diagnostics =

@@ -206,7 +206,12 @@ tests =
         (map showInquiry result.inquiries)
       assertEqual
         "confirmation"
-        [Interaction.StatementApproval {claim = "n + 0 = n", statement = "∀ n : Nat, n + 0 = n"}]
+        [ Interaction.StatementApproval
+            { claim = "n + 0 = n"
+            , definitions = Nothing
+            , statement = "∀ n : Nat, n + 0 = n"
+            }
+        ]
         result.requests
       assertEqual
         "events"
