@@ -12,6 +12,8 @@ import Kernel.Error qualified as Error
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library (Library)
+import Reasoning.Library qualified as Library
 import Reasoning.Policy qualified as Policy
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report)
@@ -19,7 +21,9 @@ import Reasoning.Report qualified as Report
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verdict qualified as Verdict
 import Support qualified
+import System.Directory (canonicalizePath, createDirectoryIfMissing)
 import System.Environment (setEnv)
+import System.FilePath ((</>))
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
@@ -34,6 +38,8 @@ settings name = do
       , root
       , timeout = 5
       , memoryMegabytes = 256
+      , project = Nothing
+      , imports = []
       }
 
 prepared :: String -> IO LeanCheck
@@ -45,6 +51,19 @@ admitted = either (error . Text.unpack) id
 holds :: (HasCallStack) => Text -> Inquiry
 holds body =
   Inquiry.Holds (admitted (Statement.admit "True")) (admitted (Proof.admit body))
+
+modules :: (HasCallStack) => Text -> [Library]
+modules = admitted . Library.parse
+
+built :: FilePath -> FilePath
+built package = ".lake" </> "packages" </> package </> ".lake" </> "build" </> "lib" </> "lean"
+
+project :: LeanCheck.Settings -> [FilePath] -> IO FilePath
+project base packages = do
+  let directory = base.root </> "project"
+  mapM_ (createDirectoryIfMissing True . (directory </>) . built) packages
+  createDirectoryIfMissing True (directory </> ".lake" </> "packages" </> "unbuilt")
+  canonicalizePath directory
 
 check :: LeanCheck -> Inquiry -> IO (Either Error Report)
 check lean = (LeanCheck.verifier lean).check
@@ -97,6 +116,71 @@ tests =
         "environment"
         ["secret=none home=set"]
         (map (.message) result.diagnostics)
+  , testCase "a project's built packages become the search path below its imports" $ do
+      base <- settings "lean-project"
+      directory <- project base ["mathlib", "aesop"]
+      lean <-
+        Support.ok
+          <$> LeanCheck.prepare (LeanCheck.withProject directory (modules "Mathlib") base)
+      assertEqual
+        "libraries"
+        ["Mathlib"]
+        (map Library.toText (LeanCheck.verifier lean).libraries)
+      result <- Support.ok <$> check lean (holds "fake_path")
+      assertEqual
+        "source"
+        [ Text.pack
+            ( "path="
+                <> (directory </> built "aesop")
+                <> ":"
+                <> (directory </> built "mathlib")
+                <> " first=import Mathlib"
+            )
+        ]
+        (map (.message) result.diagnostics)
+      assertEqual "verdict" Verdict.Verified {axioms = ["propext"]} (Policy.judge result)
+  , testCase "a project gets more time and memory than core lean" $ do
+      base <- settings "lean-project-limits"
+      let adjusted = LeanCheck.withProject "/p" (modules "Mathlib") base
+      assertEqual "limits" (120, 16384) (adjusted.timeout, adjusted.memoryMegabytes)
+  , testCase "a project without built libraries is a verifier failure" $ do
+      base <- settings "lean-project-empty"
+      directory <- project base []
+      result <- LeanCheck.prepare (LeanCheck.withProject directory (modules "Mathlib") base)
+      Support.checkError
+        "empty"
+        ( Error.VerifierFailed
+            ( "no built Lean libraries were found in "
+                <> Text.pack directory
+                <> "; build that project first"
+            )
+        )
+        (LeanCheck.isolation <$> result)
+  , testCase "a missing project is a verifier failure" $ do
+      base <- settings "lean-project-missing"
+      result <-
+        LeanCheck.prepare
+          (LeanCheck.withProject (base.root </> "absent" </> "x") (modules "Mathlib") base)
+      case result of
+        Left (Error.VerifierFailed reason) ->
+          assertBool "reason" ("no built Lean libraries were found in " `Text.isPrefixOf` reason)
+        _ -> assertBool "expected a verifier failure" False
+  , testCase "imports without a project are refused" $ do
+      base <- settings "lean-imports-only"
+      result <- LeanCheck.prepare base {LeanCheck.imports = modules "Mathlib"}
+      Support.checkError
+        "imports"
+        (Error.VerifierFailed "modules can be imported only from a Lean project")
+        (LeanCheck.isolation <$> result)
+  , testCase "a module that does not load fails the preparation with lean's first line" $ do
+      base <- settings "lean-project-module"
+      directory <- project base ["mathlib"]
+      result <-
+        LeanCheck.prepare (LeanCheck.withProject directory (modules "MissingModule") base)
+      Support.checkError
+        "module"
+        (Error.VerifierFailed "unknown module prefix 'MissingModule'")
+        (LeanCheck.isolation <$> result)
   , testCase "a missing lean is reported as a missing verifier" $ do
       base <- settings "lean-missing"
       result <- LeanCheck.prepare base {LeanCheck.executable = "./missing-lean.exe"}

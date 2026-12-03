@@ -20,6 +20,7 @@ import Reasoning.Claim (Claim)
 import Reasoning.Draft qualified as Draft
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library (Library)
 import Reasoning.Policy qualified as Policy
 import Reasoning.Proof (Proof)
 import Reasoning.Proof qualified as Proof
@@ -132,12 +133,12 @@ step state signal = case (state, signal) of
         Setback {attempted = Just (Proof.toText proof), report = Policy.explain reason}
   _ -> (state, [])
 
-need :: Verification -> Need
-need = \case
-  Formalizing {claim, objection} -> Draft (Request.formalize claim objection)
+need :: [Library] -> Verification -> Need
+need libraries = \case
+  Formalizing {claim, objection} -> Draft (Request.formalize libraries claim objection)
   Screening {statement} -> Check (Inquiry.WellFormed statement)
   Confirming {claim, statement} -> Confirm {claim, statement}
-  Proving {statement, setback} -> Draft (Request.prove statement setback)
+  Proving {statement, setback} -> Draft (Request.prove libraries statement setback)
   Checking {statement, proof} -> Check (Inquiry.Holds statement proof)
   Concluded concluded -> Done concluded
 

@@ -60,7 +60,7 @@ haskell-agent/
     │   └── src/Chat/            Prompt Interaction Completion Conversation Turn(상태 머신)
     │                            ClaudePermissionMode CodexPolicy
     ├── reasoning/               ; 바운디드 컨텍스트 "검증"(14절). 의존성: kernel
-    │   └── src/Reasoning/       Claim Statement Proof Draft Request Inquiry
+    │   └── src/Reasoning/       Claim Statement Proof Draft Request Inquiry Library
     │                            Diagnostic Report Verdict Policy Verification(상태 머신)
     ├── protocol/                ; 순수 와이어 코덱 + 제공자별 순수 상태 머신
     │   └── src/Protocol/        JsonLine JsonAccess QuestionCodec AuthorizationUrl
@@ -469,9 +469,9 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 ## 14. 확장 설계(초안): Lean 검증 루프
 
-N1~N5를 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Verifier` 역할과 `VerifyClaim` 컨텍스트, `lean`을 실행하는 어댑터 `LeanCheck`, TUI 명령 `/prove`·`/proof`. N6(Mathlib, 상주 프로세스, 다른 백엔드)은 구현하지 않았다. 1~13절의 채팅 에이전트(신경망 쪽) 위에 기호 검증기를 얹어 신경-기호 에이전트로 만든다. 첫 기호 백엔드는 Lean 4다.
+N1~N6을 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Verifier` 역할과 `VerifyClaim` 컨텍스트, `lean`을 실행하는 어댑터 `LeanCheck`, TUI 명령 `/prove`·`/proof`, 그리고 Lake 프로젝트의 빌드된 라이브러리(Mathlib 등)를 가져와 쓰는 설정(N6, 14.11). 상주 프로세스와 두 번째 백엔드는 측정 결과에 따라 **보류했다**(14.11). 1~13절의 채팅 에이전트(신경망 쪽) 위에 기호 검증기를 얹어 신경-기호 에이전트로 만든다. 첫 기호 백엔드는 Lean 4다.
 
-검증된 범위: 가짜 에이전트 런타임과 실제 Lean 4.36.0으로 전체 흐름을 가상 터미널에서 확인했다. **실제 `claude`·`codex`·`agy` 계정으로는 확인하지 않았다**(13절 1번).
+검증된 범위: 가짜 에이전트 런타임과 실제 Lean 4.36.0(코어, 그리고 Mathlib v4.36.0)으로 전체 흐름을 가상 터미널에서 확인했다. **실제 `claude`·`codex`·`agy` 계정으로는 확인하지 않았다**(13절 1번).
 
 ### 14.1 목표와 범위
 
@@ -480,7 +480,7 @@ N1~N5를 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Ver
 | 포함 (1단계) | 제외 (이후 단계) |
 | --- | --- |
 | 명령 `/prove <주장>` 하나 | 일반 대화 답변의 자동 검증 |
-| 코어 Lean만 사용(`import` 없음): `decide`·`omega`·`simp`·`grind` 등 | Mathlib, 사용자 Lake 프로젝트 |
+| 기본은 코어 Lean(`import` 없음): `decide`·`omega`·`simp`·`grind` 등. 설정하면 Lake 프로젝트의 빌드된 모듈을 가져온다(N6) | 프로젝트를 빌드·갱신하는 일(`lake build`, 캐시 내려받기) |
 | 검사마다 `lean` 프로세스 하나 | 상주 프로세스(Lean REPL, LSP) |
 | 명제 하나 + 증명 하나 | 보조 정리, 정의 추가, 여러 명제 |
 | 실패 시 오류를 되먹여 재시도 | 증명 탐색(전술 단위 상호작용), 반례 생성 |
@@ -498,6 +498,8 @@ N1~N5를 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Ver
 | D14 | 판정은 종료 코드가 아니라 **`#print axioms` 결과**로 한다. | `sorry`는 경고라서 종료 코드가 0이다(14.6). 공리 목록에 `sorryAx`나 허용하지 않은 공리가 있으면 미검증이다. |
 | D15 | Lean도 **자식 프로세스**로 구동한다: `lean --json --stdin`. 소스는 표준 입력으로 넘기고 파일을 만들지 않는다. | D1과 같은 방식이라 `Process`·`Scope`·`LineChannel`·타임아웃을 그대로 쓴다. 출력은 메시지 하나가 JSON 한 줄이다. |
 | D16 | 에이전트가 낸 텍스트는 **검사 전에 순수 정책으로 거른다**(금지 토큰, 길이 상한). | Lean 소스는 정교화 중에 임의 코드를 실행할 수 있다(`#eval`, `run_cmd` 등). |
+| D18 | 라이브러리는 **하네스가 `import` 줄을 붙여** 쓴다. 에이전트 텍스트의 `import` 금지는 그대로다. 가져올 모듈 이름은 값 객체 `Library`로 검증한다. | 무엇을 가져올지는 사용자 설정이지 모델의 선택이 아니다. 모듈 이름이 줄을 벗어나 명령을 끼워 넣지 못하게 한다. |
+| D19 | 프로젝트에서는 **빌드된 `.olean` 디렉터리만** 읽는다. `lake`를 실행하지 않고, 격리 안에는 그 디렉터리들만 읽기 전용으로 보인다. | `lake`는 `lakefile`의 코드를 실행하고 네트워크를 쓸 수 있다. 디렉터리 규칙(`.lake/packages/*/.lake/build/lib/lean`)만 따르면 실행 없이 `LEAN_PATH`를 만들 수 있다. |
 | D17 | 기호 백엔드는 역할 `Verifier m` 뒤에 둔다. 어댑터는 **보고만** 하고 판정은 순수 도메인이 한다. | 4.3의 "해석기는 결정을 내리지 않는다"와 같다. 백엔드를 바꿔도 판정 규칙과 루프는 그대로다. |
 
 ### 14.3 구조
@@ -508,7 +510,7 @@ N1~N5를 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Ver
 packages/
 ├── kernel/src/Kernel/           + VerificationActivity (검증 활동), Event·Error에 생성자 추가   [N1 구현]
 ├── reasoning/                   ; 바운디드 컨텍스트 "검증". 의존성: kernel                      [N1 구현]
-│   └── src/Reasoning/           Claim Statement Proof Diagnostic Report Verdict Inquiry
+│   └── src/Reasoning/           Claim Statement Proof Diagnostic Report Verdict Inquiry Library
 │                                Draft(답변에서 Lean 블록 추출) Request(에이전트 요청문)
 │                                Policy(금지 토큰·허용 공리·상한·판정) Verification(상태 머신)
 ├── protocol/src/Protocol/       + LeanProtocol (순수: 소스 조립, --json 메시지 디코딩,   [N2 구현]
@@ -741,7 +743,7 @@ VerifyClaim.run
 | protocol | 녹화한 `lean --json` 출력 픽스처 10건 → `Report`와 `Policy.judge`·`Policy.screen` 결과 비교. 소스 조립 결과 문자열과 줄 번호, 다른 줄의 가짜 공리 메시지 무시 |
 | application | 가짜 `Agent`·`Verifier`·`Operator`. 거절 시 `Abandoned`, 재시도 요청문에 진단 포함 |
 | infrastructure | `fake-runtime`이 `--json --stdin`으로 불리면 가짜 Lean이 된다(소스에 든 표식 단어로 시나리오 선택). 종료 코드 0·1 허용, 그 밖의 코드와 JSON 아닌 출력은 `VerifierFailed`, 시간 초과는 거부 보고, 환경 변수 축소, `lean`·`bwrap` 없음 |
-| 실제 Lean | 스위트 `lean-test`(12건). `lean`이 없으면 `skipped`를 찍고 성공으로 끝난다. `assemble`이 만든 소스를 실제로 검사(여러 줄 명제, 구조화된 증명 포함), 이름 공간 우회, 시간 초과, 격리(같은 탐침이 격리 없이는 파일을 읽고 격리 안에서는 못 읽음), 대본 에이전트 + 실제 Lean으로 `VerifyClaim` 전체 흐름 |
+| 실제 Lean | 스위트 `lean-test`(12건, `HASKELL_AGENT_LEAN_PROJECT`를 주면 Mathlib 5건 추가). `lean`이 없으면 `skipped`를 찍고 성공으로 끝난다. `assemble`이 만든 소스를 실제로 검사(여러 줄 명제, 구조화된 증명 포함), 이름 공간 우회, 시간 초과, 격리(같은 탐침이 격리 없이는 파일을 읽고 격리 안에서는 못 읽음), 대본 에이전트 + 실제 Lean으로 `VerifyClaim` 전체 흐름 |
 
 | 단계 | 내용 | 완료 기준 |
 | --- | --- | --- |
@@ -750,7 +752,7 @@ VerifyClaim.run
 | N3 ✔ | `Verifier` 역할, `VerifyClaim`, `StatementApproval` | 가짜 역할 테스트 통과 (`application-test`의 `verification` 9건) |
 | N4 ✔ | `LeanCheck`, 격리 | 가짜 런타임(`infrastructure-test`의 `lean check` 10건)과 실제 Lean 스위트(`lean-test` 12건) 통과 |
 | N5 ✔ | `/prove`·`/proof`, 승인 대화상자, 검증 항목, 조합 루트 | 순수 UI 테스트 통과(`presentation-test`에 9건 추가). 가상 터미널에서 가짜 Claude 런타임(`FAKE_SCENARIO=prove`) + 실제 Lean으로 형식화 → 승인 → 거부(`rfl`) → 재시도(`omega`) → `Verified` → `/proof` 확인, 종료 후 남은 프로세스 없음 |
-| N6 | Mathlib·상주 프로세스·두 번째 백엔드 | 별도 설계 |
+| N6 ✔ | Lake 프로젝트의 라이브러리(Mathlib) 가져오기. 상주 프로세스·두 번째 백엔드는 보류 | 14.11. `reasoning-test` 62건, `protocol-test` 102건, `application-test` 21건, `infrastructure-test`의 `lean check` 16건, `lean-test` 17건(Mathlib 프로젝트 지정 시). 가상 터미널에서 Mathlib 모드로 로딩 알림 → 승인 → 재시도 → `Verified` 확인 |
 
 ### 14.10 열린 질문
 
@@ -758,9 +760,53 @@ VerifyClaim.run
 2. **금지 토큰의 한계**: 문자열 검사는 우회될 수 있고 정상 증명을 거부할 수도 있다(예: 식별자 안의 `partial`). 토큰 경계 규칙을 어디까지 정교하게 할지, 조립한 소스를 독립 검사기(`lean4checker` 계열)로 한 번 더 확인할지 정해야 한다.
 3. **격리 없는 환경**: `bwrap`이 없는 Linux와 macOS에서는 지금 격리 없이 실행하고 알리기만 한다. 거부하도록 바꿀지, macOS의 `sandbox-exec`를 붙일지 정해야 한다.
 4. **명제 승인의 부담**: 사용자가 Lean 문법을 읽지 못하면 승인이 형식적이 된다. 명제를 자연어로 되풀어 함께 보여 줄 수 있지만 그 되풀이도 검증되지 않은 모델 출력이다.
-5. **Mathlib**: import만으로 수 초가 걸리고 툴체인 버전을 Mathlib에 맞춰야 한다. 상주 프로세스와 함께 도입해야 하며 프로젝트 위치(`lake env lean`)를 설정으로 받아야 한다.
+5. **Mathlib**: N6에서 도입했다(14.11). 남은 것은 검사마다 드는 약 3초와 메모리 한도다.
 6. **Lean 버전 의존**: 공리 메시지 문구와 `--json` 필드는 4.36.0 기준이다. 버전이 바뀌면 깨질 수 있으므로 시작 시 `lean --version`을 확인하고 실제 Lean 스위트로 감시한다. 문구가 달라지면 파서는 `Nothing`을 돌려주므로 잘못 통과시키지는 않고 전부 미검증이 된다.
 8. **픽스처와 조립기의 연결**: 픽스처는 `assemble`과 같은 모양의 소스를 손으로 써서 녹화했다. 조립기를 바꾸면 픽스처를 다시 녹화해야 한다. `lean-test`가 조립기 출력을 실제 Lean에 넣어 보므로 어긋나면 거기서 드러난다.
 9. **검사 중 취소**: `runOperation`이 취소 신호와 경쟁시키므로 Ctrl-C는 작업 스레드에 비동기 예외로 전달되고 범위 해제가 `lean`을 정리하게 되어 있다. 정상 종료 후 남은 프로세스가 없는 것은 확인했지만, **검사 도중 Ctrl-C를 누르는 경우는 따로 시험하지 않았다.**
 10. **전체 제한 시간 없음**: 에이전트 턴(300초)과 검사(30초)마다 제한이 있을 뿐 `/prove` 전체에는 없다. 최악의 경우 턴 5회와 검사 5회를 모두 기다린다.
 7. **Antigravity 세션**: 형식화·증명 요청이 같은 대화에 섞인다. 검증용 턴을 별도 세션으로 뗄지 정해야 한다.
+
+### 14.11 N6: 라이브러리 가져오기 (Mathlib)
+
+**측정** (이 PC: 12코어, 61 GiB, Lean 4.36.0, Mathlib v4.36.0, `--threads=1`)
+
+| 항목 | 값 |
+| --- | --- |
+| 코어 Lean 검사 | 0.2~0.5초 |
+| `import Mathlib` 첫 실행(페이지 캐시 없음) | 약 24초 |
+| `import Mathlib` 이후 실행 | 약 3초 |
+| `import Mathlib.Tactic`만 | 약 1.7초 |
+| `import Mathlib`에 필요한 `--memory` | 6144로는 실패(`memory_exception`, 신호 6), 8192로 성공. 메모리에 사상한 `.olean`이 한도에 포함된다 |
+| 격리(`bwrap`) 안에서 | 같은 시간으로 동작 |
+
+**결정**
+
+- **검사마다 프로세스 하나를 유지한다.** 증명 한 건에 검사는 최대 5회이고 에이전트 턴이 수십 초라서 검사당 3초는 전체 시간을 지배하지 않는다. 상주 프로세스(REPL·LSP)는 약 2.5초를 줄이는 대신 6 GiB 넘는 프로세스를 계속 띄워 두고, 검사 사이에 상태가 새지 않음을 따로 보장해야 하며, 지금의 "검사마다 새 격리" 성질을 잃는다. **보류한다.** 다시 볼 조건: 전술 단위 상호작용(증명 탐색)을 넣거나 한 주장에 검사가 수십 회로 늘 때.
+- **두 번째 백엔드는 보류한다.** 이 PC에 SMT 솔버가 없고(`z3`, `cvc5` 없음), Mathlib의 `omega`·`linarith`·`nlinarith`·`polyrith`·`decide`가 같은 판정 경로(공리 목록) 안에서 그 역할의 상당 부분을 한다. 역할 `Verifier m`은 이미 백엔드 중립이라 추가할 때 도메인은 바뀌지 않는다.
+
+**구조**
+
+| 위치 | 내용 |
+| --- | --- |
+| `Reasoning.Library` | 가져올 모듈 이름. `admit`은 ASCII 점 구분 식별자만 받는다. `parse`는 쉼표·공백으로 나눈 목록(최대 16개, 중복 제거) |
+| `Reasoning.Request` | 요청문이 가져온 모듈을 알려 준다("already imported: Mathlib"). 목록이 비면 기존 문구("core Lean 4 only") |
+| `Reasoning.Verification.need` | `[Library]`를 받아 요청문에 넘긴다. 상태에는 넣지 않는다 |
+| `Verifier m` | 필드 `libraries :: [Library]` 추가. `VerifyClaim`이 `need`에 넘긴다 |
+| `LeanProtocol` | `assemble`이 `import` 줄을 맨 앞에 붙이고 `bodyLine`·`axiomsLine`을 그만큼 민다. `preamble`, `libraryDirectories`, `searchPath`(`LEAN_PATH`) |
+| `LeanCheck` | `Settings`에 `project`·`imports`. `withProject`는 제한을 120초·16384 MiB로 올린다 |
+
+`LeanCheck.prepare`의 프로젝트 처리:
+
+1. 프로젝트 경로를 정규화하고 `.lake/packages/*/.lake/build/lib/lean`과 `.lake/build/lib/lean` 가운데 **존재하는 디렉터리**만 모은다. 하나도 없으면 `VerifierFailed`.
+2. `lean --print-prefix`를 **프로젝트 디렉터리에서** 실행한다. `elan`이 그 프로젝트의 `lean-toolchain`을 따르므로 `.olean`과 맞는 툴체인이 잡힌다.
+3. 모은 디렉터리를 `LEAN_PATH`로 넘기고 격리 안에서 읽기 전용으로 보이게 한다. 프로젝트의 나머지(소스, `lakefile`, `lean-toolchain`)는 보이지 않는다.
+4. `import` 줄만 든 소스를 한 번 검사한다. 모듈이 없거나 툴체인이 맞지 않으면 여기서 Lean의 첫 오류 줄로 실패하고, 성공하면 페이지 캐시가 채워져 이후 검사가 빨라진다. 조합 루트는 그 전에 `Loading Mathlib…` 상태를 알린다.
+
+설정: `HASKELL_AGENT_LEAN_PROJECT`(Lake 프로젝트 디렉터리, 없으면 코어 Lean), `HASKELL_AGENT_LEAN_IMPORTS`(기본 `Mathlib`).
+
+**확인한 것과 못 한 것**
+
+- 실제 Mathlib으로 확인: 실수 명제의 형식 검사, `positivity` 증명 검증, 실패 위치가 증명 줄로 환산됨, `decide +native`는 Lean 오류 없이 통과하지만 공리 목록에 `claim._native.decide.ax_1_1`이 들어가 허용 목록 검사에서 거부됨, 격리 안에서 프로젝트의 `lean-toolchain`을 읽지 못함.
+- **하지 않은 것**: 프로젝트 빌드(사용자가 `lake build`나 `lake exe cache get`을 미리 해야 한다). 프로젝트의 `leanOptions`(`relaxedAutoImplicit` 등) 적용. `LEAN_PATH` 없이 모듈 위치를 넘기는 새 Lake 캐시 배치 지원. Mathlib 전술이 금지 토큰에 걸리는 경우의 조사(예: `set_option … in`, `notation` 계열은 계속 거부된다). 메모리 한도 16384 MiB가 무거운 증명에 충분한지.
+- 네트워크를 쓰는 전술(`polyrith`, `exact?`의 원격 검색 등)은 격리 안에서 실패한다. 의도한 동작이다.

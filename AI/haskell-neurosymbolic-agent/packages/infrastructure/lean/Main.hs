@@ -25,6 +25,7 @@ import Reasoning.Claim qualified as Claim
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library qualified as Library
 import Reasoning.Policy qualified as Policy
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report)
@@ -33,6 +34,7 @@ import Reasoning.Statement qualified as Statement
 import Reasoning.Verdict qualified as Verdict
 import Reasoning.Verification qualified as Verification
 import System.Directory (getTemporaryDirectory, removePathForcibly)
+import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 import Test.Tasty (TestTree, defaultMain, localOption, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
@@ -195,6 +197,60 @@ tests lean root =
         other -> assertFailure ("unexpected outcome " <> show other)
   ]
 
+libraryTests :: FilePath -> LeanCheck -> [TestTree]
+libraryTests directory lean =
+  [ testCase "a statement about real numbers is well formed" $ do
+      result <- check lean (wellFormed "∀ x : ℝ, 0 ≤ x ^ 2")
+      assertEqual "errors" [] (Policy.screen result)
+  , testCase "a proof that needs the library is verified" $ do
+      result <- check lean (holds "∀ x : ℝ, 0 ≤ x ^ 2" "intro x\npositivity")
+      assertEqual
+        "verdict"
+        Verdict.Verified {axioms = ["propext", "Classical.choice", "Quot.sound"]}
+        (Policy.judge result)
+  , testCase "a failing library tactic is located in the proof" $ do
+      result <- check lean (holds "∀ x : ℝ, 0 ≤ x ^ 2" "intro x\nomega")
+      assertEqual
+        "positions"
+        [(Diagnostic.Failure, 2, 0)]
+        [(found.severity, found.line, found.column) | found <- Report.failures result]
+  , testCase "trusting the compiler is not an approved axiom" $ do
+      result <- check lean (holds "(2 : Nat) ^ 10 = 1024" "decide +native")
+      assertBool "rejected" (Policy.judge result /= Verdict.Verified {axioms = []})
+      case Policy.judge result of
+        Verdict.Verified {} -> assertFailure "a compiler-trusting proof was verified"
+        Verdict.Rejected _ -> pure ()
+  , testCase "the rest of the project stays hidden from a confined check" $ do
+      let probe =
+            "#eval (IO.FS.readFile "
+              <> Text.pack (show (directory </> "lean-toolchain"))
+              <> " : IO String)\n"
+      diagnostics <- ok <$> LeanCheck.elaborate lean probe
+      case LeanCheck.isolation lean of
+        LeanCheck.Confined ->
+          assertBool
+            "the read fails"
+            (any (\found -> found.severity == Diagnostic.Failure) diagnostics)
+        LeanCheck.Unconfined reason -> Text.putStrLn ("    not confined: " <> reason)
+  ]
+
+withLibrary :: FilePath -> IO [TestTree]
+withLibrary root = do
+  chosen <- lookupEnv "HASKELL_AGENT_LEAN_PROJECT"
+  case chosen of
+    Nothing -> [] <$ Text.putStrLn "library tests skipped: HASKELL_AGENT_LEAN_PROJECT is not set"
+    Just directory -> do
+      prepared <-
+        LeanCheck.prepare
+          ( LeanCheck.withProject
+              directory
+              (admitted (Library.parse "Mathlib"))
+              (LeanCheck.defaultSettings root)
+          )
+      case prepared of
+        Left failure -> [] <$ Text.putStrLn ("library tests skipped: " <> Error.toMessage failure)
+        Right lean -> pure [testGroup "library" (libraryTests directory lean)]
+
 main :: IO ()
 main = do
   root <- freshRoot
@@ -203,4 +259,6 @@ main = do
     Left failure -> Text.putStrLn ("skipped: " <> Error.toMessage failure)
     Right lean -> do
       Text.putStrLn ("isolation: " <> Text.pack (show (LeanCheck.isolation lean)))
-      defaultMain (localOption (NumThreads 1) (testGroup "real lean" (tests lean root)))
+      library <- withLibrary root
+      defaultMain
+        (localOption (NumThreads 1) (testGroup "real lean" (tests lean root <> library)))

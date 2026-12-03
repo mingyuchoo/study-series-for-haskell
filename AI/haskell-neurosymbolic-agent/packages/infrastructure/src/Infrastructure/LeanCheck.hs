@@ -3,6 +3,7 @@ module Infrastructure.LeanCheck
   , Isolation (..)
   , LeanCheck
   , defaultSettings
+  , withProject
   , prepare
   , isolation
   , elaborate
@@ -12,13 +13,14 @@ module Infrastructure.LeanCheck
 import Application.Roles.Verifier (Verifier (Verifier))
 import Application.Roles.Verifier qualified as Verifier
 import Control.Exception (IOException, try)
-import Control.Monad (filterM, void)
+import Control.Monad (filterM, unless, void)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (ExceptT), runExceptT)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as ByteString
 import Data.Foldable (find)
+import Data.List (sort)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -35,9 +37,17 @@ import Protocol.Bubblewrap qualified as Bubblewrap
 import Protocol.JsonLine qualified as JsonLine
 import Protocol.LeanProtocol qualified as Lean
 import Reasoning.Diagnostic (Diagnostic)
+import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
+import Reasoning.Library (Library)
 import Reasoning.Report (Report)
-import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist)
+import System.Directory
+  ( canonicalizePath
+  , createDirectoryIfMissing
+  , doesDirectoryExist
+  , doesFileExist
+  , listDirectory
+  )
 import System.Environment (getEnvironment)
 import System.FilePath (takeDirectory, (</>))
 import System.Posix.Files (setFileMode)
@@ -48,6 +58,8 @@ data Settings = Settings
   , root :: FilePath
   , timeout :: Double
   , memoryMegabytes :: Int
+  , project :: Maybe FilePath
+  , imports :: [Library]
   }
   deriving stock (Eq, Show)
 
@@ -77,7 +89,13 @@ defaultSettings root =
     , root
     , timeout = 30
     , memoryMegabytes = 2048
+    , project = Nothing
+    , imports = []
     }
+
+withProject :: FilePath -> [Library] -> Settings -> Settings
+withProject project imports settings =
+  settings {project = Just project, imports, timeout = 120, memoryMegabytes = 16384}
 
 setupSeconds :: Double
 setupSeconds = 10
@@ -188,19 +206,80 @@ confine settings binary visible cwd environment = case settings.sandbox of
           Right (_, 0) -> (launcher, Confined)
           _ -> (direct binary, Unconfined (Text.pack name <> " could not start a sandbox"))
 
+data Workspace = Workspace
+  { directory :: FilePath
+  , libraries :: [FilePath]
+  }
+
+packagesOf :: FilePath -> IO [FilePath]
+packagesOf directory = do
+  listed <- try (listDirectory (directory </> ".lake" </> "packages"))
+  pure (either (\(_ :: IOException) -> []) (sort . filter (notElem ':')) listed)
+
+workspace :: FilePath -> IO (Either Error Workspace)
+workspace project = do
+  resolved <- try (canonicalizePath project)
+  case resolved of
+    Left (_ :: IOException) -> pure (Left (missing project))
+    Right directory -> do
+      packages <- packagesOf directory
+      libraries <-
+        filterM
+          doesDirectoryExist
+          ( map
+              Text.unpack
+              (Lean.libraryDirectories (Text.pack directory) (map Text.pack packages))
+          )
+      pure $
+        if null libraries || ':' `elem` directory
+          then Left (missing directory)
+          else Right Workspace {directory, libraries}
+  where
+    missing path =
+      Error.VerifierFailed
+        ("no built Lean libraries were found in " <> Text.pack path <> "; build that project first")
+
+searchPath :: [FilePath] -> [(String, String)]
+searchPath = \case
+  [] -> []
+  libraries -> [bimap Text.unpack Text.unpack (Lean.searchPath (map Text.pack libraries))]
+
+load :: LeanCheck -> IO (Either Error ())
+load lean
+  | null lean.settings.imports = pure (Right ())
+  | otherwise = do
+      elaborated <- elaborate lean (Lean.preamble lean.settings.imports)
+      pure $ case elaborated of
+        Left Error.TimedOut -> Left (Error.VerifierFailed "Lean did not load the imported modules in time")
+        Left failure -> Left failure
+        Right diagnostics ->
+          maybe
+            (Right ())
+            (Left . Error.VerifierFailed . Text.takeWhile (/= '\n') . (.message))
+            (find (\found -> found.severity == Diagnostic.Failure) diagnostics)
+
 prepare :: Settings -> IO (Either Error LeanCheck)
 prepare settings = runExceptT $ do
   inherited <- lift getEnvironment
-  let environment =
+  let reduced =
         map (bimap Text.unpack Text.unpack) $
           Lean.environment (map (bimap Text.pack Text.pack) inherited)
-  located <- ExceptT (first describe <$> Executable.resolve environment settings.executable)
+  located <- ExceptT (first describe <$> Executable.resolve reduced settings.executable)
   workDirectory <- ExceptT (privateDirectory (settings.root </> "lean"))
-  installed <- lift (installation located workDirectory environment)
+  found <- traverse (ExceptT . workspace) settings.project
+  unless (null settings.imports || not (null found)) $
+    ExceptT
+      (pure (Left (Error.VerifierFailed "modules can be imported only from a Lean project")))
+  installed <-
+    lift (installation located (maybe workDirectory (.directory) found) reduced)
   let binary = maybe located (\directory -> directory </> "bin" </> "lean") installed
-      visible = [fromMaybe (takeDirectory located) installed]
+      libraries = maybe [] (.libraries) found
+      environment = reduced <> searchPath libraries
+      visible = fromMaybe (takeDirectory located) installed : libraries
   (launcher, shield) <- lift (confine settings binary visible workDirectory environment)
-  pure LeanCheck {settings, launcher, workDirectory, environment, isolation = shield}
+  let lean = LeanCheck {settings, launcher, workDirectory, environment, isolation = shield}
+  ExceptT (load lean)
+  pure lean
 
 isolation :: LeanCheck -> Isolation
 isolation lean = lean.isolation
@@ -238,7 +317,7 @@ check lean inquiry = do
     Left failure -> Left failure
     Right diagnostics -> Right (Lean.report source diagnostics)
   where
-    source = Lean.assemble inquiry
+    source = Lean.assemble lean.settings.imports inquiry
 
 verifier :: LeanCheck -> Verifier IO
-verifier lean = Verifier {name = "Lean", check = check lean}
+verifier lean = Verifier {name = "Lean", libraries = lean.settings.imports, check = check lean}

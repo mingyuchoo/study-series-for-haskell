@@ -127,7 +127,7 @@ scripts/release.sh
 `/prove 주장`은 에이전트의 답을 Lean 4로 검사한다. 에이전트가 주장을 Lean 명제로 옮기면 그 명제가 주장과 같은 뜻인지 사용자에게 묻고, 승인하면 에이전트가 쓴 증명을 Lean이 검사한다. 거부된 증명은 Lean의 진단과 함께 에이전트에게 돌려보내 최대 3번 시도한다. `✔ Verified`는 Lean이 증명을 받아들였고 허용한 공리(`propext`, `Classical.choice`, `Quot.sound`)만 썼다는 뜻이다.
 
 - Lean은 증명이 **명제**에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 승인 대화상자에서 직접 판단해야 한다.
-- 지금은 코어 Lean만 쓴다(Mathlib 없음). 자연수·명제 논리 수준의 주장에 맞다.
+- 기본은 코어 Lean이다(자연수·명제 논리 수준). `HASKELL_AGENT_LEAN_PROJECT`에 **이미 빌드한** Lake 프로젝트를 지정하면 그 프로젝트의 라이브러리(기본 `Mathlib`)를 가져와 실수·대수 등의 주장도 검사한다. 프로젝트를 빌드하지는 않으므로 먼저 `lake exe cache get`이나 `lake build`를 해 두어야 한다. 첫 검사는 Mathlib을 읽느라 20초쯤 걸릴 수 있고 이후는 검사당 3초쯤이다.
 - `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
 - 실제 Claude · Codex · Antigravity 계정으로는 아직 확인하지 않았다. 가짜 런타임과 실제 Lean으로만 검증했다.
 
@@ -186,6 +186,8 @@ scripts/release.sh
 | `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다 |
 | `HASKELL_AGENT_HISTORY` | (켜짐) | `off`이면 질문 이력을 읽지도 쓰지도 않는다 |
 | `HASKELL_AGENT_LEAN_EXECUTABLE` | `lean` | `/prove`가 쓰는 Lean 4 실행 파일 |
+| `HASKELL_AGENT_LEAN_PROJECT` | (없음) | 빌드된 Lake 프로젝트 디렉터리. 주면 그 라이브러리를 가져와 검사한다(제한 120초 · 16 GiB) |
+| `HASKELL_AGENT_LEAN_IMPORTS` | `Mathlib` | 프로젝트에서 가져올 모듈(쉼표나 공백으로 구분). 프로젝트를 줄 때만 쓴다 |
 | `HASKELL_AGENT_DOMAINS` | `min 8 (프로세서 수 - 1)` | 병렬 작업의 워커 수 (`0`이면 순차 실행) |
 | `HASKELL_AGENT_GHC` | `9.10.3` | `scripts/`가 요구하는 GHC 버전 |
 | `HASKELL_AGENT_SIGN_IDENTITY` | (없음) | `scripts/release.sh`의 macOS 설치 파일 서명 ID |

@@ -1,10 +1,12 @@
 module RequestTest (tests) where
 
+import Data.Either (fromRight)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
 import Reasoning.Draft qualified as Draft
+import Reasoning.Library qualified as Library
 import Reasoning.Request (Setback (..))
 import Reasoning.Request qualified as Request
 import Reasoning.Statement (Statement)
@@ -28,27 +30,42 @@ contains = Text.isInfixOf
 tests :: [TestTree]
 tests =
   [ testCase "the first formalization request carries the claim only" $ do
-      text <- (`Request.formalize` Nothing) <$> claim
+      text <- (\claimed -> Request.formalize [] claimed Nothing) <$> claim
       assertBool "claim" (contains "n + 0 = n" text)
       assertBool "no rejection" (not (contains "rejected" text))
+      assertBool "core only" (contains "Use core Lean 4 only" text)
+  , testCase "requests name the imported modules instead of core Lean" $ do
+      let libraries = fromRight [] (Library.parse "Mathlib Aesop")
+      asked <- (\claimed -> Request.formalize libraries claimed Nothing) <$> claim
+      wanted <- (\stated -> Request.prove libraries stated Nothing) <$> statement
+      assertBool "statement request" (contains "already imported: Mathlib, Aesop." asked)
+      assertBool "proof request" (contains "already imported: Mathlib, Aesop." wanted)
+      assertBool "not core only" (not (contains "core Lean 4 only" (asked <> wanted)))
   , testCase "a formalization retry carries the objection" $ do
-      text <- (`Request.formalize` Just "Unknown identifier `foo`") <$> claim
+      text <-
+        (\claimed -> Request.formalize [] claimed (Just "Unknown identifier `foo`")) <$> claim
       assertBool "objection" (contains "Unknown identifier `foo`" text)
   , testCase "the proof request quotes the statement as its only lean block" $ do
-      text <- (`Request.prove` Nothing) <$> statement
+      text <- (\stated -> Request.prove [] stated Nothing) <$> statement
       assertEqual "block" (Just "∀ n : Nat, n + 0 = n") (Draft.extract text)
       assertBool "no rejection" (not (contains "rejected" text))
   , testCase "a proof retry carries the previous proof and the report" $ do
       text <-
-        ( `Request.prove`
-            Just Setback {attempted = Just "omega", report = "line 2, column 2: failed"}
+        ( \stated ->
+            Request.prove
+              []
+              stated
+              (Just Setback {attempted = Just "omega", report = "line 2, column 2: failed"})
         )
           <$> statement
       assertEqual "previous proof" (Just "omega") (Draft.extract text)
       assertBool "report" (contains "line 2, column 2: failed" text)
   , testCase "a proof retry without an admitted proof carries only the report" $ do
       text <-
-        (`Request.prove` Just Setback {attempted = Nothing, report = "no block"}) <$> statement
+        ( \stated ->
+            Request.prove [] stated (Just Setback {attempted = Nothing, report = "no block"})
+        )
+          <$> statement
       assertBool "no previous attempt" (not (contains "Previous attempt" text))
       assertBool "report" (contains "no block" text)
   ]

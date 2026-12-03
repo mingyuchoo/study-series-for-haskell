@@ -9,7 +9,7 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Char8 qualified as Char8
 import Data.ByteString.Lazy qualified as LazyByteString
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import System.Directory (doesFileExist, getCurrentDirectory, removeFile)
@@ -625,6 +625,23 @@ lean = do
                   ("secret=" <> fromMaybe "none" secret <> " home=" <> maybe "none" (const "set") home)
               )
             announce "propext"
+        | mentions "fake_path" = do
+            found <- lookupEnv "LEAN_PATH"
+            leanMessage
+              "warning"
+              1
+              0
+              ( Text.pack
+                  ( "path="
+                      <> fromMaybe "none" found
+                      <> " first="
+                      <> maybe "" Char8.unpack (listToMaybe rows)
+                  )
+              )
+            announce "propext"
+        | mentions "MissingModule" = do
+            leanMessage "error" 1 0 "unknown module prefix 'MissingModule'\n\nNo directory"
+            exitWith (ExitFailure 1)
         | mentions "fake_error" = do
             leanMessage "error" (axiomsLine - 1) 2 "fake failure"
             announce "sorryAx"

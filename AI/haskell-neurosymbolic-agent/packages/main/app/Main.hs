@@ -40,6 +40,7 @@ import Control.Exception
   , throwIO
   )
 import Control.Monad (unless, void, when)
+import Data.Bifunctor (bimap)
 import Data.Char (toUpper)
 import Data.Either (fromLeft)
 import Data.Foldable (for_, traverse_)
@@ -78,6 +79,7 @@ import Presentation.Layout qualified as Layout
 import Presentation.View qualified as View
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
+import Reasoning.Library qualified as Library
 import Reasoning.Verification (Outcome)
 import System.Directory (getCurrentDirectory)
 import System.Environment (getArgs, lookupEnv)
@@ -268,14 +270,46 @@ announceIsolation session = \case
     session.post
       (App.AgentEvent (Event.Status ("Lean runs without a sandbox: " <> reason <> ".")))
 
+leanProject :: IO (Either Error (LeanCheck.Settings -> LeanCheck.Settings))
+leanProject = do
+  project <- nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_PROJECT"
+  imports <- nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_IMPORTS"
+  pure $ case project of
+    Nothing -> Right id
+    Just directory ->
+      bimap
+        (Error.VerifierFailed . ("HASKELL_AGENT_LEAN_IMPORTS: " <>))
+        (LeanCheck.withProject directory)
+        (Library.parse (Text.pack (fromMaybe "Mathlib" imports)))
+
+leanSettings :: IO (Either Error LeanCheck.Settings)
+leanSettings = do
+  root <- Profile.defaultRoot
+  executable <- leanExecutable
+  fmap
+    (\adjust -> adjust (LeanCheck.defaultSettings root) {LeanCheck.executable = executable})
+    <$> leanProject
+
+announceLoading :: Session -> LeanCheck.Settings -> IO ()
+announceLoading session settings =
+  unless (null settings.imports) $
+    session.post
+      ( App.AgentEvent
+          ( Event.Status
+              ( "Loading "
+                  <> Text.intercalate ", " (map Library.toText settings.imports)
+                  <> " (the first check can take a while)."
+              )
+          )
+      )
+
 leanCheck :: Session -> IO (Either Error LeanCheck)
 leanCheck session = modifyMVar session.lean $ \case
   Just ready -> pure (Just ready, Right ready)
   Nothing -> do
-    root <- Profile.defaultRoot
-    executable <- leanExecutable
-    prepared <-
-      LeanCheck.prepare (LeanCheck.defaultSettings root) {LeanCheck.executable = executable}
+    chosen <- leanSettings
+    traverse_ (announceLoading session) chosen
+    prepared <- either (pure . Left) LeanCheck.prepare chosen
     traverse_ (announceIsolation session . LeanCheck.isolation) prepared
     pure (either (const Nothing) Just prepared, prepared)
 

@@ -98,6 +98,7 @@ library reasoning
     Reasoning.Diagnostic
     Reasoning.Draft
     Reasoning.Inquiry
+    Reasoning.Library
     Reasoning.Policy
     Reasoning.Proof
     Reasoning.Report
@@ -333,6 +334,7 @@ test-suite reasoning-test
   other-modules:
     AdmissionTest
     DraftTest
+    LibraryTest
     PolicyTest
     RequestTest
     VerificationTest

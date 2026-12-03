@@ -69,7 +69,7 @@ run agent verifier operator conversation claim = enter conversation (Verificatio
   where
     enter current (state, events) = announce operator events >> pursue current state
     advance current state signal = enter current (Verification.step state signal)
-    pursue current state = case Verification.need state of
+    pursue current state = case Verification.need verifier.libraries state of
       Verification.Draft request -> do
         (continued, signal) <- draft agent operator current request
         advance continued state signal

@@ -2,6 +2,9 @@ module Protocol.LeanProtocol
   ( Source (..)
   , arguments
   , environment
+  , searchPath
+  , libraryDirectories
+  , preamble
   , assemble
   , decode
   , axioms
@@ -21,6 +24,8 @@ import Reasoning.Diagnostic (Diagnostic (Diagnostic))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library (Library)
+import Reasoning.Library qualified as Library
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report (Report))
 import Reasoning.Report qualified as Report
@@ -45,6 +50,19 @@ passedVariables = ["PATH", "HOME", "ELAN_HOME", "LANG"]
 environment :: [(Text, Text)] -> [(Text, Text)]
 environment = filter (\(name, _) -> name `elem` passedVariables || "LC_" `Text.isPrefixOf` name)
 
+searchPath :: [Text] -> (Text, Text)
+searchPath directories = ("LEAN_PATH", Text.intercalate ":" directories)
+
+builtModules :: Text
+builtModules = ".lake/build/lib/lean"
+
+libraryDirectories :: Text -> [Text] -> [Text]
+libraryDirectories project packages =
+  [ Text.intercalate "/" [project, ".lake/packages", package, builtModules]
+  | package <- packages
+  ]
+    <> [project <> "/" <> builtModules]
+
 margin :: Int
 margin = 2
 
@@ -53,13 +71,19 @@ indent line
   | Text.null (Text.strip line) = ""
   | otherwise = Text.replicate margin " " <> line
 
-assemble :: Inquiry -> Source
-assemble = \case
+header :: [Library] -> [Text]
+header = map (("import " <>) . Library.toText)
+
+preamble :: [Library] -> Text
+preamble = Text.unlines . header
+
+assemble :: [Library] -> Inquiry -> Source
+assemble libraries = \case
   Inquiry.WellFormed statement ->
     let body = Text.lines (Statement.toText statement)
      in Source
-          { text = Text.unlines (["#check (("] <> body <> [") : Prop)"])
-          , bodyLine = 2
+          { text = Text.unlines (header libraries <> ["#check (("] <> body <> [") : Prop)"])
+          , bodyLine = length libraries + 2
           , bodyLength = length body
           , indentation = 0
           , axiomsLine = Nothing
@@ -67,11 +91,12 @@ assemble = \case
   Inquiry.Holds statement proof ->
     let stated = map indent (Text.lines (Statement.toText statement))
         body = map indent (Text.lines (Proof.toText proof))
-        bodyLine = length stated + 3
+        bodyLine = length libraries + length stated + 3
      in Source
           { text =
               Text.unlines
-                ( ["theorem claim :"]
+                ( header libraries
+                    <> ["theorem claim :"]
                     <> stated
                     <> [Text.replicate margin " " <> ":= by"]
                     <> body

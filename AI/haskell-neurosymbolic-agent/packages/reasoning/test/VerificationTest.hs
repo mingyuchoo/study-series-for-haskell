@@ -68,7 +68,7 @@ toChecking :: [Verification.Signal]
 toChecking = toConfirming <> [Verification.Approved, proofReply]
 
 draftOf :: Verification -> IO Text
-draftOf state = case Verification.need state of
+draftOf state = case Verification.need [] state of
   Verification.Draft text -> pure text
   _ -> assertFailure "expected a draft request"
 
@@ -81,12 +81,12 @@ tests =
       assertEqual "events" ["Formalizing 1/2"] events
   , testCase "a statement is screened and then confirmed" $ do
       (screening, _) <- run [statementReply]
-      case Verification.need screening of
+      case Verification.need [] screening of
         Verification.Check (Inquiry.WellFormed statement) ->
           assertEqual "statement" "∀ n : Nat, n + 0 = n" (Statement.toText statement)
         _ -> assertFailure "expected a well-formedness check"
       (confirming, events) <- run toConfirming
-      case Verification.need confirming of
+      case Verification.need [] confirming of
         Verification.Confirm {claim = asked, statement} -> do
           assertEqual "claim" "n + 0 = n" (Claim.toText asked)
           assertEqual "statement" "∀ n : Nat, n + 0 = n" (Statement.toText statement)
@@ -94,7 +94,7 @@ tests =
       assertEqual "events" ["Formalizing 1/2", "Screening 1/2", "Confirming 1/1"] events
   , testCase "an approved statement is proved and checked" $ do
       (checking, _) <- run toChecking
-      case Verification.need checking of
+      case Verification.need [] checking of
         Verification.Check (Inquiry.Holds statement proof) -> do
           assertEqual "statement" "∀ n : Nat, n + 0 = n" (Statement.toText statement)
           assertEqual "proof" "intro n\nomega" (Proof.toText proof)

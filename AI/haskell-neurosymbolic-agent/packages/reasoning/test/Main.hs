@@ -2,6 +2,7 @@ module Main (main) where
 
 import AdmissionTest qualified
 import DraftTest qualified
+import LibraryTest qualified
 import PolicyTest qualified
 import RequestTest qualified
 import Test.Tasty (defaultMain, testGroup)
@@ -15,6 +16,7 @@ main =
       [ testGroup "policy" PolicyTest.tests
       , testGroup "draft" DraftTest.tests
       , testGroup "admission" AdmissionTest.tests
+      , testGroup "library" LibraryTest.tests
       , testGroup "request" RequestTest.tests
       , testGroup "verification" VerificationTest.tests
       ]

@@ -14,6 +14,7 @@ import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt (Prompt)
 import Chat.Prompt qualified as Prompt
+import Data.Either (fromRight)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -28,6 +29,8 @@ import Reasoning.Diagnostic (Diagnostic (Diagnostic))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library (Library)
+import Reasoning.Library qualified as Library
 import Reasoning.Proof qualified as Proof
 import Reasoning.Report (Report (Report))
 import Reasoning.Report qualified as Report
@@ -73,10 +76,11 @@ agent stage =
           <$> next stage.replies
     }
 
-verifier :: Stage -> Verifier IO
-verifier stage =
+verifier :: [Library] -> Stage -> Verifier IO
+verifier libraries stage =
   Verifier
     { name = "scripted"
+    , libraries
     , check = \inquiry -> modifyIORef' stage.inquiries (inquiry :) >> next stage.reports
     }
 
@@ -98,7 +102,15 @@ display = \case
   _ -> "other"
 
 play :: Interaction.Response -> [Either Error Text] -> [Either Error Report] -> IO Result
-play response replies reports = do
+play = playWith []
+
+playWith
+  :: [Library]
+  -> Interaction.Response
+  -> [Either Error Text]
+  -> [Either Error Report]
+  -> IO Result
+playWith libraries response replies reports = do
   stage <-
     Stage
       <$> newIORef replies
@@ -111,7 +123,7 @@ play response replies reports = do
   (conversation, outcome) <-
     VerifyClaim.run
       (agent stage)
-      (verifier stage)
+      (verifier libraries stage)
       (operator stage response)
       (Conversation.start Nothing Provider.Claude Prompt.defaultOptions)
       claim
@@ -188,6 +200,13 @@ tests =
       assertEqual "sessions sent" [Nothing, Just "s1"] (map (.sessionId) result.prompts)
       assertEqual "latest session" (Just "s2") (Conversation.sessionId result.conversation)
       assertEqual "turns" 2 (length (Conversation.turns result.conversation))
+  , testCase "the verifier's imported modules are named in every request" $ do
+      let libraries = fromRight [] (Library.parse "Mathlib")
+      result <- playWith libraries Interaction.Allow [stated, argued] [screened, accepted]
+      assertEqual
+        "requests"
+        [True, True]
+        (map (Text.isInfixOf "already imported: Mathlib." . (.text)) result.prompts)
   , testCase "a declined statement is never proved" $ do
       result <- play Interaction.Deny [stated, argued] [screened, accepted]
       case result.outcome of

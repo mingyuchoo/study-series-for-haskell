@@ -10,6 +10,8 @@ import Protocol.LeanProtocol qualified as Lean
 import Reasoning.Diagnostic (Diagnostic (..))
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry qualified as Inquiry
+import Reasoning.Library (Library)
+import Reasoning.Library qualified as Library
 import Reasoning.Policy qualified as Policy
 import Reasoning.Proof (Proof)
 import Reasoning.Proof qualified as Proof
@@ -27,10 +29,13 @@ proof :: (HasCallStack) => Text -> Proof
 proof = either (error . Text.unpack) id . Proof.admit
 
 holds :: Text -> Text -> Source
-holds stated body = Lean.assemble (Inquiry.Holds (statement stated) (proof body))
+holds stated body = Lean.assemble [] (Inquiry.Holds (statement stated) (proof body))
 
 wellFormed :: Text -> Source
-wellFormed = Lean.assemble . Inquiry.WellFormed . statement
+wellFormed = Lean.assemble [] . Inquiry.WellFormed . statement
+
+libraries :: (HasCallStack) => Text -> [Library]
+libraries = either (error . Text.unpack) id . Library.parse
 
 recorded :: Int -> Source
 recorded bodyLength =
@@ -90,6 +95,68 @@ tests =
         source.text
       assertEqual "body line" 5 source.bodyLine
       assertEqual "axioms line" (Just 10) source.axiomsLine
+  , testCase "imported modules come first and shift the recorded lines" $ do
+      let imported = libraries "Mathlib Aesop"
+          proving =
+            Lean.assemble
+              imported
+              (Inquiry.Holds (statement "∀ x : ℝ, 0 ≤ x ^ 2") (proof "intro x\npositivity"))
+          stating = Lean.assemble imported (Inquiry.WellFormed (statement "∀ x : ℝ, 0 ≤ x ^ 2"))
+      assertEqual
+        "proof text"
+        ( Text.unlines
+            [ "import Mathlib"
+            , "import Aesop"
+            , "theorem claim :"
+            , "  ∀ x : ℝ, 0 ≤ x ^ 2"
+            , "  := by"
+            , "  intro x"
+            , "  positivity"
+            , "#print axioms _root_.claim"
+            ]
+        )
+        proving.text
+      assertEqual "proof lines" (6, Just 8) (proving.bodyLine, proving.axiomsLine)
+      assertEqual
+        "statement text"
+        "import Mathlib\nimport Aesop\n#check ((\n∀ x : ℝ, 0 ≤ x ^ 2\n) : Prop)\n"
+        stating.text
+      assertEqual "statement line" 4 stating.bodyLine
+      assertEqual "preamble" "import Mathlib\nimport Aesop\n" (Lean.preamble imported)
+  , testCase "a recorded proof that uses an imported module is verified" $ do
+      result <-
+        replay
+          ( Lean.assemble
+              (libraries "Mathlib")
+              (Inquiry.Holds (statement "∀ x : ℝ, 0 ≤ x ^ 2") (proof "intro x\npositivity"))
+          )
+          "lean-library-proved.jsonl"
+      assertEqual
+        "verdict"
+        Verdict.Verified {axioms = ["propext", "Classical.choice", "Quot.sound"]}
+        (Policy.judge result)
+  , testCase "a recorded failure below an import is located in the proof" $ do
+      result <-
+        replay
+          ( Lean.assemble
+              (libraries "Mathlib")
+              (Inquiry.Holds (statement "∀ x : ℝ, 0 ≤ x ^ 2") (proof "intro x\nomega"))
+          )
+          "lean-library-failed.jsonl"
+      assertEqual "positions" [(Diagnostic.Failure, 2, 0)] (positions result)
+      assertBool "rejected" (Policy.judge result /= Verdict.Verified {axioms = []})
+  , testCase "built modules are looked for in the project and in each of its packages" $ do
+      assertEqual
+        "directories"
+        [ "/p/.lake/packages/aesop/.lake/build/lib/lean"
+        , "/p/.lake/packages/mathlib/.lake/build/lib/lean"
+        , "/p/.lake/build/lib/lean"
+        ]
+        (Lean.libraryDirectories "/p" ["aesop", "mathlib"])
+      assertEqual
+        "search path"
+        ("LEAN_PATH", "/a:/b")
+        (Lean.searchPath ["/a", "/b"])
   , testCase "lean reads the source from standard input with bounded resources" $
       assertEqual
         "arguments"
