@@ -1,0 +1,88 @@
+cabal-version: 3.12
+name: haskell-agent-reasoning
+version: 0.1.0
+synopsis: Bounded context: verification policy and state machine (pure)
+license: BSD-3-Clause
+author: mingyuchoo <mingyuchoo@gmail.com>
+maintainer: mingyuchoo <mingyuchoo@gmail.com>
+category: Development
+build-type: Simple
+tested-with: GHC ==9.10.3
+
+common shared
+  default-language: GHC2024
+  default-extensions:
+    DuplicateRecordFields
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-export-lists
+    -Wredundant-constraints
+    -Wunused-packages
+
+  build-depends: base ^>=4.20
+
+common threaded
+  ghc-options:
+    -threaded
+    -rtsopts
+    "-with-rtsopts=-N4 -A1m"
+
+common test
+  import: shared, threaded
+  build-depends: tasty
+
+library
+  import: shared
+  hs-source-dirs: src
+  exposed-modules:
+    Reasoning.Audit
+    Reasoning.Claim
+    Reasoning.Definitions
+    Reasoning.Diagnostic
+    Reasoning.Draft
+    Reasoning.Inquiry
+    Reasoning.Library
+    Reasoning.Policy
+    Reasoning.ProjectCheck
+    Reasoning.Proof
+    Reasoning.PropertyTest
+    Reasoning.Report
+    Reasoning.Request
+    Reasoning.Statement
+    Reasoning.Verdict
+    Reasoning.Verification
+
+  build-depends:
+    haskell-agent-kernel,
+    text,
+
+test-suite reasoning-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Main.hs
+  other-modules:
+    AdmissionTest
+    AuditTest
+    DefinitionsTest
+    DraftTest
+    LibraryTest
+    PolicyTest
+    ProjectCheckTest
+    PropertyTestTest
+    RequestTest
+    VerificationTest
+
+  build-depends:
+    haskell-agent-kernel,
+    haskell-agent-reasoning,
+    tasty-hunit,
+    text,

@@ -3,7 +3,7 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 readonly package_id="io.github.mingyuchoo.haskell-agent"
-readonly cabal_file="$root_dir/$package_name.cabal"
+readonly cabal_file="$root_dir/packages/main/$package_name.cabal"
 readonly release_build_dir="$root_dir/dist-newstyle/release"
 readonly work_dir="$root_dir/dist-newstyle/package"
 readonly dist_dir="$root_dir/dist"
@@ -33,7 +33,7 @@ Options:
                        rpm    RPM package (Linux only, needs rpmbuild)
                        linux  both .deb and .rpm (Linux only)
                        none   only the .tar.gz bundle
-  --version VERSION  Release version (default: the version in $package_name.cabal).
+  --version VERSION  Release version (default: the version in packages/main/$package_name.cabal).
   -h, --help         Show this help.
 
 Every run also creates dist/$package_name-VERSION-OS-ARCH.tar.gz and a
@@ -116,7 +116,7 @@ read_metadata() {
   if [ -z "$version" ]; then
     version="$(cabal_field version)"
   fi
-  [ -n "$version" ] || fail "could not read the version from $package_name.cabal; pass --version"
+  [ -n "$version" ] || fail "could not read the version from packages/main/$package_name.cabal; pass --version"
   case "$version" in
     *[!0-9A-Za-z.+~]*) fail "version '$version' may only contain letters, digits, '.', '+' and '~'" ;;
   esac

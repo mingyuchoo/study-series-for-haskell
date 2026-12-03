@@ -3,6 +3,7 @@ module Chat.Prompt
   , Prompt (..)
   , defaultOptions
   , instructions
+  , withStandingInstructions
   , maxTextBytes
   , maxSessionIdBytes
   , maxSystemPromptBytes
@@ -53,6 +54,15 @@ instructions options = case (options.systemPrompt, ReplyFormat.instruction optio
   (Just custom, Just format) -> Just (custom <> "\n\n" <> format)
   (custom, Nothing) -> custom
   (Nothing, format) -> format
+
+withStandingInstructions :: Maybe Text -> Prompt -> Prompt
+withStandingInstructions standing prompt =
+  prompt {options = prompt.options {systemPrompt = combined}}
+  where
+    combined = case (standing, prompt.options.systemPrompt) of
+      (Just profile, Just turn) -> Just (profile <> "\n\n" <> turn)
+      (Nothing, turn) -> turn
+      (profile, Nothing) -> profile
 
 maxTextBytes :: Int
 maxTextBytes = 256 * 1024

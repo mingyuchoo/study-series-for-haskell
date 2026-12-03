@@ -38,19 +38,20 @@ Antigravity 권한 모드(`session/set_mode`)·디바이스 코드 로그인, HT
 
 ## 3. 저장소 구조
 
-cabal 패키지 하나(`haskell-agent.cabal`)에 **바운디드 컨텍스트별·계층별 내부 라이브러리**를 둔다. 각 라이브러리의 `build-depends`가 계층 경계이고, 이 경계는 `tests/architecture`가 강제한다.
+cabal **워크스페이스**다. 바운디드 컨텍스트와 계층마다 cabal 패키지를 하나씩 두고 `cabal.project`가 묶는다. 각 패키지의 `build-depends`가 계층 경계이고, 이 경계는 `tests/architecture`가 강제한다. 패키지 이름은 `haskell-agent-<디렉터리>`이고 조합 루트만 `haskell-agent`다.
+
+처음에는 패키지 하나에 내부 라이브러리 8개를 뒀다. 그 구성에서는 빈 빌드 디렉터리에서 `cabal test all`을 돌리면 아직 등록되지 않은 형제 라이브러리 때문에 테스트 스위트 설정이 실패했다(`Failed to find the installed unit … in package database stack`, cabal 3.16). 패키지를 나눈 뒤에는 같은 명령이 한 번에 통과한다.
 
 ```
 haskell-agent/
-├── haskell-agent.cabal          ; 내부 라이브러리 8개, 실행 파일 2개, 테스트 9개, 벤치 1개
-├── cabal.project                ; -Werror, tests: True
+├── cabal.project                ; 구성원: packages/*, tests/architecture, bench. -Werror, tests: True
 ├── cabal.project.freeze         ; 의존성 버전 고정
 ├── Makefile
 ├── fourmolu.yaml, .hlint.yaml   ; 포맷·린트 설정
 ├── docs/design.md
 ├── scripts/                     ; run.sh, release.sh
-├── tests/architecture/          ; 의존성 방향·순수성·주석 금지 규칙 검사
-├── bench/                       ; 성능 측정(make bench)
+├── tests/architecture/          ; 패키지 haskell-agent-architecture: 워크스페이스·의존성 방향·순수성·주석 금지 규칙 검사
+├── bench/                       ; 패키지 haskell-agent-bench: 성능 측정(make bench)
 └── packages/
     ├── kernel/                  ; 공유 커널. 의존성: 없음
     │   └── src/Kernel/          Provider Error ToolActivity VerificationActivity Event
@@ -67,6 +68,7 @@ haskell-agent/
     │                            RuntimeEnvironment ClaudeProtocol CodexProtocol
     │                            ClaudeTurn CodexTurn CodexRpc Machine(공용 입력·명령·요구 타입)
     │                            AntigravityProtocol AntigravityTurn
+    │                            ExecutablePath HistoryLog SystemPromptFile(파일·경로의 순수 계산)
     ├── application/             ; DCI: 역할과 컨텍스트. 의존성: kernel identity chat
     │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer}
     │                            Contexts/{SignIn,ManageAccount,TakeTurn}
@@ -101,10 +103,10 @@ haskell-agent/
 ```
 
 - 화살표는 모두 안쪽(`kernel`)을 향한다. `identity`와 `chat`은 서로 의존하지 않는다.
-- `kernel`·`identity`·`chat`·`protocol`·`application`·`presentation`은 `async`·`stm`·`process`·`unix`·`directory`·`vty-crossplatform`·`vty-unix`·`infrastructure`에 의존하지 않는다. 라이브러리마다 허용된 의존성 목록이 있고, 목록에 없는 패키지를 추가하면 테스트가 실패한다.
+- `kernel`·`identity`·`chat`·`reasoning`·`protocol`·`application`·`presentation`은 `async`·`stm`·`process`·`unix`·`directory`·`vty-crossplatform`·`vty-unix`·`infrastructure`에 의존하지 않는다. 패키지마다 허용된 의존성 목록이 있고, 목록에 없는 패키지를 추가하면 테스트가 실패한다.
 - 같은 순수 라이브러리들의 소스에는 `IO`·`IORef`·`MVar`·`TVar`·`STM`·`ST`·`STRef`·`unsafePerformIO`·`unsafeDupablePerformIO`·`unsafeInterleaveIO`·`unsafeCoerce`·`trace`가 나오지 않는다.
-- 공개 실행 파일은 `packages/main/app`의 `haskell-agent` 하나뿐이다. 가짜 런타임은 `scope: private`이다.
-- [`tests/architecture`](../tests/architecture/Main.hs)가 위 규칙을 `haskell-agent.cabal`의 `build-depends`와 소스 스캔으로 검사한다.
+- 공개 실행 파일은 `packages/main`의 `haskell-agent` 하나뿐이고, 라이브러리가 없는 패키지도 `main` 하나뿐이다. 가짜 런타임은 `scope: private`이다.
+- [`tests/architecture`](../tests/architecture/Main.hs)가 위 규칙을 `cabal.project`, 각 패키지 `.cabal`의 `build-depends`, 소스 스캔으로 검사한다. 작업 디렉터리에서 위로 올라가며 `cabal.project`를 찾으므로 어느 패키지 디렉터리에서 실행해도 된다.
 
 ## 4. 설계 원칙: DDD · DCI · 함수형 · ADT 상태 머신
 
@@ -237,6 +239,9 @@ step   :: Turn -> Signal -> (Turn, [Event])
 | `JsonAccess` | 예외 없는 필드 접근(`member`, `path`, `requiredString`)과 값 생성 도우미 |
 | `QuestionCodec` | Claude(질문 문장이 ID)·Codex(`id` 필드) 질문 목록 디코딩 |
 | `AuthorizationUrl` | Claude 로그인 출력에서 `https://(claude.com\|claude.ai\|platform.claude.com)/…oauth/authorize`만 추출(OSC 8 하이퍼링크 이스케이프 처리), Codex URL 검증. `Text`로 직접 파싱한다: `https://` 접두, `@` 없음, 포트 없음 또는 443, 호스트 완전 일치 |
+| `ExecutablePath` | 실행 파일 후보 경로: `/`가 있으면 작업 디렉터리 기준 절대 경로 하나, 없으면 `PATH`의 절대 경로 항목만 |
+| `HistoryLog` | 질문 이력 항목의 JSON 줄 인코딩(필드 순서 고정), 초 단위 시각 → UTC 문자열, 최근 항목 추리기(읽을 수 없는 줄은 건너뛰고 연달아 같은 질문은 하나로) |
+| `SystemPromptFile` | `system-prompt.md` 바이트 → UTF-8 디코딩·앞뒤 공백 제거·`Prompt.validateSystemPrompt` |
 | `RuntimeEnvironment` | 상속할 환경 변수 허용 목록(`PATH`·`HOME`·로캘·터미널·프록시·인증서 경로, `LC_`·`XDG_` 접두사, `HASKELL_AGENT_PASS_ENV`에 적은 이름)과 제공자별 제거 목록·추가 변수 계산. 허용 목록에 없는 변수(다른 서비스의 토큰 등)는 런타임에 넘기지 않는다. 추가 변수(Claude: `CLAUDE_CONFIG_DIR`·`DISABLE_AUTOUPDATER`·`DISABLE_UPDATES`, Codex: `CODEX_HOME`, Antigravity: 없음). 이름은 대소문자를 구분하지 않고 비교한다. 입력·출력은 `(이름, 값)` 쌍 목록 |
 | `ClaudeProtocol` | `initialize` control_request, `user` 메시지, `control_response`(allow/deny/answers) 인코딩. `system/init`, `stream_event … text_delta`, `result`, `control_request can_use_tool` 디코딩. `auth status --json` 파싱 |
 | `CodexProtocol` | JSON-RPC 요청/알림/응답 인코딩, 메시지 분류(`Response`, `Notification`, `ServerRequest`), 계정·로그인·모델·스레드·턴 결과 디코딩, 승인 요청 → `Interaction.Request`, 승인 응답 인코딩 |
@@ -291,12 +296,13 @@ newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
 
 ### 7.2.1 `SystemPrompt`
 - `path profile` = `home/system-prompt.md`. `attach profile prompt`가 매 턴 시작 시(프로필 잠금 안, 런타임을 띄우기 전) 파일을 읽어 `Prompt.options.systemPrompt`에 싣는다.
+- 이 모듈은 파일을 읽기만 한다. 디코딩과 검증은 순수 `Protocol.SystemPromptFile.decode`, 턴의 지시문과 합치는 규칙은 도메인 `Prompt.withStandingInstructions`에 있다.
 - 파일이 없거나 공백뿐이면 `Nothing`(런타임 기본값 유지). 내용은 앞뒤 공백을 자르고 `Prompt.validateSystemPrompt`(UTF-8, 64 KiB 이하, NUL 없음)를 통과해야 하며, 실패하면 `InvalidInput`.
 - 64 KiB 상한은 Claude에 명령행 인자로 넘기므로 Linux의 인자당 한도(128 KiB)보다 충분히 작게 잡은 값이다.
 - 프로토콜별 반영: Claude는 `--append-system-prompt=<text>`(값이 `-`로 시작해도 옵션으로 해석되지 않도록 `=` 형식), Codex는 `thread/start` · `thread/resume`의 `developerInstructions`, Antigravity는 ACP에 해당 필드가 없어 새 세션(`sessionId`가 없을 때)의 첫 `session/prompt` 앞에 `<system-instructions>` 블록으로 붙인다.
 
 ### 7.3 `Executable`, `Process`
-- `Executable.candidates`(순수): `/`가 있으면 현재 디렉터리 기준 절대 경로 하나, 없으면 정리된 환경의 `PATH` 중 **절대 경로 항목만** 후보로 쓴다. `resolve`는 실행 가능한 일반 파일을 고르고, 없으면 `RuntimeNotFound`.
+- 후보 경로는 순수 `Protocol.ExecutablePath.candidates`가 계산한다: `/`가 있으면 현재 디렉터리 기준 절대 경로 하나, 없으면 정리된 환경의 `PATH` 중 **절대 경로 항목만** 후보로 쓴다. `Executable.resolve`는 그중 실행 가능한 일반 파일을 고르고, 없으면 `RuntimeNotFound`.
 - `Process.spec profile executable cwd arguments`: `RuntimeEnvironment.prepare`로 환경을 정리한 뒤 실행 파일을 찾는다.
 - `Process.spawn`: `createProcess`에 파이프 세 개, `create_group = True`, `close_fds = True`를 준다. 실행 파일은 절대 경로로 넘긴다.
 - 자식은 **새 프로세스 그룹**의 리더가 되고 호출자의 `Scope`에 묶인다. 범위가 해제되면 그룹 전체에 `SIGKILL`을 보내고 리더를 회수한 뒤 핸들을 닫아(리더가 먼저 정상 종료하면 회수 직후에 한 번만 보내고 해제 때는 다시 보내지 않는다. 회수된 PID가 재사용된 뒤 엉뚱한 그룹에 신호가 가는 것을 막는다), 런타임이 띄운 손자 프로세스(도구 실행 등)까지 정리한다(통합 테스트로 확인).
@@ -394,7 +400,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - 답변 형식은 `Prompt.Options.replyFormat`(`Chat.ReplyFormat`)에 있다. `Prompt.instructions`가 `system-prompt.md` 내용 뒤에 형식 지시문을 이어 붙이고, 세 프로토콜은 `systemPrompt` 대신 이 값을 런타임에 넘긴다. Claude와 Antigravity는 지시문을 대화 첫 요청에만 반영하므로 `/format`은 세션을 새로 시작한다.
 - 4 KiB(`maxHighlightBytes`)를 넘는 줄은 상태를 바꾸지 않고 기본 스타일 한 가지로 그린다. 스트리밍 중 마지막 논리 줄은 매 델타마다 처음부터 다시 강조하므로(닫는 기호가 나중에 오면 앞부분 색이 바뀜) 비용이 줄 길이에 비례하는데, 이 상한 덕분에 긴 한 줄은 예전처럼 마지막 행만 다시 감싼다.
 - `Transcript.Line`은 `[Segment {attr, text}]`이다. 줄바꿈은 바이트 범위(`wrapRanges`)를 계산해 구간을 범위별로 자르므로 색이 행 경계를 넘어 이어진다. 사용자·도구·알림·오류 항목은 구간 하나로 기존 색을 그대로 쓴다.
-- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. `infrastructure`는 `time`에 의존하지 않으므로 UTC 시각 문자열은 `epochTime`에서 직접 계산한다.
+- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. 항목 인코딩과 최근 항목 추리기는 순수 `Protocol.HistoryLog`에 있고 `History`는 파일을 열고 읽고 쓰기만 한다. `time`에 의존하지 않으므로 UTC 시각 문자열은 `epochTime` 값에서 `HistoryLog.timestamp`가 직접 계산한다.
 - `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
 - `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.
@@ -422,7 +428,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 | application | 가짜 역할 레코드(`IORef`로 호출 기록) | 로그인 후 미인증이면 `LoginFailed`, 브라우저 실패 시에도 URL 표시 |
 | infrastructure | **가짜 실행 파일**: 시나리오를 재생하는 `fake-runtime`을 실행 파일 경로로 주입. 환경 변수와 프로필을 공유하므로 이 스위트만 순차 실행 | 승인 요청 → deny 응답 왕복, 타임아웃 시 자식과 손자 프로세스 종료, 잘못된 JSON → `ProtocolViolation`, 새 루트에서 모든 제공자 프로필을 동시에 준비해도 실패 없음 |
 | presentation | `Command`·`Editor`·`Transcript`·`App.update`·`View.render` 순수 테스트, 줄바꿈 캐시는 QuickCheck | 명령 파싱, 스트리밍 텍스트 합치기, 승인 대화상자 응답, Ctrl-C 단계별 동작, 화면 크기 맞춤 |
-| architecture | `haskell-agent.cabal`·소스 스캔 | 의존성 방향, 바운디드 컨텍스트 독립성, 순수 계층의 효과·가변 상태 금지, export 목록, 주석 금지, 공개 실행 파일은 하나 |
+| architecture | `cabal.project`·패키지별 `.cabal`·소스 스캔 | 워크스페이스 구성, 패키지 이름, 의존성 방향, 바운디드 컨텍스트 독립성, 순수 계층의 효과·가변 상태 금지, export 목록, 주석 금지, 공개 실행 파일은 하나 |
 
 `main`에는 자동 테스트가 없다. 가짜 런타임을 붙여 가상 터미널에서 구동하는 방식으로 시작·턴·승인·취소·종료 시 프로세스 정리를 확인했고, 실제 계정을 쓰는 확인은 `make run`으로 TUI를 열어 `/login`과 메시지 전송을 해 보는 체크리스트로 둔다.
 
@@ -430,7 +436,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 | 항목 | OCaml (`ocaml-agent`) | Haskell (`haskell-agent`) |
 | --- | --- | --- |
-| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 패키지 하나, 내부 라이브러리 8개(원본의 7개 + `reasoning`) |
+| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 워크스페이스, 패키지 11개(라이브러리 8개 = 원본의 7개 + `reasoning`, 조합 루트, 아키텍처 테스트, 벤치) |
 | 동시성 | Eio 파이버·`Switch`·`Promise`·`Stream` | GHC 스레드·`Scope`·`MVar`·`TBQueue`/`TQueue` |
 | 취소 | `Eio.Cancel.Cancelled` | 비동기 예외(`async`의 취소, `System.Timeout`) |
 | CPU 병렬 | `Eio.Executor_pool`(도메인 풀) | 스파크(`parListChunk`)와 스레드 + `force` |
@@ -450,7 +456,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 | 단계 | 내용 | 완료 기준 |
 | --- | --- | --- |
-| H0 | cabal 패키지, 디렉터리 뼈대, `Makefile`, 포맷·린트 설정 | 빈 테스트 통과 |
+| H0 | cabal 워크스페이스, 디렉터리 뼈대, `Makefile`, 포맷·린트 설정 | 빈 테스트 통과 |
 | H1 | `kernel`·`identity`·`chat`과 테스트 | 상태 머신 단위 테스트 통과 |
 | H2 | `protocol`과 픽스처 테스트 | 프로토콜 테스트 통과 |
 | H3 | `application`과 가짜 역할 테스트 | 통과 |

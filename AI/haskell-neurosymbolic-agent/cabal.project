@@ -1,5 +1,9 @@
-packages: .
+packages:
+  packages/*/*.cabal
+  tests/architecture/*.cabal
+  bench/*.cabal
+
 tests: True
 
-package haskell-agent
+program-options
   ghc-options: -Werror

@@ -39,7 +39,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 make install
 ```
 
-`cabal update`와 `cabal build all --only-dependencies --enable-tests`를 실행해 의존성을 빌드한다. 버전은 `cabal.project.freeze`에 고정돼 있다.
+`cabal update`와 `cabal build all --only-dependencies --enable-tests --enable-benchmarks`를 실행해 의존성을 빌드한다. 버전은 `cabal.project.freeze`에 고정돼 있다.
 
 의존성 설치부터 포맷·린트·빌드·테스트·실행까지 한 번에 하려면 스크립트를 쓴다.
 
@@ -68,7 +68,7 @@ make run
 | --- | --- |
 | `make all` | `clean` → `format` → `lint` → `build` → `test` |
 | `make install` | 패키지 색인 갱신과 의존성 빌드 |
-| `make build` | `cabal build all` |
+| `make build` | `cabal build all --enable-tests --enable-benchmarks` |
 | `make test` | `cabal test all --test-show-details=direct` |
 | `make run` | TUI 실행 |
 | `make format` | `fourmolu --mode inplace` |
@@ -76,7 +76,7 @@ make run
 | `make doc` | haddock 문서 생성 |
 | `make coverage` | HPC 커버리지와 함께 테스트 |
 | `make bench` | 줄바꿈 캐시·JSON 디코딩 등 성능 측정 |
-| `make repl` | `cabal repl` |
+| `make repl` | `cabal repl exe:haskell-agent` |
 | `make clean` | 빌드 산출물 삭제 |
 
 ### 릴리스 패키지
@@ -85,7 +85,7 @@ make run
 scripts/release.sh
 ```
 
-`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `haskell-agent.cabal`의 버전을 쓴다.
+`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `packages/main/haskell-agent.cabal`의 버전을 쓴다.
 
 ## 사용법
 
@@ -241,33 +241,41 @@ scripts/release.sh
 
 ## 프로젝트 구조
 
-cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture 계층별 **내부 라이브러리**를 둔다.
+cabal **워크스페이스(모노레포)** 다. 바운디드 컨텍스트와 Clean Architecture 계층마다 cabal 패키지가 하나씩 있고, `cabal.project`가 이들을 묶는다. 패키지의 `build-depends`가 곧 계층 경계다.
 
 ```
 .
-├── haskell-agent.cabal          내부 라이브러리 8개, 실행 파일, 테스트, 벤치 선언
-├── cabal.project                -Werror, 테스트 활성화
+├── cabal.project                워크스페이스 구성원, -Werror, 테스트 활성화
 ├── cabal.project.freeze         의존성 버전 고정
 ├── Makefile
 ├── fourmolu.yaml · .hlint.yaml  포맷 · 린트 설정
 ├── docs/design.md               설계 문서
 ├── scripts/                     run.sh · release.sh · common.sh(공용 함수)
-├── bench/                       성능 측정 (make bench)
-├── tests/architecture/          의존성 방향 · 순수성 · 주석 금지 규칙 검사
+├── bench/                       패키지 haskell-agent-bench: 성능 측정 (make bench)
+├── tests/architecture/          패키지 haskell-agent-architecture: 의존성 방향 · 순수성 · 주석 금지 규칙 검사
 └── packages/
-    ├── kernel/                  공유 커널: Provider, Error, Event, ToolActivity, VerificationActivity
-    ├── identity/                "계정" 컨텍스트: AuthStatus, LoginPolicy, Model, SignIn
-    ├── chat/                    "대화" 컨텍스트: Prompt, Interaction, Conversation, Turn, 권한 정책
-    ├── reasoning/               "검증" 컨텍스트: Claim, Statement, Proof, Policy, Verification (아직 UI에 연결되지 않음)
-    ├── protocol/                순수 와이어 코덱 + 제공자별 턴 상태 머신
-    ├── application/             DCI 역할(Roles/)과 컨텍스트(Contexts/), Operation
-    ├── infrastructure/          부수효과 어댑터: 프로세스, 프로필, RPC, 제공자별 계정 · 채팅
-    │   └── fake/                테스트용 가짜 런타임 실행 파일
-    ├── presentation/            순수 TUI (Elm 방식 model / update / view)
-    └── main/app/                조합 루트. 유일한 공개 실행 파일 (Main.hs, Terminal.hs)
+    ├── kernel/                  haskell-agent-kernel          공유 커널: Provider, Error, Event, ToolActivity, VerificationActivity
+    ├── identity/                haskell-agent-identity        "계정" 컨텍스트: AuthStatus, LoginPolicy, Model, SignIn
+    ├── chat/                    haskell-agent-chat            "대화" 컨텍스트: Prompt, Interaction, Conversation, Turn, 권한 정책
+    ├── reasoning/               haskell-agent-reasoning       "검증" 컨텍스트: Claim, Statement, Proof, Policy, Verification
+    ├── protocol/                haskell-agent-protocol        순수 와이어 · 파일 코덱 + 제공자별 턴 상태 머신
+    ├── application/             haskell-agent-application     DCI 역할(Roles/)과 컨텍스트(Contexts/), Operation
+    ├── infrastructure/          haskell-agent-infrastructure  부수효과 어댑터: 프로세스, 프로필, RPC, 제공자별 계정 · 채팅
+    │   ├── fake/                테스트용 가짜 런타임 실행 파일
+    │   └── lean/                실제 Lean으로 도는 테스트 스위트
+    ├── presentation/            haskell-agent-presentation    순수 TUI (Elm 방식 model / update / view)
+    └── main/                    haskell-agent                 조합 루트. 유일한 공개 실행 파일 (app/Main.hs, app/Terminal.hs)
 ```
 
-각 패키지는 `src/`(소스)와 `test/`(tasty)를 가진다.
+라이브러리 패키지는 `<패키지>.cabal`, `src/`(소스), `test/`(tasty)를 가진다. 패키지 하나만 다루려면 이름을 준다.
+
+```bash
+cabal build haskell-agent-chat
+```
+
+```bash
+cabal test haskell-agent-reasoning
+```
 
 ### 의존성 방향
 
@@ -284,9 +292,9 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 ```
 
 - 의존성은 모두 안쪽(`kernel`)을 향하고, `identity`와 `chat`은 서로 모른다.
-- `kernel` · `identity` · `chat` · `protocol` · `application` · `presentation`은 순수하다. 소스에 `IO` · `IORef` · `MVar` · `STM` · `unsafePerformIO`가 나오지 않고, `async` · `stm` · `process` · `unix` 같은 패키지에 의존하지 않는다.
+- `kernel` · `identity` · `chat` · `reasoning` · `protocol` · `application` · `presentation`은 순수하다. 소스에 `IO` · `IORef` · `MVar` · `STM` · `unsafePerformIO`가 나오지 않고, `async` · `stm` · `process` · `unix` 같은 패키지에 의존하지 않는다.
 - 부수효과는 `infrastructure`와 `main`에만 있다.
-- 이 규칙은 [tests/architecture/Main.hs](tests/architecture/Main.hs)가 `haskell-agent.cabal`과 소스를 스캔해 강제한다.
+- 이 규칙은 [tests/architecture/Main.hs](tests/architecture/Main.hs)가 `cabal.project`, 각 패키지의 `.cabal` 파일, 소스를 스캔해 강제한다.
 - 소스에는 주석을 쓰지 않고(아키텍처 테스트가 검사한다), 모든 모듈은 export 목록으로 공개 표면을 제한한다(`-Wmissing-export-lists` + `-Werror`).
 
 ## 주요 모듈
@@ -308,8 +316,11 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Infrastructure.*Account` / `*Chat` | infrastructure | 제공자별 `AccountKeeper IO` · `Agent IO` 구현 |
 | `Infrastructure.Scope`, `Operation` | infrastructure | 자원 수명 범위(정리 동작 등록)와 제한 시간 |
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
-| `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽고 검증해 `Prompt` 옵션에 싣는다 |
-| `Infrastructure.History` | infrastructure | 프로필의 `history.jsonl`에 질문을 덧붙이고 최근 항목을 읽는다 |
+| `Protocol.SystemPromptFile` | protocol | `system-prompt.md` 바이트를 디코딩 · 검증한다(순수) |
+| `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽어 `Prompt.withStandingInstructions`로 싣는다 |
+| `Protocol.HistoryLog` | protocol | 이력 항목 인코딩, UTC 시각 문자열, 최근 항목 추리기(순수) |
+| `Infrastructure.History` | infrastructure | 프로필의 `history.jsonl`에 질문을 덧붙이고 끝부분을 읽는다 |
+| `Protocol.ExecutablePath` | protocol | `PATH`에서 실행 파일 후보 경로 계산(순수). `Infrastructure.Executable`이 실제 파일을 확인한다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
@@ -353,7 +364,7 @@ make test
 | application | 가짜 역할 구현으로 컨텍스트를 검증한다 |
 | infrastructure | 시나리오를 재생하는 가짜 런타임 실행 파일(`packages/infrastructure/fake/Main.hs`)로 통합 테스트한다 |
 | presentation | 명령 파싱, 편집기, `App.update`, `View.render` 순수 테스트. 줄바꿈 캐시는 QuickCheck 2,000건으로 검증한다 |
-| architecture | 의존성 방향, 순수성, export 목록, 주석 금지 규칙 검사 |
+| architecture | 워크스페이스 구성, 의존성 방향, 순수성, export 목록, 주석 금지 규칙 검사 |
 
 실제 계정을 쓰는 확인은 `make run`으로 TUI를 열어 `/login`과 메시지 전송을 직접 해 본다.
 

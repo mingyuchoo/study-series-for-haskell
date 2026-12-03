@@ -49,7 +49,7 @@ parse = either error id . Aeson.eitherDecodeStrict . line
 
 messages :: FilePath -> IO [Value]
 messages name = do
-  contents <- ByteString.readFile ("packages/protocol/test/fixtures/" <> name)
+  contents <- ByteString.readFile ("test/fixtures/" <> name)
   pure (map (ok . JsonLine.decode) (filter (not . JsonLine.isBlank) (Char8.lines contents)))
 
 showText :: (Show a) => a -> Text

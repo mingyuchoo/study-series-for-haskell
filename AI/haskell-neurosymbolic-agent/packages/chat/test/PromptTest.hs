@@ -91,4 +91,15 @@ tests =
         "over limit"
         False
         (accepted (withSystem (Just (Text.replicate (Prompt.maxSystemPromptBytes + 1) "x"))))
+  , testCase "standing instructions come before the turn's own" $ do
+      let turn given =
+            (prompt Nothing "hi")
+              { Prompt.options = Prompt.defaultOptions {Prompt.systemPrompt = given}
+              }
+          combined standing given =
+            (Prompt.withStandingInstructions standing (turn given)).options.systemPrompt
+      assertEqual "both" (Just "profile\n\nturn") (combined (Just "profile") (Just "turn"))
+      assertEqual "profile only" (Just "profile") (combined (Just "profile") Nothing)
+      assertEqual "turn only" (Just "turn") (combined Nothing (Just "turn"))
+      assertEqual "neither" Nothing (combined Nothing Nothing)
   ]

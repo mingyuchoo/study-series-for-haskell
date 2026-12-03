@@ -1,0 +1,66 @@
+cabal-version: 3.12
+name: haskell-agent-kernel
+version: 0.1.0
+synopsis: Shared kernel: providers, errors and events (pure)
+license: BSD-3-Clause
+author: mingyuchoo <mingyuchoo@gmail.com>
+maintainer: mingyuchoo <mingyuchoo@gmail.com>
+category: Development
+build-type: Simple
+tested-with: GHC ==9.10.3
+
+common shared
+  default-language: GHC2024
+  default-extensions:
+    DuplicateRecordFields
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-export-lists
+    -Wredundant-constraints
+    -Wunused-packages
+
+  build-depends: base ^>=4.20
+
+common threaded
+  ghc-options:
+    -threaded
+    -rtsopts
+    "-with-rtsopts=-N4 -A1m"
+
+common test
+  import: shared, threaded
+  build-depends: tasty
+
+library
+  import: shared
+  hs-source-dirs: src
+  exposed-modules:
+    Kernel.Error
+    Kernel.Event
+    Kernel.Provider
+    Kernel.ToolActivity
+    Kernel.VerificationActivity
+
+  build-depends:
+    text,
+
+test-suite kernel-test
+  import: test
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Main.hs
+  other-modules:
+    ProviderTest
+
+  build-depends:
+    haskell-agent-kernel,
+    tasty-hunit,
+    text,

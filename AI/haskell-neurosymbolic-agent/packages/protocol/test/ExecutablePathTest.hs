@@ -1,0 +1,30 @@
+module ExecutablePathTest (tests) where
+
+import Protocol.ExecutablePath qualified as ExecutablePath
+import Test.Tasty (TestTree)
+import Test.Tasty.HUnit (assertEqual, testCase)
+
+candidates :: Maybe String -> String -> [FilePath]
+candidates searchPath = ExecutablePath.candidates searchPath "/work"
+
+tests :: [TestTree]
+tests =
+  [ testCase "names are searched in absolute PATH entries" $
+      assertEqual
+        "path"
+        ["/usr/bin/claude", "/opt/bin/claude"]
+        (candidates (Just "/usr/bin::relative:/opt/bin") "claude")
+  , testCase "paths are not searched" $ do
+      assertEqual
+        "relative"
+        ["/work/./bin/claude"]
+        (candidates (Just "/usr/bin") "./bin/claude")
+      assertEqual "absolute" ["/opt/claude"] (candidates Nothing "/opt/claude")
+  , testCase "empty name has no candidates" $
+      assertEqual "empty" [] (candidates (Just "/usr/bin") "")
+  , testCase "PATH is read from environment" $
+      assertEqual
+        "path"
+        (Just "/bin:/usr/bin")
+        (ExecutablePath.pathVariable [("HOME", "/h"), ("PATH", "/bin:/usr/bin")])
+  ]

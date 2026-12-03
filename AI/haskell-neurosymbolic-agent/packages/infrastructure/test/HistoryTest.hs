@@ -10,10 +10,10 @@ import Data.ByteString.Char8 qualified as Char8
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.Encoding qualified as Text
 import Infrastructure.History qualified as History
 import Infrastructure.Profile qualified as Profile
 import Kernel.Error qualified as Error
+import Protocol.HistoryLog qualified as HistoryLog
 import Support qualified
 import System.Directory (createDirectory)
 import System.FilePath ((</>))
@@ -34,21 +34,7 @@ line text = ByteString.toStrict (Aeson.encode (Aeson.object ["text" .= text])) <
 
 tests :: [TestTree]
 tests =
-  [ testCase "timestamps are ISO 8601 in UTC" $ do
-      assertEqual "epoch" "1970-01-01T00:00:00Z" (History.timestamp 0)
-      assertEqual "leap day" "2000-02-29T00:00:00Z" (History.timestamp 951782400)
-      assertEqual "ordinary" "2026-12-02T10:15:30Z" (History.timestamp 1796206530)
-      assertEqual "year end" "2099-12-31T23:59:59Z" (History.timestamp 4102444799)
-  , testCase "entries are single lines with a fixed field order" $
-      assertEqual
-        "encoded"
-        "{\"time\":\"t\",\"session\":null,\"cwd\":\"/w\",\"text\":\"a\\nb \\\"c\\\" 세계\"}"
-        ( Text.decodeUtf8
-            ( History.encode
-                History.Entry {time = "t", session = Nothing, cwd = "/w", text = "a\nb \"c\" 세계"}
-            )
-        )
-  , testCase "a missing file is an empty history" $ do
+  [ testCase "a missing file is an empty history" $ do
       profile <- Support.profile "history-missing"
       assertEqual "path" (Profile.home profile </> "history.jsonl") (History.path profile)
       loaded <- History.recent profile
@@ -92,13 +78,13 @@ tests =
         loaded
   , testCase "only the newest entries are recalled" $ do
       profile <- Support.profile "history-limit"
-      let numbered = [Text.pack (show index) | index <- [1 .. History.maxRecalled + 5]]
+      let numbered = [Text.pack (show index) | index <- [1 .. HistoryLog.maxRecalled + 5]]
       ByteString.writeFile (History.path profile) (foldMap line numbered)
       loaded <- History.recent profile
-      assertEqual "count" (Right History.maxRecalled) (length <$> loaded)
+      assertEqual "count" (Right HistoryLog.maxRecalled) (length <$> loaded)
       assertEqual
         "newest"
-        (Right [Text.pack (show (History.maxRecalled + 5))])
+        (Right [Text.pack (show (HistoryLog.maxRecalled + 5))])
         (take 1 <$> loaded)
   , testCase "only the tail of a huge file is read" $ do
       profile <- Support.profile "history-tail"

@@ -8,9 +8,12 @@ import ClaudeProtocolTest qualified
 import ClaudeTurnTest qualified
 import CodexProtocolTest qualified
 import CodexTurnTest qualified
+import ExecutablePathTest qualified
+import HistoryLogTest qualified
 import JsonLineTest qualified
 import LeanProtocolTest qualified
 import RuntimeEnvironmentTest qualified
+import SystemPromptFileTest qualified
 import Test.Tasty (defaultMain, testGroup)
 
 main :: IO ()
@@ -29,4 +32,7 @@ main =
       , testGroup "antigravity turn machine" AntigravityTurnTest.tests
       , testGroup "lean" LeanProtocolTest.tests
       , testGroup "bubblewrap" BubblewrapTest.tests
+      , testGroup "executable path" ExecutablePathTest.tests
+      , testGroup "history log" HistoryLogTest.tests
+      , testGroup "system prompt file" SystemPromptFileTest.tests
       ]
