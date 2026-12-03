@@ -103,6 +103,7 @@ scripts/release.sh
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
+| Verification | `/verify on\|off` | 답변에 든 Lean 주장의 자동 검사를 켜고 끈다 (기본 켜짐) |
 | Verification | `/prove CLAIM` | 주장을 Lean 명제로 옮기고, 명제를 확인받은 뒤, 증명을 Lean으로 검사 (`lean` 필요) |
 | | `/proof` | 마지막으로 검증된 명제와 증명 보기 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
@@ -130,6 +131,11 @@ scripts/release.sh
 - 기본은 코어 Lean이다(자연수·명제 논리 수준). `HASKELL_AGENT_LEAN_PROJECT`에 **이미 빌드한** Lake 프로젝트를 지정하면 그 프로젝트의 라이브러리(기본 `Mathlib`)를 가져와 실수·대수 등의 주장도 검사한다. 프로젝트를 빌드하지는 않으므로 먼저 `lake exe cache get`이나 `lake build`를 해 두어야 한다. 첫 검사는 Mathlib을 읽느라 20초쯤 걸릴 수 있고 이후는 검사당 3초쯤이다.
 - `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
 - 실제 Claude · Codex · Antigravity 계정으로 코어 Lean과 Mathlib 양쪽에서 확인했다. `/prove`가 도는 동안 에이전트가 도구나 명령을 쓰겠다고 하면 묻지 않고 거절한다. 사용자에게 묻는 것은 명제 승인 하나다.
+
+일반 대화에서도 검사한다. 답이 Lean으로 쓸 수 있는 수학적 명제에 기대면 에이전트가 답 끝에 `claim` 블록(명제와 증명)을 붙이고, 하네스가 그것을 Lean으로 검사해 답 아래에 `✔ Lean-checked` 또는 `✘ Not checked`를 보인다. `/verify off`로 끌 수 있다.
+
+- `Lean-checked`는 `Verified`보다 약하다. 명제를 고른 것이 에이전트이고 사용자가 확인하지 않았다. 화면에 보이는 그 명제가 참이라는 것만 뜻한다.
+- 에이전트가 블록을 붙이지 않으면 아무것도 검사하지 않는다(예: Codex는 "두 문장으로 답하라" 같은 제약이 있으면 생략했다). 표시가 없다는 것은 검사하지 않았다는 뜻이다.
 
 자세한 설계는 [docs/design.md](docs/design.md) 14절에 있다.
 

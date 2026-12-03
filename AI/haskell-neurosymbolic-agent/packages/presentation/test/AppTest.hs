@@ -63,7 +63,7 @@ submit model text = apply model (typed text <> [enter])
 
 sentText :: [App.Action] -> Maybe Text
 sentText = \case
-  [App.SendTurn _ text] -> Just text
+  [App.SendTurn _ text _] -> Just text
   _ -> Nothing
 
 responses :: [App.Action] -> [Interaction.Response]
@@ -366,6 +366,14 @@ tests =
         (Just (Transcript.Verified "✔ Verified · 1 = 1 · no axioms"))
         (shown Activity.Verified {statement = "1 = 1", axioms = []})
       assertEqual
+        "checked"
+        (Just (Transcript.Verified "✔ Lean-checked · 1 = 1 · no axioms"))
+        (shown Activity.Checked {statement = "1 = 1", axioms = []})
+      assertEqual
+        "unchecked"
+        (Just (Transcript.Notice "✘ Not checked · 1 = 2\nrfl failed"))
+        (shown Activity.Unchecked {statement = "1 = 2", reason = "rfl failed"})
+      assertEqual
         "refuted"
         ( Just
             ( Transcript.Refuted
@@ -437,6 +445,20 @@ tests =
         Just (Transcript.Assistant _ text) ->
           assertBool "negation" ("¬ (∀ n : Nat, n + 0 = n)" `Text.isInfixOf` text)
         _ -> assertFailure "expected the refutation"
+  , testCase "answers are checked unless checking is turned off" $ do
+      let flag = \case
+            [App.SendTurn _ _ enabled] -> Just enabled
+            _ -> Nothing
+          (_, sent) = submit idle "hello"
+          (off, quiet) = submit idle "/verify off"
+          (_, unchecked) = submit (fst (apply off [App.Finished])) "hello"
+          (on, _) = submit off "/verify on"
+          (_, checked) = submit on "hello"
+      assertEqual "default" (Just True) (flag sent)
+      assertEqual "no action" [] quiet
+      assertBool "notice" (isNotice (newest off))
+      assertEqual "off" (Just False) (flag unchecked)
+      assertEqual "on again" (Just True) (flag checked)
   , testCase "a failed verification reports its error" $ do
       let conversation = Conversation.start Nothing Provider.Claude Prompt.defaultOptions
           (failed, _) =

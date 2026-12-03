@@ -1,6 +1,7 @@
 module Main (main) where
 
 import AdmissionTest qualified
+import AuditTest qualified
 import DraftTest qualified
 import LibraryTest qualified
 import PolicyTest qualified
@@ -17,6 +18,7 @@ main =
       , testGroup "draft" DraftTest.tests
       , testGroup "admission" AdmissionTest.tests
       , testGroup "library" LibraryTest.tests
+      , testGroup "audit" AuditTest.tests
       , testGroup "request" RequestTest.tests
       , testGroup "verification" VerificationTest.tests
       ]

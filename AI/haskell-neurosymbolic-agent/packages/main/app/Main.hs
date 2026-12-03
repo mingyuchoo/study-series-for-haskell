@@ -2,6 +2,7 @@ module Main (main) where
 
 import Application.Contexts.ManageAccount qualified as ManageAccount
 import Application.Contexts.SignIn qualified as SignIn
+import Application.Contexts.TakeCheckedTurn qualified as TakeCheckedTurn
 import Application.Contexts.TakeTurn qualified as TakeTurn
 import Application.Contexts.VerifyClaim qualified as VerifyClaim
 import Application.Operation (Operation)
@@ -10,6 +11,8 @@ import Application.Roles.AccountKeeper (AccountKeeper)
 import Application.Roles.Agent (Agent)
 import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
+import Application.Roles.Verifier (Verifier (Verifier))
+import Application.Roles.Verifier qualified as Verifier
 import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
@@ -313,6 +316,18 @@ leanCheck session = modifyMVar session.lean $ \case
     traverse_ (announceIsolation session . LeanCheck.isolation) prepared
     pure (either (const Nothing) Just prepared, prepared)
 
+lazyVerifier :: Session -> IO (Verifier IO)
+lazyVerifier session = do
+  chosen <- leanSettings
+  pure
+    Verifier
+      { name = "Lean"
+      , libraries = either (const []) (.imports) chosen
+      , check = \inquiry ->
+          leanCheck session
+            >>= either (pure . Left) (\lean -> (LeanCheck.verifier lean).check inquiry)
+      }
+
 verifyClaim
   :: Session -> Conversation -> Claim -> IO (Either Error (Conversation, Outcome))
 verifyClaim session conversation claim =
@@ -357,7 +372,7 @@ perform session = \case
       (withContext session provider (ManageAccount.models . account))
       (session.post . App.ModelsListed provider)
     pure True
-  App.SendTurn conversation text -> do
+  App.SendTurn conversation text checked -> do
     recordHistory
       session
       (Conversation.provider conversation)
@@ -366,7 +381,11 @@ perform session = \case
     runOperation
       session
       ( withContext session (Conversation.provider conversation) $ \context ->
-          TakeTurn.run (chat context) (operator session) conversation text
+          if checked
+            then do
+              checker <- lazyVerifier session
+              TakeCheckedTurn.run (chat context) checker (operator session) conversation text
+            else TakeTurn.run (chat context) (operator session) conversation text
       )
       (session.post . App.TurnFinished)
     pure True

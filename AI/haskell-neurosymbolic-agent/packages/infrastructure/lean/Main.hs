@@ -1,5 +1,6 @@
 module Main (main) where
 
+import Application.Contexts.TakeCheckedTurn qualified as TakeCheckedTurn
 import Application.Contexts.VerifyClaim qualified as VerifyClaim
 import Application.Roles.Agent (Agent (Agent))
 import Application.Roles.Agent qualified as Agent
@@ -11,7 +12,7 @@ import Chat.Completion qualified as Completion
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt qualified as Prompt
-import Data.IORef (atomicModifyIORef', newIORef)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.IO qualified as Text
@@ -20,7 +21,9 @@ import Infrastructure.LeanCheck (LeanCheck)
 import Infrastructure.LeanCheck qualified as LeanCheck
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
+import Kernel.VerificationActivity qualified as Activity
 import Reasoning.Claim qualified as Claim
 import Reasoning.Diagnostic qualified as Diagnostic
 import Reasoning.Inquiry (Inquiry)
@@ -214,6 +217,51 @@ tests lean root =
         Verification.Refuted {statement} ->
           assertEqual "statement" "∀ n : Nat, ∃ k : Nat, n = 2 * k" (Statement.toText statement)
         other -> assertFailure ("unexpected outcome " <> show other)
+  , testCase "claims in an answer are checked end to end with a scripted agent" $ do
+      agent <-
+        scripted
+          [ Text.unlines
+              [ "Addition is commutative, but not every number is even."
+              , "```claim"
+              , "∀ a b : Nat, a + b = b + a"
+              , ":= by"
+              , "intro a b"
+              , "omega"
+              , "```"
+              , "```claim"
+              , "∀ n : Nat, ∃ k : Nat, n = 2 * k"
+              , ":= by"
+              , "intro n"
+              , "omega"
+              , "```"
+              ]
+          ]
+      seen <- newIORef []
+      let listener =
+            Operator
+              { emit = \event -> modifyIORef' seen (event :)
+              , respond = const (pure Interaction.Deny)
+              }
+      _ <-
+        TakeCheckedTurn.run
+          agent
+          (LeanCheck.verifier lean)
+          listener
+          (Conversation.start Nothing Provider.Claude Prompt.defaultOptions)
+          "is addition commutative?"
+      events <- reverse <$> readIORef seen
+      assertEqual
+        "findings"
+        ["checked ∀ a b : Nat, a + b = b + a", "unchecked ∀ n : Nat, ∃ k : Nat, n = 2 * k"]
+        [ shown
+        | Event.Verification activity <- events
+        , Just shown <-
+            [ case activity of
+                Activity.Checked {statement} -> Just ("checked " <> statement)
+                Activity.Unchecked {statement} -> Just ("unchecked " <> statement)
+                _ -> Nothing
+            ]
+        ]
   , testCase "a claim is verified end to end with a scripted agent" $ do
       agent <-
         scripted

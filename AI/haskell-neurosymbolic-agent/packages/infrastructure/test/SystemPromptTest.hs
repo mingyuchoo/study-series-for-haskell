@@ -59,4 +59,23 @@ tests =
         "option"
         (Right (Just (Text.pack "Be brief.")))
         (fmap (\prompt -> prompt.options.systemPrompt) attached)
+  , testCase "attach keeps an instruction the turn already carries" $ do
+      profile <- Support.profile "system-prompt-combine"
+      let request =
+            Prompt.Prompt
+              { text = "hi"
+              , sessionId = Nothing
+              , options = Prompt.defaultOptions {Prompt.systemPrompt = Just "Add claims."}
+              }
+      alone <- SystemPrompt.attach profile request
+      assertEqual
+        "without a file"
+        (Right (Just (Text.pack "Add claims.")))
+        (fmap (\prompt -> prompt.options.systemPrompt) alone)
+      writeFile (SystemPrompt.path profile) "Be brief."
+      both <- SystemPrompt.attach profile request
+      assertEqual
+        "with a file"
+        (Right (Just (Text.pack "Be brief.\n\nAdd claims.")))
+        (fmap (\prompt -> prompt.options.systemPrompt) both)
   ]

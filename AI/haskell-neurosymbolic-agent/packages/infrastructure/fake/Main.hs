@@ -360,6 +360,11 @@ claudeTurn arguments = do
             | otherwise = "```lean\nintro a b\nrfl\n```"
       textDelta reply
       claudeResult True reply
+    "claims" -> do
+      let reply =
+            "Yes, it is.\n\n```claim\n∀ a b : Nat, a + b = b + a\n:= by\nintro a b\nomega\n```\n\n```claim\n∀ n : Nat, n = 0\n:= by\nintro n\nomega\n```\n"
+      textDelta reply
+      claudeResult True reply
     "refute" -> do
       let asked = case user of
             String text -> text

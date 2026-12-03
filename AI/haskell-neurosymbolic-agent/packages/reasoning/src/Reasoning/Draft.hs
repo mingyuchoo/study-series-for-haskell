@@ -2,6 +2,7 @@ module Reasoning.Draft
   ( Stance (..)
   , extract
   , argument
+  , fenced
   , label
   , missing
   ) where
@@ -33,19 +34,17 @@ opening = fmap (Text.toLower . Text.strip) . Text.stripPrefix fence . Text.strip
 closing :: Text -> Bool
 closing line = Text.strip line == fence
 
-blocks :: [Text] -> [(Stance, Text)]
-blocks = \case
+sections :: [Text] -> [(Text, Text)]
+sections = \case
   [] -> []
   line : rest
     | Just opened <- opening line -> case break closing rest of
         (_, []) -> []
-        (body, _ : others) ->
-          maybe
-            id
-            (\stance -> ((stance, Text.intercalate "\n" body) :))
-            (stanceOf opened)
-            (blocks others)
-    | otherwise -> blocks rest
+        (body, _ : others) -> (opened, Text.intercalate "\n" body) : sections others
+    | otherwise -> sections rest
+
+fenced :: Text -> [(Text, Text)]
+fenced reply = sections (Text.lines (Text.filter (/= '\r') reply))
 
 final :: [(Stance, Text)] -> Maybe (Stance, Text)
 final found = case reverse found of
@@ -53,7 +52,7 @@ final found = case reverse found of
   [] -> Nothing
 
 labelled :: Text -> [(Stance, Text)]
-labelled reply = blocks (Text.lines (Text.filter (/= '\r') reply))
+labelled reply = [(stance, body) | (opened, body) <- fenced reply, Just stance <- [stanceOf opened]]
 
 extract :: Text -> Maybe Text
 extract = fmap snd . final . filter ((== Affirmation) . fst) . labelled

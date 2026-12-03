@@ -56,5 +56,17 @@ load profile = doesFileExist location >>= fetch
 
 attach :: Profile -> Prompt -> IO (Either Error Prompt)
 attach profile prompt =
-  fmap (\systemPrompt -> prompt {Prompt.options = prompt.options {Prompt.systemPrompt}})
+  fmap
+    ( \loaded ->
+        prompt
+          { Prompt.options =
+              prompt.options {Prompt.systemPrompt = combine loaded prompt.options.systemPrompt}
+          }
+    )
     <$> load profile
+
+combine :: Maybe Text -> Maybe Text -> Maybe Text
+combine loaded given = case (loaded, given) of
+  (Just profile, Just turn) -> Just (profile <> "\n\n" <> turn)
+  (Nothing, turn) -> turn
+  (profile, Nothing) -> profile

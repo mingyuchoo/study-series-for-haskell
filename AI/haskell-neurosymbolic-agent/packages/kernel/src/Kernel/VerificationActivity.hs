@@ -5,13 +5,15 @@ module Kernel.VerificationActivity
 
 import Data.Text (Text)
 
-data Stage = Formalizing | Screening | Confirming | Proving | Checking
+data Stage = Formalizing | Screening | Confirming | Proving | Checking | Auditing
   deriving stock (Eq, Show)
 
 data VerificationActivity
   = Progress {stage :: Stage, attempt :: Int, limit :: Int}
   | Verified {statement :: Text, axioms :: [Text]}
   | Refuted {statement :: Text, axioms :: [Text]}
+  | Checked {statement :: Text, axioms :: [Text]}
+  | Unchecked {statement :: Text, reason :: Text}
   | Unverified {subject :: Maybe Text, reason :: Text}
   | Abandoned {statement :: Text}
   deriving stock (Eq, Show)

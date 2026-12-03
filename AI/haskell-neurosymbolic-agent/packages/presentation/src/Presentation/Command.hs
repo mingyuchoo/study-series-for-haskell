@@ -32,6 +32,7 @@ data Command
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
   | Prove Text
+  | SetChecking Bool
   | ShowProof
   | ShowHelp
   | Quit
@@ -124,6 +125,13 @@ prove =
     , summary = "state CLAIM in Lean, confirm the statement, then check a proof with Lean"
     }
 
+checking :: Entry
+checking =
+  Entry
+    { syntax = "/verify on|off"
+    , summary = "check the Lean claims the agent adds to its answers (on by default)"
+    }
+
 showProof :: Entry
 showProof = Entry {syntax = "/proof", summary = "show the last verified statement and proof"}
 
@@ -139,7 +147,7 @@ sections =
   , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
-  , Section {title = "Verification", entries = [prove, showProof]}
+  , Section {title = "Verification", entries = [prove, showProof, checking]}
   , Section {title = "General", entries = [showHelp, quit]}
   ]
 
@@ -206,6 +214,9 @@ parseCommand = \case
   ["/prove"] -> usage prove
   "/prove" : claim -> Prove (Text.unwords claim)
   ["/proof"] -> ShowProof
+  ["/verify", "on"] -> SetChecking True
+  ["/verify", "off"] -> SetChecking False
+  "/verify" : _ -> usage checking
   "/proof" : _ -> usage showProof
   name : _ -> Invalid ("Unknown command " <> name <> "; type /help for commands.")
   [] -> Skip

@@ -479,7 +479,7 @@ N1~N6을 구현했다: 도메인 `reasoning`, 순수 코덱 `LeanProtocol`, `Ver
 
 | 포함 (1단계) | 제외 (이후 단계) |
 | --- | --- |
-| 명령 `/prove <주장>` 하나 | 일반 대화 답변의 자동 검증 |
+| 명령 `/prove <주장>`, 그리고 일반 대화 답변에 든 주장의 자동 검사(14.13) | 답변 속 주장을 하네스가 스스로 찾아내는 일 |
 | 기본은 코어 Lean(`import` 없음): `decide`·`omega`·`simp`·`grind` 등. 설정하면 Lake 프로젝트의 빌드된 모듈을 가져온다(N6) | 프로젝트를 빌드·갱신하는 일(`lake build`, 캐시 내려받기) |
 | 검사마다 `lean` 프로세스 하나 | 상주 프로세스(Lean REPL, LSP) |
 | 명제 하나 + 증명 하나 | 보조 정리, 정의 추가, 여러 명제 |
@@ -830,3 +830,52 @@ VerifyClaim.run
 - `Refuted`는 **승인한 명제**가 거짓이라는 뜻이다. 형식화가 주장과 어긋났다면(예: 주장은 참인데 명제를 너무 강하게 옮김) 반증된 것은 명제이지 주장이 아니다. 승인 단계가 이 차이를 막는 유일한 장치다.
 - 확인: `reasoning-test` 70건, `protocol-test` 103건, `application-test` 22건, `presentation-test` 76건, `lean-test` 15건(Mathlib 지정 시 20건). 실제 Lean으로 참인 명제의 반증이 거부되는 것, 가짜 런타임(`FAKE_SCENARIO=refute`)과 실제 Claude 계정으로 "모든 자연수는 짝수"가 첫 시도에 `Refuted`가 되는 것을 확인했다.
 - 하지 않은 것: 반례 값 자체를 따로 뽑아 보여 주기. 참도 거짓도 증명하지 못한 경우의 구분(지금처럼 `Unverified`).
+
+### 14.13 일반 대화의 자동 검사 (`Lean-checked`)
+
+일반 대화에서도 답변에 든 수학적 주장을 Lean으로 검사한다. 추가 턴은 쓰지 않는다.
+
+**흐름**
+
+1. 턴마다 시스템 프롬프트 끝에 지시문(`Audit.instruction`)을 붙인다: 답이 Lean 4로 쓰고 증명할 수 있는 명제에 기대면, 답 끝에 `claim` 표시 블록을 최대 3개 붙인다. 블록은 명제, `:= by` 한 줄, 증명 전술 순서다.
+2. 답이 끝나면 하네스가 블록을 뽑아(`Audit.assertions`) 각각 `/prove`와 같은 정책(금지 토큰, 길이)과 같은 판정(공리 목록)으로 검사한다. 재시도는 없다.
+3. 결과를 답 아래에 한 줄씩 보인다: `✔ Lean-checked · 명제 · 공리` 또는 `✘ Not checked · 명제`와 사유.
+
+| 위치 | 내용 |
+| --- | --- |
+| `Reasoning.Audit` | 지시문, `Assertion {statement, proof}`, `assertions`(블록 추출, 최대 3개), `examine`(정책 통과 시 `Inquiry.Holds`), `finding`(보고 → 활동) |
+| `Reasoning.Draft.fenced` | 표시 붙은 블록 전체를 돌려주는 공통 함수. 기존 `extract`·`argument`도 이것을 쓴다 |
+| `Kernel.VerificationActivity` | `Checked {statement, axioms}`, `Unchecked {statement, reason}`, 단계 `Auditing` |
+| `Application.Contexts.TakeCheckedTurn` | 지시문을 붙여 턴을 돌리고, 답의 블록을 `Verifier`로 검사해 이벤트로 알린다. 대화 기록에는 지시문이 남지 않는다. 검증기 실패는 `Status`로 알리고 답은 그대로 둔다 |
+| `Infrastructure.SystemPrompt.attach` | 프로필의 `system-prompt.md`와 턴이 가진 지시문을 **합친다**(전에는 덮어썼다) |
+| 화면·명령 | `/verify on\|off`(기본 켜짐). `App.SendTurn`이 켜짐 여부를 싣는다 |
+| 조합 루트 | Lean은 블록이 처음 나올 때 준비한다(`lazyVerifier`). 블록이 없는 답은 Lean을 건드리지 않는다 |
+
+**`Verified`와 `Lean-checked`의 차이**
+
+- `/prove`의 `Verified`: 사용자가 명제를 승인했다(D13). 주장 → 명제의 고리를 사람이 확인했다.
+- 자동 검사의 `Lean-checked`: **명제를 고른 것도 모델이다.** Lean이 보증하는 것은 화면에 보이는 그 명제가 참이라는 것뿐이고, 그 명제가 답의 주장을 제대로 옮겼는지, 답의 나머지가 맞는지는 보증하지 않는다. 그래서 표시를 다르게 하고 명제를 항상 함께 보여 준다.
+- 모델은 쉬운 명제만 골라 붙일 수 있고, 블록을 아예 생략할 수도 있다. 하네스는 이를 강제하지 못한다. **검사 표시가 없다는 것은 "틀렸다"가 아니라 "검사하지 않았다"다.**
+
+**확인 (2026-12-04, 실제 계정)**
+
+| 런타임 | 질문 | 결과 |
+| --- | --- | --- |
+| Claude | 두 홀수의 합은 짝수인가(두 문장으로) | `Lean-checked` |
+| Claude | 프랑스의 수도 | 블록 없음, 검사 없음 |
+| Claude + Mathlib | 산술평균 ≥ 기하평균 | `Lean-checked` (`Real.sqrt (a * b) ≤ (a + b) / 2`) |
+| Antigravity | 두 홀수의 합은 짝수인가(두 문장으로) | `Lean-checked` |
+| Codex | 두 홀수의 합은 짝수인가 | `Lean-checked` |
+| Codex | 같은 질문 + "두 문장으로" | **블록을 붙이지 않음**(지시문에 "길이 제한에 포함되지 않는다"를 넣은 뒤에도 같음) |
+| Codex | 연속한 두 자연수의 곱은 짝수인가 | `Not checked`(코어 Lean에 없는 Mathlib 이름을 씀) |
+
+- 테스트: `reasoning-test` 81건(`audit` 10건), `application-test` 29건(`checked turn` 6건), `presentation-test` 77건, `lean-test` 16건(Mathlib 지정 시 21건), `infrastructure-test` 87건. 가짜 런타임 시나리오 `FAKE_SCENARIO=claims`로 가상 터미널에서 `Lean-checked`와 `Not checked`가 함께 뜨는 것을 확인했다.
+- 구현 중 찾은 결함: 지시문이 런타임에 전달되지 않았다(`SystemPrompt.attach`가 덮어씀). 가짜 런타임은 지시문과 무관하게 블록을 내므로 테스트로는 드러나지 않았고 실제 Claude로 돌려서 발견했다. 회귀 테스트를 넣었다.
+
+**한계와 하지 않은 것**
+
+- Codex는 스레드를 열 때만 지시문을 받는다. 세션 도중 `/verify`를 바꾸면 Codex에서는 새 세션부터 반영될 수 있다(확인하지 않음).
+- 실패한 블록을 되먹여 고치게 하지 않는다. `Not checked`인 주장을 제대로 따지려면 `/prove`를 쓴다.
+- 반증은 하지 않는다. 증명이 거부됐다고 주장이 거짓인 것은 아니다.
+- 답변 본문에 `claim` 블록이 그대로 보인다. 숨기거나 접지 않았다.
+- 지시문이 모든 턴의 프롬프트에 붙으므로 턴마다 토큰이 조금 더 든다.

@@ -41,6 +41,7 @@ stage = \case
   VerificationActivity.Confirming -> "Waiting for the statement to be confirmed"
   VerificationActivity.Proving -> "Writing a proof"
   VerificationActivity.Checking -> "Checking the proof"
+  VerificationActivity.Auditing -> "Checking a claim"
 
 axiomList :: [Text] -> Text
 axiomList = \case
@@ -49,6 +50,12 @@ axiomList = \case
 
 verification :: VerificationActivity -> Text
 verification = \case
+  VerificationActivity.Progress {stage = VerificationActivity.Auditing, attempt, limit} ->
+    "Checking claim "
+      <> Text.pack (show attempt)
+      <> " of "
+      <> Text.pack (show limit)
+      <> " with Lean"
   VerificationActivity.Progress {stage = current, attempt, limit}
     | limit > 1 ->
         stage current
@@ -65,6 +72,10 @@ verification = \case
       <> statement
       <> " · Lean checked a proof of the negation · "
       <> axiomList axioms
+  VerificationActivity.Checked {statement, axioms} ->
+    "✔ Lean-checked · " <> statement <> " · " <> axiomList axioms
+  VerificationActivity.Unchecked {statement, reason} ->
+    "✘ Not checked · " <> statement <> "\n" <> reason
   VerificationActivity.Unverified {subject, reason} ->
     "✘ Unverified" <> maybe "" (" · " <>) subject <> "\n" <> reason
   VerificationActivity.Abandoned {statement} -> "Abandoned · " <> statement

@@ -115,6 +115,7 @@ data Model = Model
   , history :: [Text]
   , recall :: Maybe Int
   , proved :: Maybe (Text, Text)
+  , checking :: Bool
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -146,7 +147,7 @@ data Action
   | SignIn Provider Bool
   | SignOut Provider
   | ListModels Provider
-  | SendTurn Conversation Text
+  | SendTurn Conversation Text Bool
   | VerifyClaim Conversation Claim
   | Respond Interaction.Response
   | Arm Int
@@ -174,6 +175,7 @@ start provider layoutMap size =
       , history = []
       , recall = Nothing
       , proved = Nothing
+      , checking = True
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -356,6 +358,7 @@ runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
   Command.ShowProof -> False
+  Command.SetChecking _ -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
@@ -373,9 +376,10 @@ execute model command
         begin
           (push model (Transcript.User text)) {reply = Silent}
           ("Waiting for " <> name)
-          [SendTurn model.conversation text]
+          [SendTurn model.conversation text model.checking]
       Command.Prove text -> prove model text
       Command.ShowProof -> (showProof model, [])
+      Command.SetChecking enabled -> (setChecking model enabled, [])
       Command.Login {deviceCode} ->
         begin model ("Signing in to " <> name) [SignIn model.provider deviceCode]
       Command.Logout -> begin model ("Signing out of " <> name) [SignOut model.provider]
@@ -423,6 +427,15 @@ prove model text = case Claim.validate text of
       (push model (Transcript.User ("/prove " <> Claim.toText claim))) {reply = Silent}
       ("Verifying with " <> Provider.displayName model.provider <> " and Lean")
       [VerifyClaim model.conversation claim]
+
+setChecking :: Model -> Bool -> Model
+setChecking model enabled =
+  notice
+    model {checking = enabled}
+    ( if enabled
+        then "Lean claims in answers are checked."
+        else "Lean claims in answers are no longer checked."
+    )
 
 showProof :: Model -> Model
 showProof model = case model.proved of
@@ -660,6 +673,8 @@ verificationEvent model reported = case reported of
     | otherwise -> relabel model label
   VerificationActivity.Verified {} -> push model (Transcript.Verified label)
   VerificationActivity.Refuted {} -> push model (Transcript.Refuted label)
+  VerificationActivity.Checked {} -> push model (Transcript.Verified label)
+  VerificationActivity.Unchecked {} -> notice model label
   VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
   VerificationActivity.Abandoned {} -> notice model label
   where

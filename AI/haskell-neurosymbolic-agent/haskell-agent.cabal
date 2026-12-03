@@ -94,6 +94,7 @@ library reasoning
   visibility: private
   hs-source-dirs: packages/reasoning/src
   exposed-modules:
+    Reasoning.Audit
     Reasoning.Claim
     Reasoning.Diagnostic
     Reasoning.Draft
@@ -149,6 +150,7 @@ library application
     Application.Contexts.ManageAccount
     Application.Contexts.SignIn
     Application.Contexts.TakeTurn
+    Application.Contexts.TakeCheckedTurn
     Application.Contexts.VerifyClaim
     Application.Operation
     Application.Roles.AccountKeeper
@@ -333,6 +335,7 @@ test-suite reasoning-test
   main-is: Main.hs
   other-modules:
     AdmissionTest
+    AuditTest
     DraftTest
     LibraryTest
     PolicyTest
@@ -383,6 +386,7 @@ test-suite application-test
   other-modules:
     AuthenticationTest
     ChatTest
+    CheckedTurnTest
     OperationTest
     VerificationTest
 
