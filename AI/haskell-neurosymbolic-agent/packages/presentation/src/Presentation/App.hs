@@ -64,7 +64,9 @@ import Presentation.Transcript qualified as Transcript
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
 import Reasoning.Definitions qualified as Definitions
+import Reasoning.ProjectCheck qualified as ProjectCheck
 import Reasoning.Proof qualified as Proof
+import Reasoning.PropertyTest qualified as PropertyTest
 import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verification (Outcome)
@@ -118,6 +120,11 @@ data Model = Model
   , recall :: Maybe Int
   , proved :: Maybe (Text, Text)
   , checking :: Checking
+  , check :: Maybe ProjectCheck.Command
+  , runner :: Maybe PropertyTest.Runner
+  , touched :: Bool
+  , owed :: Bool
+  , briefing :: Maybe Text
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -140,6 +147,8 @@ data Message
   | ModelsListed Provider (Either Error [Identity.Model])
   | TurnFinished (Either Error (Conversation, Completion))
   | VerificationFinished (Either Error (Conversation, Outcome))
+  | CheckFinished (Either Error ())
+  | PropertyFinished (Either Error Conversation)
   | Finished
   deriving stock (Eq, Show)
 
@@ -149,7 +158,9 @@ data Action
   | SignIn Provider Bool
   | SignOut Provider
   | ListModels Provider
-  | SendTurn Conversation Text Checking
+  | SendTurn Conversation Text (Maybe Text) Checking
+  | RunCheck ProjectCheck.Command
+  | TestProperty Conversation PropertyTest.Runner Claim
   | VerifyClaim Conversation Claim
   | Respond Interaction.Response
   | Arm Int
@@ -178,6 +189,11 @@ start provider layoutMap size =
       , recall = Nothing
       , proved = Nothing
       , checking = Command.CheckStated
+      , check = Nothing
+      , runner = Nothing
+      , touched = False
+      , owed = False
+      , briefing = Nothing
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -361,6 +377,8 @@ runsOperation = \case
   Command.ShowHelp -> False
   Command.ShowProof -> False
   Command.SetChecking _ -> False
+  Command.SetCheck _ -> False
+  Command.SetRunner _ -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
@@ -374,14 +392,14 @@ execute model command
       Command.Quit -> (model, [Quit])
       Command.ShowHelp -> (pushAll model (map Transcript.Notice Command.help), [])
       Command.Invalid message -> (push model (Transcript.Failure message), [])
-      Command.Send text ->
-        begin
-          (push model (Transcript.User text)) {reply = Silent}
-          ("Waiting for " <> name)
-          [SendTurn model.conversation text model.checking]
+      Command.Send text -> send model text
       Command.Prove text -> prove model text
       Command.ShowProof -> (showProof model, [])
       Command.SetChecking enabled -> (setChecking model enabled, [])
+      Command.SetCheck chosen -> (setCheck model chosen, [])
+      Command.RunCheck -> runCheck model
+      Command.SetRunner chosen -> (setRunner model chosen, [])
+      Command.Probe text -> probe model text
       Command.Login {deviceCode} ->
         begin model ("Signing in to " <> name) [SignIn model.provider deviceCode]
       Command.Logout -> begin model ("Signing out of " <> name) [SignOut model.provider]
@@ -420,6 +438,70 @@ execute model command
           ("Sandbox: " <> CodexPolicy.sandboxToText sandbox)
   where
     name = Provider.displayName model.provider
+
+send :: Model -> Text -> (Model, [Action])
+send model text =
+  begin
+    (informed (push model (Transcript.User text)))
+      { reply = Silent
+      , touched = False
+      , briefing = Nothing
+      }
+    ("Waiting for " <> Provider.displayName model.provider)
+    [SendTurn model.conversation text model.briefing model.checking]
+  where
+    informed shown
+      | isJust model.briefing = notice shown "Sent with the result the harness last reported."
+      | otherwise = shown
+
+setCheck :: Model -> Maybe Text -> Model
+setCheck model = \case
+  Nothing -> notice model {check = Nothing, owed = False} "The project check is off."
+  Just text -> case ProjectCheck.admit text of
+    Left reason -> failure model reason
+    Right command ->
+      notice
+        model {check = Just command}
+        ( "Project check: "
+            <> ProjectCheck.toText command
+            <> " · runs after a turn in which the agent used tools, and on /check."
+            <> " It runs as you, without a sandbox."
+        )
+
+runCheck :: Model -> (Model, [Action])
+runCheck model = case model.check of
+  Nothing -> (push model (Transcript.Failure "No project check is set; use /check COMMAND."), [])
+  Just command -> begin model "Running the project check" [RunCheck command]
+
+setRunner :: Model -> Maybe Text -> Model
+setRunner model = \case
+  Nothing -> notice model {runner = Nothing} "The property runner is off."
+  Just text -> case PropertyTest.admitRunner text of
+    Left reason -> failure model reason
+    Right chosen ->
+      notice
+        model {runner = Just chosen}
+        ( "Property tests run as: "
+            <> PropertyTest.runnerText chosen
+            <> " · in this directory, as you, without a sandbox, after you confirm each one."
+        )
+
+probe :: Model -> Text -> (Model, [Action])
+probe model text = case (model.runner, Claim.validate text) of
+  (Nothing, _) ->
+    ( push
+        model
+        ( Transcript.Failure
+            "No property runner is set; use /runner EXT COMMAND, for example /runner py python3."
+        )
+    , []
+    )
+  (_, Left reason) -> (failure model reason, [])
+  (Just chosen, Right claim) ->
+    begin
+      (push model (Transcript.User ("/property " <> Claim.toText claim))) {reply = Silent}
+      ("Testing with " <> Provider.displayName model.provider)
+      [TestProperty model.conversation chosen claim]
 
 prove :: Model -> Text -> (Model, [Action])
 prove model text = case Claim.validate text of
@@ -654,7 +736,12 @@ showTool model reported = case Layout.replaceTool closed.transcript resolved.id 
   where
     (names, resolved) = ToolNames.resolve model.names reported
     line = Render.tool resolved
-    closed = model {names, reply = closeReply model.reply}
+    closed =
+      model
+        { names
+        , reply = closeReply model.reply
+        , touched = model.touched || reported.status == ToolActivity.Completed
+        }
 
 retried :: VerificationActivity.Stage -> Int -> Bool
 retried stage attempt =
@@ -678,8 +765,16 @@ verificationEvent model reported = case reported of
   VerificationActivity.Unchecked {} -> notice model label
   VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
   VerificationActivity.Abandoned {} -> notice model label
+  VerificationActivity.Passed {} -> push model {briefing = Nothing} (Transcript.Verified label)
+  VerificationActivity.Broken {} -> push model {briefing} (Transcript.Failure label)
+  VerificationActivity.Overran {} -> push model {briefing} (Transcript.Failure label)
+  VerificationActivity.Unrefuted {} -> push model (Transcript.Verified label)
+  VerificationActivity.Countered {} ->
+    push model {briefing = PropertyTest.briefing reported} (Transcript.Refuted label)
+  VerificationActivity.Untested {} -> push model (Transcript.Failure label)
   where
     label = Render.verification reported
+    briefing = ProjectCheck.briefing reported
 
 agentEvent :: Model -> Event -> Model
 agentEvent model = \case
@@ -751,8 +846,14 @@ turnFinished model = \case
         push settled (Transcript.Assistant (options model).replyFormat completion.text)
     where
       streamed = model.reply /= Silent
-      settled = model {conversation, reply = closeReply model.reply}
-  Left reason -> reportError model {reply = closeReply model.reply} reason
+      settled =
+        model
+          { conversation
+          , reply = closeReply model.reply
+          , owed = model.touched && isJust model.check
+          , touched = False
+          }
+  Left reason -> reportError model {reply = closeReply model.reply, touched = False} reason
 
 given :: Statement -> Text
 given = maybe "" ((<> "\n\n") . Definitions.toText) . Statement.definitions
@@ -780,6 +881,13 @@ verificationFinished model = \case
       continued = settled {conversation}
   where
     settled = model {reply = closeReply model.reply}
+
+propertyFinished :: Model -> Either Error Conversation -> Model
+propertyFinished model = \case
+  Left reason -> reportError settled reason
+  Right conversation -> settled {conversation}
+  where
+    settled = model {reply = closeReply model.reply, touched = False}
 
 resized :: Model -> (Int, Int) -> Model
 resized model size =
@@ -815,6 +923,12 @@ update model = \case
   ModelsListed _ (Left reason) -> (reportError model reason, [])
   TurnFinished result -> (turnFinished model result, [])
   VerificationFinished result -> (verificationFinished model result, [])
-  Finished -> (closed {phase = Idle, reply = closeReply closed.reply}, [])
+  CheckFinished result -> (either (reportError model) (const model) result, [])
+  PropertyFinished result -> (propertyFinished model result, [])
+  Finished -> case (model.owed, model.check) of
+    (True, Just command) ->
+      begin settled {owed = False} "Running the project check" [RunCheck command]
+    _ -> (settled {phase = Idle, owed = False}, [])
     where
       closed = closeDialog model
+      settled = closed {reply = closeReply closed.reply}

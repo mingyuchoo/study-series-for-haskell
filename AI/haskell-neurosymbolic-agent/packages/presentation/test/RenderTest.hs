@@ -10,6 +10,7 @@ import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity (ToolActivity))
 import Kernel.ToolActivity qualified as ToolActivity
+import Kernel.VerificationActivity qualified as Activity
 import Presentation.Render qualified as Render
 import Presentation.ToolNames qualified as ToolNames
 import Test.Tasty (TestTree)
@@ -65,4 +66,56 @@ tests =
       let (names, _) = ToolNames.resolve ToolNames.empty (activity (Just "Bash") ToolActivity.Running)
           (_, resolved) = ToolNames.resolve names (activity Nothing ToolActivity.Completed)
       assertEqual "name" (Just "Bash") resolved.name
+  , testCase "project check verdicts say who ran the command" $ do
+      assertEqual
+        "passed"
+        "✔ Check passed · make test · 7s · run by the harness"
+        (Render.verification Activity.Passed {command = "make test", seconds = 7})
+      assertEqual
+        "failed"
+        "✘ Check failed · make test · exit status 2 · 7s · run by the harness\nboom\nbang"
+        ( Render.verification
+            Activity.Broken
+              { command = "make test"
+              , status = 2
+              , seconds = 7
+              , output = ["boom", "bang"]
+              }
+        )
+      assertEqual
+        "overran"
+        "✘ Check did not finish · make test · stopped after 600s"
+        (Render.verification Activity.Overran {command = "make test", seconds = 600})
+      assertEqual
+        "no counterexample"
+        "✔ No counterexample found · mean is bounded · 2s · by the test you confirmed, not a proof\ntried 1000 inputs"
+        ( Render.verification
+            Activity.Unrefuted
+              { claim = "mean is bounded"
+              , seconds = 2
+              , output = ["tried 1000 inputs"]
+              }
+        )
+      assertEqual
+        "counterexample"
+        "✘ Counterexample · mean is bounded · 2s · run by the harness\nCOUNTEREXAMPLE: []"
+        ( Render.verification
+            Activity.Countered
+              { claim = "mean is bounded"
+              , seconds = 2
+              , output = ["COUNTEREXAMPLE: []"]
+              }
+        )
+      assertEqual
+        "not tested"
+        "✘ Not tested · mean is bounded\nbroken\nTraceback"
+        ( Render.verification
+            Activity.Untested {claim = "mean is bounded", reason = "broken", output = ["Traceback"]}
+        )
+      assertEqual
+        "running"
+        "Running the project check"
+        ( Render.verification
+            Activity.Progress {stage = Activity.Testing, attempt = 1, limit = 1}
+        )
   ]

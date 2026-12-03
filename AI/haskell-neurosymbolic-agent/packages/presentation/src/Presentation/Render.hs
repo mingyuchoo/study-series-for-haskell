@@ -43,6 +43,10 @@ stage = \case
   VerificationActivity.Checking -> "Checking the proof"
   VerificationActivity.Auditing -> "Checking a claim"
   VerificationActivity.Eliciting -> "Asking for the claims behind the answer"
+  VerificationActivity.Testing -> "Running the project check"
+  VerificationActivity.Composing -> "Writing a property test"
+  VerificationActivity.Reviewing -> "Waiting for the property test to be confirmed"
+  VerificationActivity.Probing -> "Searching for a counterexample"
 
 axiomList :: [Text] -> Text
 axiomList = \case
@@ -81,6 +85,45 @@ verification = \case
   VerificationActivity.Unverified {subject, reason} ->
     "✘ Unverified" <> maybe "" (" · " <>) subject <> "\n" <> reason
   VerificationActivity.Abandoned {statement} -> "Abandoned · " <> statement
+  VerificationActivity.Passed {command, seconds} ->
+    "✔ Check passed · " <> command <> " · " <> duration seconds <> " · run by the harness"
+  VerificationActivity.Broken {command, status, seconds, output} ->
+    Text.intercalate
+      "\n"
+      ( ( "✘ Check failed · "
+            <> command
+            <> " · exit status "
+            <> Text.pack (show status)
+            <> " · "
+            <> duration seconds
+            <> " · run by the harness"
+        )
+          : output
+      )
+  VerificationActivity.Overran {command, seconds} ->
+    "✘ Check did not finish · " <> command <> " · stopped after " <> duration seconds
+  VerificationActivity.Unrefuted {claim, seconds, output} ->
+    Text.intercalate
+      "\n"
+      ( ( "✔ No counterexample found · "
+            <> claim
+            <> " · "
+            <> duration seconds
+            <> " · by the test you confirmed, not a proof"
+        )
+          : output
+      )
+  VerificationActivity.Countered {claim, seconds, output} ->
+    Text.intercalate
+      "\n"
+      ( ("✘ Counterexample · " <> claim <> " · " <> duration seconds <> " · run by the harness")
+          : output
+      )
+  VerificationActivity.Untested {claim, reason, output} ->
+    Text.intercalate "\n" (("✘ Not tested · " <> claim) : reason : output)
+
+duration :: Int -> Text
+duration seconds = Text.pack (show seconds) <> "s"
 
 scope :: Bool -> Text
 scope = \case

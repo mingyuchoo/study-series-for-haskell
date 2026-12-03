@@ -8,6 +8,8 @@ import LeanCheckTest qualified
 import ParallelTest qualified
 import ProcessTest qualified
 import ProfileTest qualified
+import ProjectCheckTest qualified
+import PropertyRunTest qualified
 import RpcTest qualified
 import System.Environment (setEnv)
 import SystemPromptTest qualified
@@ -30,4 +32,6 @@ main = do
       , testGroup "chat" ChatTest.tests
       , testGroup "parallel" ParallelTest.tests
       , testGroup "lean check" LeanCheckTest.tests
+      , testGroup "project check" ProjectCheckTest.tests
+      , testGroup "property run" PropertyRunTest.tests
       ]

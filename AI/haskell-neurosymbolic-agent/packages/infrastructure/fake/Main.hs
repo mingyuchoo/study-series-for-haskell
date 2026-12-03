@@ -375,6 +375,15 @@ claudeTurn arguments = do
             | otherwise = "```lean\nintro n\nunfold double\nomega\n```"
       textDelta reply
       claudeResult True reply
+    "property" -> do
+      let reply = "Here is the test.\n\n```property\necho \"tried 1000 inputs\"\n```\n"
+      textDelta reply
+      claudeResult True reply
+    "property-counter" -> do
+      let reply =
+            "```property\necho checking\necho \"COUNTEREXAMPLE: values=[] raised ZeroDivisionError\"\nexit 1\n```\n"
+      textDelta reply
+      claudeResult True reply
     "refute" -> do
       let asked = case user of
             String text -> text

@@ -6,6 +6,8 @@ import DefinitionsTest qualified
 import DraftTest qualified
 import LibraryTest qualified
 import PolicyTest qualified
+import ProjectCheckTest qualified
+import PropertyTestTest qualified
 import RequestTest qualified
 import Test.Tasty (defaultMain, testGroup)
 import VerificationTest qualified
@@ -23,4 +25,6 @@ main =
       , testGroup "definitions" DefinitionsTest.tests
       , testGroup "request" RequestTest.tests
       , testGroup "verification" VerificationTest.tests
+      , testGroup "project check" ProjectCheckTest.tests
+      , testGroup "property test" PropertyTestTest.tests
       ]

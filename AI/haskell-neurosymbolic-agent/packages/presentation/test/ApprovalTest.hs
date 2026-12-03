@@ -62,6 +62,25 @@ tests =
               , statement = "∀ n : Nat,\n  n + 0 = n"
               }
         )
+      let test =
+            Interaction.PropertyApproval
+              { claim = "mean is bounded"
+              , invocation = "python3 haskell-agent-property.py"
+              , program = "import calc\nprint(1)\n"
+              }
+      assertEqual
+        "property test"
+        [ "Property test to run"
+        , "  claim: mean is bounded"
+        , "  runs as you, without a sandbox: python3 haskell-agent-property.py"
+        , "  program:"
+        , "    import calc"
+        , "    print(1)"
+        ]
+        (Approval.describe test)
+      assertBool "asks about safety" (Text.isInfixOf "safe to run" (Approval.prompt test))
+      assertEqual "confirmed" "Confirmed" (Approval.verdict test Interaction.Allow)
+      assertEqual "declined" "Declined" (Approval.verdict test Interaction.Deny)
       let modelled =
             Interaction.StatementApproval
               { claim = "double doubles"

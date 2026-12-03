@@ -26,7 +26,9 @@ import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
 import Presentation.Transcript qualified as Transcript
 import Reasoning.Claim qualified as Claim
+import Reasoning.ProjectCheck qualified as ProjectCheck
 import Reasoning.Proof qualified as Proof
+import Reasoning.PropertyTest qualified as PropertyTest
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verification qualified as Verification
 import Test.Tasty (TestTree)
@@ -64,7 +66,12 @@ submit model text = apply model (typed text <> [enter])
 
 sentText :: [App.Action] -> Maybe Text
 sentText = \case
-  [App.SendTurn _ text _] -> Just text
+  [App.SendTurn _ text _ _] -> Just text
+  _ -> Nothing
+
+reportOf :: [App.Action] -> Maybe Text
+reportOf = \case
+  [App.SendTurn _ _ report _] -> report
   _ -> Nothing
 
 responses :: [App.Action] -> [Interaction.Response]
@@ -108,6 +115,17 @@ statementRequest =
     , definitions = Nothing
     , statement = "∀ n : Nat, n + 0 = n"
     }
+
+checkOf :: App.Model -> Maybe Text
+checkOf model = ProjectCheck.toText <$> model.check
+
+checksOf :: [App.Action] -> [Text]
+checksOf actions = [ProjectCheck.toText command | App.RunCheck command <- actions]
+
+finishedTurn :: App.Model -> App.Message
+finishedTurn model = App.TurnFinished (Right (model.conversation, completion))
+  where
+    completion = Completion {sessionId = "s1", text = "answer"}
 
 provedOutcome :: IO Verification.Outcome
 provedOutcome =
@@ -452,7 +470,7 @@ tests =
         _ -> assertFailure "expected the refutation"
   , testCase "answers are checked unless checking is turned off" $ do
       let flag = \case
-            [App.SendTurn _ _ enabled] -> Just enabled
+            [App.SendTurn _ _ _ enabled] -> Just enabled
             _ -> Nothing
           (_, sent) = submit idle "hello"
           (off, quiet) = submit idle "/verify off"
@@ -476,6 +494,149 @@ tests =
                   (Right (conversation, Verification.Failed (Error.VerifierNotFound "lean")))
               ]
           (cancelled, _) = apply proving [App.VerificationFinished (Left Error.Cancelled)]
+      assertBool "failure" (isFailure (newest failed))
+      assertEqual "cancelled" (Just (Transcript.Notice "Cancelled.")) (newest cancelled)
+  , testCase "the project check is set, refused and turned off" $ do
+      let (set, actions) = submit idle "/check make  test"
+          (refused, _) = submit idle ("/check " <> Text.replicate 600 "a")
+          (cleared, _) = submit set "/check off"
+          (unset, none) = submit idle "/check"
+      assertEqual "no action" [] actions
+      assertEqual "set" (Just "make test") (checkOf set)
+      assertBool "notice" (isNotice (newest set))
+      assertBool "refused" (isFailure (newest refused))
+      assertEqual "not set" Nothing (checkOf refused)
+      assertEqual "cleared" Nothing (checkOf cleared)
+      assertEqual "nothing to run" [] none
+      assertBool "explained" (isFailure (newest unset))
+  , testCase "the check runs on request and blocks other operations" $ do
+      let (set, _) = submit idle "/check make test"
+          (running, actions) = submit set "/check"
+          (blocked, more) = submit running "/check"
+      assertEqual "run" ["make test"] (checksOf actions)
+      assertBool "busy" (App.busy running)
+      assertEqual "blocked" [] more
+      assertBool "notice" (isNotice (newest blocked))
+  , testCase "the check follows a turn in which a tool completed" $ do
+      let (set, _) = submit idle "/check make test"
+          (sent, _) = submit set "edit it"
+          (worked, _) = apply sent [tool ToolActivity.Running, tool ToolActivity.Completed]
+          (answered, early) = apply worked [finishedTurn worked]
+          (checking, actions) = apply answered [App.Finished]
+          (done, later) = apply checking [App.CheckFinished (Right ()), App.Finished]
+      assertEqual "not before the turn is released" [] early
+      assertEqual "run" ["make test"] (checksOf actions)
+      assertBool "still busy" (App.busy checking)
+      assertEqual "once" [] later
+      assertBool "idle" (not (App.busy done))
+  , testCase "the check does not follow a turn without tools, a failed turn or no command" $ do
+      let (set, _) = submit idle "/check make test"
+          (sent, _) = submit set "just talk"
+          (_, talked) = apply sent [finishedTurn sent, App.Finished]
+          (failing, _) = submit set "edit it"
+          (_, failed) =
+            apply
+              failing
+              [tool ToolActivity.Completed, App.TurnFinished (Left Error.TimedOut), App.Finished]
+          (plain, _) = submit idle "edit it"
+          (_, unset) =
+            apply plain [tool ToolActivity.Completed, finishedTurn plain, App.Finished]
+          (again, _) = submit set "edit it"
+          (first, _) =
+            apply again [tool ToolActivity.Completed, finishedTurn again, App.Finished]
+          (next, _) =
+            submit (fst (apply first [App.CheckFinished (Right ()), App.Finished])) "now talk"
+          (_, second) = apply next [finishedTurn next, App.Finished]
+      assertEqual "no tools" [] (checksOf talked)
+      assertEqual "failed turn" [] (checksOf failed)
+      assertEqual "no command" [] (checksOf unset)
+      assertEqual "tool use is not carried over" [] (checksOf second)
+  , testCase "a failed check is shown and sent with the next message only" $ do
+      let broken =
+            Activity.Broken {command = "make test", status = 2, seconds = 4, output = ["boom"]}
+          (failed, _) = apply idle [App.AgentEvent (Event.Verification broken)]
+          (sent, actions) = submit failed "fix it"
+          (_, later) = submit (fst (apply sent [App.Finished])) "thanks"
+          (passed, _) =
+            apply
+              failed
+              [ App.AgentEvent
+                  (Event.Verification Activity.Passed {command = "make test", seconds = 1})
+              ]
+          (_, clean) = submit passed "next"
+      assertBool "failure" (isFailure (newest failed))
+      assertBool "report" (maybe False (Text.isInfixOf "boom") (reportOf actions))
+      assertEqual "message as typed" (Just "fix it") (sentText actions)
+      case App.entries sent of
+        Transcript.Notice _ : Transcript.User shown : _ -> assertEqual "shown" "fix it" shown
+        _ -> assertFailure "unexpected transcript"
+      assertEqual "once" Nothing (reportOf later)
+      assertEqual "a pass clears it" Nothing (reportOf clean)
+      case newest passed of
+        Just (Transcript.Verified _) -> pure ()
+        _ -> assertFailure "a pass is not shown as verified"
+  , testCase "a property test needs a runner and a claim" $ do
+      let (unset, none) = submit idle "/property mean is bounded"
+          (refused, _) = submit idle "/runner p.y python3"
+          (set, quiet) = submit idle "/runner py python3"
+          (testing, actions) = submit set "/property mean is bounded"
+          (cleared, _) = submit set "/runner off"
+      assertEqual "nothing to run" [] none
+      assertBool "explained" (isFailure (newest unset))
+      assertBool "refused" (isFailure (newest refused))
+      assertEqual "no action" [] quiet
+      assertBool "notice" (isNotice (newest set))
+      assertEqual
+        "started"
+        [("python3 haskell-agent-property.py", "mean is bounded")]
+        [ (PropertyTest.runnerText runner, Claim.toText claim)
+        | App.TestProperty _ runner claim <- actions
+        ]
+      assertBool "busy" (App.busy testing)
+      assertBool "cleared" (isNothing cleared.runner)
+  , testCase "a counterexample is shown and sent with the next message" $ do
+      let countered =
+            Activity.Countered
+              { claim = "mean is bounded"
+              , seconds = 1
+              , output = ["COUNTEREXAMPLE: []"]
+              }
+          (shown, _) = apply idle [App.AgentEvent (Event.Verification countered)]
+          (_, actions) = submit shown "fix it"
+          unrefuted = Activity.Unrefuted {claim = "c", seconds = 1, output = []}
+          (passed, _) = apply idle [App.AgentEvent (Event.Verification unrefuted)]
+          untested = Activity.Untested {claim = "c", reason = "broken", output = []}
+          (broken, _) = apply idle [App.AgentEvent (Event.Verification untested)]
+      case newest shown of
+        Just (Transcript.Refuted _) -> pure ()
+        _ -> assertFailure "a counterexample is not shown as refuted"
+      assertBool
+        "report"
+        (maybe False (Text.isInfixOf "COUNTEREXAMPLE: []") (reportOf actions))
+      case newest passed of
+        Just (Transcript.Verified _) -> pure ()
+        _ -> assertFailure "no counterexample is not shown as verified"
+      assertBool "not tested" (isFailure (newest broken))
+  , testCase "a finished property test keeps the session and does not run the check" $ do
+      let (set, _) = submit (fst (submit idle "/check make test")) "/runner py python3"
+          (testing, _) = submit set "/property mean is bounded"
+          completion = Completion {sessionId = "s9", text = "answer"}
+          conversation = Conversation.record testing.conversation "x" completion
+          (done, actions) =
+            apply
+              testing
+              [ tool ToolActivity.Completed
+              , App.PropertyFinished (Right conversation)
+              , App.Finished
+              ]
+          (failed, _) = apply testing [App.PropertyFinished (Left Error.TimedOut)]
+      assertEqual "session" (Just "s9") (Conversation.sessionId done.conversation)
+      assertEqual "no check" [] (checksOf actions)
+      assertBool "idle" (not (App.busy done))
+      assertBool "failure" (isFailure (newest failed))
+  , testCase "a check that could not run reports its error" $ do
+      let (failed, _) = apply idle [App.CheckFinished (Left (Error.InvalidInput "missing"))]
+          (cancelled, _) = apply idle [App.CheckFinished (Left Error.Cancelled)]
       assertBool "failure" (isFailure (newest failed))
       assertEqual "cancelled" (Just (Transcript.Notice "Cancelled.")) (newest cancelled)
   ]

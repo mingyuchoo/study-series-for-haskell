@@ -65,6 +65,13 @@ describe = \case
       <> section "statement:" statement
     where
       section title body = map (("  " <>) . reveal) (title : map ("  " <>) (Text.lines body))
+  Interaction.PropertyApproval {claim, invocation, program} ->
+    [ "Property test to run"
+    , "  claim: " <> reveal claim
+    , "  runs as you, without a sandbox: " <> reveal invocation
+    , "  program:"
+    ]
+      <> map (("    " <>) . reveal) (Text.lines program)
 
 decision :: Text -> Interaction.Response
 decision answer = case Text.toLower (Text.strip answer) of
@@ -120,6 +127,7 @@ subject = \case
   Interaction.FileChangeApproval {} -> "a file change"
   Interaction.Questions _ -> "the agent's questions"
   Interaction.StatementApproval {} -> "the statement"
+  Interaction.PropertyApproval {} -> "the property test"
 
 prompt :: Interaction.Request -> Text
 prompt = \case
@@ -127,10 +135,13 @@ prompt = \case
     "Do these definitions and this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
   Interaction.StatementApproval {} ->
     "Does this statement say what you meant? [y] yes  [n] no (Enter/Esc: no)"
+  Interaction.PropertyApproval {} ->
+    "Does this test check what you meant, and is it safe to run? [y] run  [n] no (Enter/Esc: no)"
   _ -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"
 
 verdict :: Interaction.Request -> Interaction.Response -> Text
 verdict request response = case (request, response) of
   (Interaction.StatementApproval {}, Interaction.Allow) -> "Confirmed"
+  (Interaction.PropertyApproval {}, Interaction.Allow) -> "Confirmed"
   (_, Interaction.Allow) -> "Allowed"
   _ -> "Declined"

@@ -37,6 +37,10 @@ data Command
   | SetSandbox CodexPolicy.Sandbox
   | Prove Text
   | SetChecking Checking
+  | SetCheck (Maybe Text)
+  | RunCheck
+  | SetRunner (Maybe Text)
+  | Probe Text
   | ShowProof
   | ShowHelp
   | Quit
@@ -137,6 +141,30 @@ checking =
         "check the Lean claims in answers (on by default); ask also asks for them when an answer has none"
     }
 
+projectCheck :: Entry
+projectCheck =
+  Entry
+    { syntax = "/check [COMMAND|off]"
+    , summary =
+        "run COMMAND (for example cabal test) after a turn in which the agent used tools; no COMMAND: run it now"
+    }
+
+runner :: Entry
+runner =
+  Entry
+    { syntax = "/runner [EXT COMMAND|off]"
+    , summary =
+        "how /property runs a test: file extension, then the command (for example /runner py python3)"
+    }
+
+property :: Entry
+property =
+  Entry
+    { syntax = "/property CLAIM"
+    , summary =
+        "have the agent write a test that searches the real code for a counterexample to CLAIM, confirm it, then run it"
+    }
+
 showProof :: Entry
 showProof = Entry {syntax = "/proof", summary = "show the last verified statement and proof"}
 
@@ -152,7 +180,10 @@ sections =
   , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
-  , Section {title = "Verification", entries = [prove, showProof, checking]}
+  , Section
+      { title = "Verification"
+      , entries = [prove, showProof, checking, projectCheck, runner, property]
+      }
   , Section {title = "General", entries = [showHelp, quit]}
   ]
 
@@ -223,6 +254,14 @@ parseCommand = \case
   ["/verify", "on"] -> SetChecking CheckStated
   ["/verify", "off"] -> SetChecking NoChecking
   "/verify" : _ -> usage checking
+  ["/runner", "off"] -> SetRunner Nothing
+  "/runner" : chosen@(_ : _ : _) -> SetRunner (Just (Text.unwords chosen))
+  "/runner" : _ -> usage runner
+  ["/property"] -> usage property
+  "/property" : claim -> Probe (Text.unwords claim)
+  ["/check"] -> RunCheck
+  ["/check", "off"] -> SetCheck Nothing
+  "/check" : command -> SetCheck (Just (Text.unwords command))
   "/proof" : _ -> usage showProof
   name : _ -> Invalid ("Unknown command " <> name <> "; type /help for commands.")
   [] -> Skip

@@ -26,6 +26,7 @@ data Request
   | FileChangeApproval {reason :: Maybe Text}
   | Questions [Question]
   | StatementApproval {claim :: Text, definitions :: Maybe Text, statement :: Text}
+  | PropertyApproval {claim :: Text, invocation :: Text, program :: Text}
   deriving stock (Eq, Show)
 
 data Response

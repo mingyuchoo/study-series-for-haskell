@@ -102,7 +102,9 @@ library reasoning
     Reasoning.Inquiry
     Reasoning.Library
     Reasoning.Policy
+    Reasoning.ProjectCheck
     Reasoning.Proof
+    Reasoning.PropertyTest
     Reasoning.Report
     Reasoning.Request
     Reasoning.Statement
@@ -148,16 +150,20 @@ library application
   visibility: private
   hs-source-dirs: packages/application/src
   exposed-modules:
+    Application.Contexts.CheckProject
     Application.Contexts.ManageAccount
     Application.Contexts.SignIn
     Application.Contexts.TakeTurn
+    Application.Contexts.TestProperty
     Application.Contexts.TakeCheckedTurn
     Application.Contexts.VerifyClaim
     Application.Operation
     Application.Roles.AccountKeeper
     Application.Roles.Agent
     Application.Roles.Authorizer
+    Application.Roles.Checker
     Application.Roles.Operator
+    Application.Roles.Prober
     Application.Roles.Verifier
 
   build-depends:
@@ -190,6 +196,8 @@ library infrastructure
     Infrastructure.Parallel
     Infrastructure.Process
     Infrastructure.Profile
+    Infrastructure.ProjectCheck
+    Infrastructure.PropertyTest
     Infrastructure.Rpc
     Infrastructure.RuntimeContext
     Infrastructure.Scope
@@ -341,6 +349,8 @@ test-suite reasoning-test
     DraftTest
     LibraryTest
     PolicyTest
+    ProjectCheckTest
+    PropertyTestTest
     RequestTest
     VerificationTest
 
@@ -388,8 +398,10 @@ test-suite application-test
   other-modules:
     AuthenticationTest
     ChatTest
+    CheckProjectTest
     CheckedTurnTest
     OperationTest
+    PropertyTest
     VerificationTest
 
   build-depends:
@@ -416,6 +428,8 @@ test-suite infrastructure-test
     ParallelTest
     ProcessTest
     ProfileTest
+    ProjectCheckTest
+    PropertyRunTest
     RpcTest
     Support
     SystemPromptTest

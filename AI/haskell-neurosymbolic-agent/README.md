@@ -106,6 +106,9 @@ scripts/release.sh
 | Verification | `/verify ask\|on\|off` | 답변에 든 Lean 주장의 자동 검사. 기본은 `on`, `ask`는 블록이 없으면 되묻는다 |
 | Verification | `/prove CLAIM` | 주장을 Lean 명제로 옮기고, 명제를 확인받은 뒤, 증명을 Lean으로 검사 (`lean` 필요) |
 | | `/proof` | 마지막으로 검증된 명제와 증명 보기 |
+| | `/runner [확장자 명령\|off]` | `/property`가 테스트를 실행하는 방법(예: `/runner py python3`) |
+| | `/property 주장` | 에이전트가 실제 코드에 대한 속성 테스트를 쓰고, 확인받은 뒤, 하네스가 실행해 반례를 찾는다 |
+| | `/check [명령\|off]` | 프로젝트 검사 명령 설정(예: `/check cabal test all`). 명령 없이 쓰면 지금 실행, `off`는 해제 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키:
@@ -184,6 +187,40 @@ scripts/release.sh
   ```
 - 질문에 붙여넣은 비밀번호나 토큰도 평문으로 남는다. `HASKELL_AGENT_HISTORY=off`로 실행하면 이력을 읽지도 쓰지도 않는다.
 
+## 프로젝트 검사 (`/check`)
+
+에이전트가 코드를 고친 뒤 "테스트가 통과한다"고 말해도 그것은 모델의 말이다. `/check 명령`으로 검사 명령을 정해 두면, 에이전트가 도구를 쓴 턴이 끝날 때마다 하네스가 그 명령을 직접 실행하고 종료 상태로 판정을 보인다.
+
+```
+/check cabal test all
+```
+
+- `✔ Check passed`는 명령이 종료 상태 0으로 끝났다는 뜻이고, `✘ Check failed`는 그 밖의 종료 상태다(출력의 끝 20줄을 함께 보인다). 제한 시간(기본 600초)을 넘기면 `✘ Check did not finish`다.
+- 실패한 검사의 출력은 다음에 보내는 메시지 하나에 붙어 에이전트에게 전달된다. 그래서 "고쳐줘"라고만 써도 에이전트가 무엇이 실패했는지 안다.
+- 명령은 셸 없이 실행한다. 첫 낱말이 프로그램이고 나머지가 인자다. `&&`나 파이프가 필요하면 스크립트 파일로 만들어 그 경로를 준다.
+- 명령은 **격리 없이 사용자 권한으로** 현재 디렉터리에서 실행된다. 검사를 켜면 에이전트가 고친 코드가 확인 없이 테스트로 실행되므로, 신뢰하지 않는 저장소에서는 켜지 않는다.
+- "통과"는 테스트가 다루는 경우에 대해서만 말한다. 에이전트가 테스트를 약하게 고쳐도 통과로 뜬다.
+- 명령은 실행하는 동안만 유지된다.
+
+## 반례 탐색 (`/property`)
+
+`/prove`가 코드를 Lean 정의로 옮겨 증명한다면, `/property`는 **실제 코드를 직접 호출해** 주장을 깨는 입력을 찾는다.
+
+```
+/runner py python3
+/property calc.py의 mean(values)는 어떤 정수 리스트를 주어도 예외를 일으키지 않는다
+```
+
+에이전트가 속성 테스트 프로그램을 쓰면 승인 대화상자가 그 전문을 보여 준다. 승인하면 하네스가 `haskell-agent-property.<확장자>`로 저장해 실행하고 지운다.
+
+- `✘ Counterexample`은 테스트가 주장을 깨는 입력을 찾았다는 뜻이고 그 입력이 함께 표시된다. 다음 메시지에 붙어 에이전트에게 전달된다.
+- `✔ No counterexample found`는 **증명이 아니다.** 승인한 그 테스트가 반례를 못 찾았다는 뜻일 뿐이다. 테스트를 쓴 것이 에이전트이므로, 승인할 때 테스트가 주장을 제대로 검사하는지 읽어야 한다.
+- `✘ Not tested`는 테스트가 깨졌거나(가져오기 오류 등) 끝나지 않았다는 뜻이다.
+- 프로그램은 **격리 없이 사용자 권한으로** 실행된다. 승인은 "실행해도 안전한가"에 대한 답이기도 하다. 화면보다 길면 끝까지 넘겨 본 뒤에만 승인할 수 있다.
+- 같은 이름의 파일이 이미 있으면 덮어쓰지 않고 거절한다.
+
+자세한 설계는 [docs/design.md](docs/design.md) 15절에 있다.
+
 ## 환경 변수
 
 | 변수 | 기본값 | 용도 |
@@ -197,6 +234,7 @@ scripts/release.sh
 | `HASKELL_AGENT_LEAN_EXECUTABLE` | `lean` | `/prove`가 쓰는 Lean 4 실행 파일 |
 | `HASKELL_AGENT_LEAN_PROJECT` | (없음) | 빌드된 Lake 프로젝트 디렉터리. 주면 그 라이브러리를 가져와 검사한다(제한 120초 · 16 GiB) |
 | `HASKELL_AGENT_LEAN_IMPORTS` | `Mathlib` | 프로젝트에서 가져올 모듈(쉼표나 공백으로 구분). 프로젝트를 줄 때만 쓴다 |
+| `HASKELL_AGENT_CHECK_TIMEOUT` | `600` | `/check` 명령과 `/property` 테스트의 제한 시간(초) |
 | `HASKELL_AGENT_DOMAINS` | `min 8 (프로세서 수 - 1)` | 병렬 작업의 워커 수 (`0`이면 순차 실행) |
 | `HASKELL_AGENT_GHC` | `9.10.3` | `scripts/`가 요구하는 GHC 버전 |
 | `HASKELL_AGENT_SIGN_IDENTITY` | (없음) | `scripts/release.sh`의 macOS 설치 파일 서명 ID |
@@ -275,6 +313,12 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
+| `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
+| `Reasoning.PropertyTest` | reasoning | 속성 테스트의 실행 방법·프로그램 값 객체, 요청문, 판정(`Unrefuted`·`Countered`·`Untested`) |
+| `Application.Contexts.TestProperty` | application | 테스트 초안 → 승인 → `Prober m` 역할로 실행 → 판정 이벤트 |
+| `Infrastructure.PropertyTest` | infrastructure | `Prober IO` 구현: 파일을 배타적으로 만들어 실행하고 지운다 |
+| `Application.Contexts.CheckProject` | application | 검사 명령을 `Checker m` 역할로 실행하고 판정을 이벤트로 낸다 |
+| `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 현재 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])` |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |

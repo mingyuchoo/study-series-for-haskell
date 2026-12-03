@@ -1,9 +1,11 @@
 module Main (main) where
 
+import Application.Contexts.CheckProject qualified as CheckProject
 import Application.Contexts.ManageAccount qualified as ManageAccount
 import Application.Contexts.SignIn qualified as SignIn
 import Application.Contexts.TakeCheckedTurn qualified as TakeCheckedTurn
 import Application.Contexts.TakeTurn qualified as TakeTurn
+import Application.Contexts.TestProperty qualified as TestProperty
 import Application.Contexts.VerifyClaim qualified as VerifyClaim
 import Application.Operation (Operation)
 import Application.Operation qualified as Operation
@@ -66,6 +68,8 @@ import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
 import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
+import Infrastructure.ProjectCheck qualified as ProjectCheck
+import Infrastructure.PropertyTest qualified as PropertyTest
 import Infrastructure.RuntimeContext (RuntimeContext (RuntimeContext))
 import Infrastructure.RuntimeContext qualified as RuntimeContext
 import Infrastructure.Scope (Scope)
@@ -84,6 +88,7 @@ import Presentation.View qualified as View
 import Reasoning.Claim (Claim)
 import Reasoning.Claim qualified as Claim
 import Reasoning.Library qualified as Library
+import Reasoning.ProjectCheck qualified as Check
 import Reasoning.Verification (Outcome)
 import System.Directory (getCurrentDirectory)
 import System.Environment (getArgs, lookupEnv)
@@ -344,6 +349,13 @@ verifyClaim session conversation claim =
               claim
         )
 
+checkTimeout :: IO Double
+checkTimeout = do
+  configured <- lookupEnv "HASKELL_AGENT_CHECK_TIMEOUT"
+  pure $ case configured >>= readMaybe of
+    Just seconds | seconds > 0 -> seconds
+    _ -> ProjectCheck.defaultTimeout
+
 historyEnabled :: IO Bool
 historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
 
@@ -373,7 +385,8 @@ perform session = \case
       (withContext session provider (ManageAccount.models . account))
       (session.post . App.ModelsListed provider)
     pure True
-  App.SendTurn conversation text checked -> do
+  App.SendTurn conversation text report checked -> do
+    let composed = Check.attach report text
     recordHistory
       session
       (Conversation.provider conversation)
@@ -383,7 +396,7 @@ perform session = \case
       session
       ( withContext session (Conversation.provider conversation) $ \context ->
           case checked of
-            Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation text
+            Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation composed
             chosen -> do
               checker <- lazyVerifier session
               TakeCheckedTurn.run
@@ -392,9 +405,42 @@ perform session = \case
                 checker
                 (operator session)
                 conversation
-                text
+                composed
       )
       (session.post . App.TurnFinished)
+    pure True
+  App.RunCheck command -> do
+    cwd <- getCurrentDirectory
+    timeout <- checkTimeout
+    runOperation
+      session
+      ( CheckProject.run
+          (ProjectCheck.make ProjectCheck.Settings {cwd, timeout})
+          (operator session)
+          command
+      )
+      (session.post . App.CheckFinished . void)
+    pure True
+  App.TestProperty conversation runner claim -> do
+    recordHistory
+      session
+      (Conversation.provider conversation)
+      (Conversation.sessionId conversation)
+      ("/property " <> Claim.toText claim)
+    cwd <- getCurrentDirectory
+    timeout <- checkTimeout
+    runOperation
+      session
+      ( withContext session (Conversation.provider conversation) $ \context ->
+          TestProperty.run
+            (chat context)
+            (PropertyTest.make ProjectCheck.Settings {cwd, timeout})
+            (operator session)
+            conversation
+            runner
+            claim
+      )
+      (session.post . App.PropertyFinished)
     pure True
   App.VerifyClaim conversation claim -> do
     recordHistory

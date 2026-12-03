@@ -966,3 +966,132 @@ VerifyClaim.run
 
   Codex의 두 경우 모두 하네스는 틀린 증명을 통과시키지 않았다. 참인 성질이 `Unverified`로 남은 것은 모델의 증명 능력 문제이고, `Unverified`가 "거짓"을 뜻하지 않는다는 점이 여기서도 드러난다. 같은 코드를 세 런타임이 서로 다른 모양(연료, `termination_by`, 함수에 대한 전칭)으로 옮겼다는 것도 승인 단계가 왜 필요한지 보여 준다.
 - `/prove`는 한 줄 입력이라 긴 코드를 주장에 넣기 어렵다(주장 상한 4 KiB).
+
+## 15. 확장 설계: 코딩 작업의 검사
+
+14절은 수학적 주장을 Lean으로 검사한다. 15절은 같은 원칙("모델의 말 대신 기호 검사기의 판정을 보인다")을 코딩 작업에 적용한다. 파일을 고치고 명령을 실행하는 일은 이미 런타임(Claude Code, Codex, Antigravity)이 하므로 다시 만들지 않는다. 빠져 있던 것은 그 결과에 대한 검사다. 세 단계로 나누었고 1·2단계를 구현했다.
+
+| 단계 | 내용 | 상태 |
+| --- | --- | --- |
+| 1 | 하네스가 프로젝트의 검사 명령(빌드·테스트)을 직접 실행해 판정을 보인다 | 구현 (15.1) |
+| 2 | 성질 주장을 실제 코드에 대한 속성 테스트로 실행한다(반례 탐색) | 구현 (15.2) |
+| 3 | Lean 정의와 실제 함수를 같은 입력으로 비교해 14.15의 증명을 실제 코드와 잇는다 | 하지 않음 |
+
+### 15.1 1단계: 프로젝트 검사 (`/check`)
+
+**결정**
+
+| # | 결정 | 이유 |
+| --- | --- | --- |
+| D23 | 검사 명령은 **사용자가 `/check 명령`으로 정한다.** 에이전트의 답이나 도구 출력에서 가져오지 않는다. | 모델이 명령을 고르면 `true`를 골라 통과시킬 수 있다. D12(명제는 하네스가 소유)와 같은 이유다. |
+| D24 | 명령은 **셸 없이** 실행한다. 공백으로 나눈 첫 낱말이 프로그램, 나머지가 인자다. | 따옴표·파이프·치환의 해석을 없앤다. 복잡한 검사는 스크립트 파일로 만들어 그 경로를 준다. |
+| D25 | 판정은 **종료 상태만으로** 낸다. 0이면 `Passed`, 그 밖이면 `Broken`, 제한 시간(기본 600초)을 넘기면 `Overran`. 출력은 판정에 쓰지 않고 실패 때 끝 20줄만 보인다. | 출력 해석은 도구마다 다르고 속기 쉽다. |
+| D26 | 자동 실행은 **도구가 하나라도 완료된 턴 뒤**에만 한다. 판단은 `App.update`(순수)가 하고, 턴 작업이 끝났다는 `Finished` 메시지에서 새 작업으로 시작한다. | 대화만 한 턴마다 테스트를 돌리지 않는다. 턴과 검사를 별개 작업으로 두어, 검사를 Ctrl-C로 취소해도 턴 결과(세션 ID)가 남는다. |
+| D27 | 실패한 검사의 출력은 **다음 메시지 하나에만** 앞에 붙여 에이전트에게 보낸다. 화면과 질문 이력에는 사용자가 친 글만 남기고, 붙였다는 알림을 띄운다. | 하네스가 띄운 결과는 런타임의 대화에 없으므로, 붙이지 않으면 에이전트는 무엇이 실패했는지 모른다. 고치는 턴을 자동으로 돌리지는 않는다. 사용자가 다음 말을 정한다. |
+| D28 | 검사 명령은 **격리 없이 사용자 권한으로** 실행한다. 명령을 정할 때 그 사실을 알린다. | 빌드 도구는 홈 디렉터리의 캐시와 네트워크를 쓰므로 Lean용 격리(D19)를 그대로 쓸 수 없다. 아래 한계 참고. |
+
+**구조**
+
+| 위치 | 내용 |
+| --- | --- |
+| `Kernel.VerificationActivity` | `Stage`에 `Testing`. 결과 `Passed {command, seconds}`·`Broken {command, status, seconds, output}`·`Overran {command, seconds}` |
+| `Reasoning.ProjectCheck` (순수) | 값 객체 `Command`(`admit`: 비어 있지 않음, 512자 이하, 제어 문자 없음), `Run {ending, seconds, output}`, `verdict`(끝 20줄, 줄당 200자, ANSI 이스케이프와 제어 문자 제거), `briefing`(에이전트에게 보낼 보고), `attach` |
+| `Application.Roles.Checker` | `Checker m = {run :: Command -> m (Either Error Run)}` |
+| `Application.Contexts.CheckProject` | 진행 알림 → 실행 → 판정 이벤트. 실행하지 못한 경우(프로그램 없음 등)는 판정이 아니라 오류다 |
+| `Infrastructure.ProjectCheck` | 현재 디렉터리에서 프로세스를 띄워 표준 출력과 표준 오류를 줄 단위로 모으고(최근 80줄만 보관) 종료 상태와 걸린 시간을 돌려준다. 제한 시간을 넘기거나 취소하면 프로세스 그룹을 정리한다 |
+| `Presentation.Command` | `/check 명령`(설정), `/check`(지금 실행), `/check off`(해제) |
+| `Presentation.App` | 모델에 `check`·`touched`·`owed`·`briefing`. 액션 `RunCheck`, 메시지 `CheckFinished`. `SendTurn`이 붙일 보고를 따로 싣고 `Main`이 `attach`로 합친다 |
+
+화면 표시:
+
+```
+✔ Check passed · cabal test all · 41s · run by the harness
+✘ Check failed · cabal test all · exit status 1 · 12s · run by the harness
+  (출력의 끝 20줄)
+✘ Check did not finish · cabal test all · stopped after 600s
+```
+
+**확인**
+
+- 테스트: `reasoning-test` 99건(`project check` 8건), `application-test` 37건(3건), `infrastructure-test` 92건(실제 프로세스로 5건: 성공, 실패와 두 출력 흐름, 작업 디렉터리, 시간 초과, 없는 프로그램), `presentation-test` 84건.
+- 가짜 런타임으로 TUI를 가상 터미널에서 돌려 확인했다(2026-12-04): 도구를 쓴 턴 뒤 자동 실행과 `Check passed`, 실패 시 출력 표시, 다음 메시지에 보고가 붙어 런타임에 전달됨(가짜 런타임이 받은 사용자 메시지로 확인), 시간 초과, 없는 프로그램의 오류.
+- 실제 Claude 계정으로 한 번 돌렸다(2026-12-04). 임시 디렉터리에 버그가 있는 `calc.py`(`mean`이 `len - 1`로 나눔)와 `test.py`를 두고 `/check python3 test.py`로 정했다. `/check` → `Check failed`(단언 오류 출력) → "mean 함수를 고쳐줘. 테스트를 직접 실행하지는 마"를 보내자 실패 보고가 붙어 전달됐고, Claude는 `Read`·`Edit`만 써서 한 줄을 고친 뒤 "통과 여부는 확인되지 않았습니다"라고 답했다. 턴이 끝나자 하네스가 검사를 돌려 `Check passed`를 냈다. `Edit` 승인은 시험 스크립트가 눌렀다. 실제 빌드 도구(`cabal test` 등)를 쓰는 큰 프로젝트로는 돌리지 않았다.
+- 같은 흐름을 Codex와 Antigravity로도 돌렸다(2026-12-04). 세 런타임 모두 `Check failed` → 보고가 붙은 수정 요청 → 턴 뒤 자동 검사 → `Check passed`로 끝났고, 테스트 파일은 바뀌지 않았다.
+
+| 런타임 | 수정 방법 | 승인 대화상자 | 턴 뒤 자동 검사 |
+| --- | --- | --- | --- |
+| Claude | `Read`, `Edit` 도구 | `Edit` 1회 | `Check passed` |
+| Codex (`/sandbox workspace-write`) | 셸 명령 2개(`sed`로 읽기, `python3 -c`로 치환) | 명령 2회 | `Check passed` |
+| Antigravity | 파일 도구(`File calc.py`, `File test.py`) | **없음** | `Check passed` |
+
+  Antigravity는 승인 요청 없이 파일을 고쳤다. 이 경우 사람이 보지 않은 변경이 곧바로 검사 명령으로 실행된다(D28의 한계가 실제로 드러나는 경우다). Codex는 기본 샌드박스(`read-only`)에서는 파일을 쓸 수 없어 `workspace-write`로 바꾸고 돌렸다.
+
+**한계**
+
+- **격리가 없다(D28).** 검사를 켜면 에이전트가 고친 코드가 사용자 확인 없이 테스트로 실행된다. 편집 자체는 런타임의 승인 정책을 거치지만, 승인 방식이 느슨하면(`acceptEdits`, `bypassPermissions` 등) 사람이 보지 않은 코드가 사용자 권한으로 실행된다. 신뢰하지 않는 저장소에서는 켜지 않는 것이 맞다.
+- **"테스트 통과"는 증명이 아니다.** 테스트가 다루는 경우에 대해서만 말한다. 그래서 `Verified`와 다른 표기를 쓴다. 에이전트가 테스트 자체를 지우거나 약하게 고쳐도 `Check passed`가 뜬다. 무엇이 바뀌었는지는 사용자가 봐야 한다.
+- "도구가 완료된 턴"은 "파일이 바뀐 턴"의 근사다. 파일을 읽기만 한 턴 뒤에도 검사가 돈다. 반대로 런타임이 도구 이벤트를 보내지 않으면 돌지 않는다.
+- 셸이 없으므로(D24) `cabal build && cabal test` 같은 명령은 쓸 수 없다.
+- 명령은 세션 동안만 유지된다. 다음 실행 때 다시 정해야 한다.
+- `/prove` 뒤에는 돌지 않는다(검증 턴은 도구를 쓰지 않는다).
+
+### 15.2 2단계: 실제 코드에 대한 반례 탐색 (`/property`)
+
+14.15의 `/prove`는 코드를 Lean 정의로 옮겨 증명하므로, 보증하는 대상이 원본 코드가 아니라 옮긴 정의다. `/property 주장`은 반대쪽을 맡는다. 증명은 못 하지만 **실제 코드를 직접 호출해** 반례를 찾는다.
+
+흐름: 에이전트가 주장에 대한 속성 테스트 프로그램을 쓴다 → 사용자가 프로그램 전문을 읽고 승인한다 → 하네스가 파일로 저장해 실행하고 종료 상태와 표식으로 판정한다 → 파일을 지운다.
+
+**결정**
+
+| # | 결정 | 이유 |
+| --- | --- | --- |
+| D29 | 실행 방법은 **사용자가 `/runner 확장자 명령`으로 정한다**(예: `/runner py python3`). 파일 이름은 하네스가 `haskell-agent-property.<확장자>`로 고정하고, 확장자는 영숫자 8자 이하만 받는다. | 언어에 묶이지 않게 한다. 에이전트가 파일 이름이나 명령을 고르지 못하게 한다(D23과 같다). |
+| D30 | 프로그램은 **실행 전에 전문을 승인**받는다. 화면보다 길면 끝까지 넘겨 본 뒤에만 승인할 수 있다(기존 대화상자 규칙). 승인된 글자 그대로가 실행된다. | 승인이 두 가지를 겸한다. 테스트가 주장과 같은 뜻인지, 그리고 사용자 권한으로 실행해도 되는 코드인지. |
+| D31 | 판정은 종료 상태와 표식으로 낸다. 0이면 `Unrefuted`, 0이 아니고 `COUNTEREXAMPLE`로 시작하는 줄이 있으면 `Countered`, 0이 아닌데 표식이 없으면 `Untested`(테스트 자체가 깨진 것으로 본다). 시간 초과도 `Untested`다. | 가져오기 오류나 문법 오류를 반례로 잘못 표시하지 않는다. 통과한 실행이 표식을 찍어도 반례가 아니다. |
+| D32 | 초안을 쓰는 턴은 **보통 턴**이다. 도구 요청은 사용자의 승인 정책을 따른다. | 실제 코드를 읽어야 테스트를 쓸 수 있다. `/prove`의 "도구 자동 거절"(14.10의 11번)은 여기 적용하지 않는다. |
+| D33 | 한 번만 시도한다. 깨진 테스트를 에이전트에게 돌려보내 고치게 하지 않는다. | 다시 쓰면 다시 승인해야 한다. 사용자가 `/property`를 다시 치는 것으로 충분하다. |
+| D34 | 파일은 **배타적으로 만들고**(이미 있으면 거절) 실행이 끝나면 지운다. 취소·시간 초과에도 지운다. | 사용자 파일을 덮어쓰지 않고 저장소에 흔적을 남기지 않는다. |
+| D35 | 반례는 15.1의 실패 보고와 같은 방식으로 다음 메시지 하나에 붙여 보낸다. | 에이전트가 반례를 알고 고칠 수 있게 한다. |
+
+**구조**
+
+| 위치 | 내용 |
+| --- | --- |
+| `Kernel.VerificationActivity` | `Stage`에 `Composing`·`Reviewing`·`Probing`. 결과 `Unrefuted {claim, seconds, output}`·`Countered {claim, seconds, output}`·`Untested {claim, reason, output}` |
+| `Chat.Interaction` | `PropertyApproval {claim, invocation, program}` |
+| `Reasoning.PropertyTest` (순수) | `Runner`·`Program` 값 객체, 요청문 `request`, 마지막 `property` 블록을 꺼내는 `extract`, `verdict`, `briefing` |
+| `Application.Roles.Prober`, `Contexts.TestProperty` | 초안 턴 → 블록 추출 → 승인 → 실행 → 판정 이벤트. 블록이 없으면 대화상자 없이 `Untested` |
+| `Infrastructure.PropertyTest` | 파일을 0600으로 배타 생성하고 15.1의 실행기로 돌린 뒤 지운다 |
+| `Presentation` | `/runner`, `/property`, 승인 대화상자("Does this test check what you meant, and is it safe to run?"), 결과 표시 |
+
+화면 표시:
+
+```
+✔ No counterexample found · 주장 · 2s · by the test you confirmed, not a proof
+✘ Counterexample · 주장 · 0s · run by the harness
+  COUNTEREXAMPLE: ...
+✘ Not tested · 주장
+  이유
+```
+
+**확인**
+
+- 테스트: `reasoning-test` 110건(`property test` 11건), `application-test` 43건(6건), `infrastructure-test` 96건(실제 프로세스로 4건: 작업 디렉터리에서 실행 후 삭제, 종료 상태 유지, 기존 파일 보존, 시간 초과 후 삭제), `presentation-test` 87건. 가짜 런타임 시나리오 `FAKE_SCENARIO=property`·`property-counter`로 TUI 흐름을 확인했다.
+- 실제 Claude 계정(2026-12-04), `/runner py python3`, 대상은 `def mean(values): return sum(values) / len(values)`:
+
+| 주장 | 결과 |
+| --- | --- |
+| `mean`은 비어 있지 않은 정수 리스트에 대해 항상 `min` 이상 `max` 이하를 돌려준다 | `Counterexample`: `values=[-9007199254740993]` → `-9007199254740992.0` (2^53을 넘는 정수가 부동소수점으로 바뀌며 범위를 벗어남) |
+| `mean`은 어떤 정수 리스트를 주어도 예외를 일으키지 않는다 | `Counterexample`: `values=[]` → `ZeroDivisionError` |
+
+  첫 번째 주장은 수학적으로는 참이라 Lean 모델로 옮겼다면 `Verified`가 나왔을 것이다. 실제 코드에서는 거짓이다. 모델과 실제 코드의 차이를 이 경로가 잡는다는 것을 보여 준다. 두 실행 모두 파일은 남지 않았다. 승인은 시험 스크립트가 눌렀다(스크립트가 대화상자를 끝까지 넘기지 않았을 때는 승인이 받아들여지지 않고 거절로 끝났다).
+
+**한계**
+
+- **`No counterexample found`는 약하다.** 테스트를 쓴 것이 에이전트다. 아무것도 검사하지 않는 테스트도 통과한다. 승인할 때 읽는 것이 유일한 방어다. 표시에 "not a proof"를 넣었다.
+- **`Counterexample`도 프로그램의 출력이다.** 표식을 찍고 0이 아닌 상태로 끝나면 반례로 표시된다. 반례가 진짜인지는 출력에 찍힌 입력으로 직접 확인할 수 있다.
+- **격리가 없다(D28과 같다).** 에이전트가 쓴 프로그램이 사용자 권한으로 실행된다. 승인 대화상자가 그 사실을 적는다.
+- 입력 생성, 반복 횟수, 난수 씨앗은 요청문으로 부탁할 뿐 하네스가 강제하지 않는다.
+- 초안 턴에서 에이전트가 도구로 무엇을 하는지는 런타임의 승인 정책에 달렸다. 실제 실행에서 Claude는 승인 요청 없이 `Read`나 `Bash`를 한 번 썼다(읽기 전용 명령으로 보이나 입력은 화면에 남지 않았다).
+- 주장은 한 줄(4 KiB)이다. Codex와 Antigravity로는 돌리지 않았다.
+- 3단계(Lean 정의와 실제 함수의 비교 실행)는 하지 않았다.

@@ -5,7 +5,18 @@ module Kernel.VerificationActivity
 
 import Data.Text (Text)
 
-data Stage = Formalizing | Screening | Confirming | Proving | Checking | Auditing | Eliciting
+data Stage
+  = Formalizing
+  | Screening
+  | Confirming
+  | Proving
+  | Checking
+  | Auditing
+  | Eliciting
+  | Testing
+  | Composing
+  | Reviewing
+  | Probing
   deriving stock (Eq, Show)
 
 data VerificationActivity
@@ -16,4 +27,10 @@ data VerificationActivity
   | Unchecked {statement :: Text, reason :: Text}
   | Unverified {subject :: Maybe Text, reason :: Text}
   | Abandoned {statement :: Text}
+  | Passed {command :: Text, seconds :: Int}
+  | Broken {command :: Text, status :: Int, seconds :: Int, output :: [Text]}
+  | Overran {command :: Text, seconds :: Int}
+  | Unrefuted {claim :: Text, seconds :: Int, output :: [Text]}
+  | Countered {claim :: Text, seconds :: Int, output :: [Text]}
+  | Untested {claim :: Text, reason :: Text, output :: [Text]}
   deriving stock (Eq, Show)

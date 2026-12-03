@@ -87,3 +87,4 @@ showInteraction = \case
   Interaction.Questions questions ->
     "questions " <> Text.intercalate ", " (map showQuestion questions)
   Interaction.StatementApproval {claim, statement} -> "statement " <> claim <> " ⊢ " <> statement
+  Interaction.PropertyApproval {claim, invocation} -> "property " <> claim <> " via " <> invocation
