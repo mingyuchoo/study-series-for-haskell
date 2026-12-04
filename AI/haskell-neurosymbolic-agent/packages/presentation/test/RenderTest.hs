@@ -24,7 +24,10 @@ activity name state = ToolActivity {id = "t1", name, status = state, effect = No
 
 tests :: [TestTree]
 tests =
-  [ testCase "auth status lines" $ do
+  [ testCase "a long directory keeps its end" $ do
+      assertEqual "short" "/work/demo" (Render.directory 20 "/work/demo")
+      assertEqual "long" "…ects/demo" (Render.directory 10 "/home/me/projects/demo")
+  , testCase "auth status lines" $ do
       assertEqual
         "signed in"
         "Claude: signed in as me@example.com (claude.ai)"

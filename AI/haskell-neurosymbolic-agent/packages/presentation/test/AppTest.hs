@@ -413,6 +413,29 @@ tests =
           (refused, actions) = submit sent "/cd ../other"
       assertEqual "no action" [] actions
       assertBool "notice" (isNotice (newest refused))
+  , testCase "tab asks for the directories after /cd" $ do
+      let (asking, actions) = apply idle (typed "/cd pro" <> [App.Key (KChar '\t') []])
+          (spaced, none) = apply idle (typed "hi" <> [App.Key (KChar '\t') []])
+      assertEqual "asked" [App.CompleteDirectory "pro"] actions
+      assertEqual "untouched" "/cd pro" (Editor.contents asking.editor)
+      assertEqual "no action elsewhere" [] none
+      assertEqual "a space elsewhere" "hi " (Editor.contents spaced.editor)
+  , testCase "a completed directory is filled into the input" $ do
+      let (asking, _) = apply idle (typed "/cd pro")
+          (one, _) = apply asking [App.DirectoryCompleted "pro" ["projects"]]
+          (many, _) = apply asking [App.DirectoryCompleted "pro" ["projects", "protocol"]]
+          (none, _) = apply asking [App.DirectoryCompleted "pro" []]
+          (stale, _) = apply asking [App.DirectoryCompleted "pr" ["projects"]]
+      assertEqual "single" "/cd projects/" (Editor.contents one.editor)
+      assertEqual "shared" "/cd pro" (Editor.contents many.editor)
+      assertEqual
+        "listed"
+        (Just (Transcript.Notice "Directories: projects/  protocol/"))
+        (newest many)
+      assertEqual "kept" "/cd pro" (Editor.contents none.editor)
+      assertBool "explained" (isNotice (newest none))
+      assertEqual "stale answer ignored" (App.entries asking) (App.entries stale)
+      assertEqual "stale input kept" "/cd pro" (Editor.contents stale.editor)
   , testCase "history is recalled" $ do
       let (sent, _) = submit idle "/new"
           (recalled, _) = apply sent [App.Key KUp []]

@@ -11,6 +11,7 @@ module Presentation.Render
   , repair
   , session
   , modelChoice
+  , directory
   ) where
 
 import Data.Maybe (fromMaybe)
@@ -223,3 +224,8 @@ modelChoice :: Maybe Text -> Text
 modelChoice = \case
   Just chosen -> "Using model " <> chosen <> " from the next message."
   Nothing -> "Using the default model from the next message."
+
+directory :: Int -> Text -> Text
+directory room path
+  | Text.length path > room = "…" <> Text.takeEnd (max 0 (room - 1)) path
+  | otherwise = path

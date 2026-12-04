@@ -143,6 +143,7 @@ data Message
   | CheckFinished (Either Error ())
   | PropertyFinished (Either Error Conversation)
   | DirectoryChanged (Either Error Text)
+  | DirectoryCompleted Text [Text]
   | Finished
   deriving stock (Eq, Show)
 
@@ -158,6 +159,7 @@ data Action
   | TestProperty Conversation PropertyTest.Runner Claim
   | VerifyClaim Conversation Claim
   | ChangeDirectory Text
+  | CompleteDirectory Text
   | Respond Interaction.Response
   | Arm Int
   | Cancel

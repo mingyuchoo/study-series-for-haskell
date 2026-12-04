@@ -210,6 +210,7 @@ update model = \case
   CheckFinished result -> (either (reportError (halted model)) (const model) result, [])
   PropertyFinished result -> (Checks.propertyFinished model result, [])
   DirectoryChanged result -> (Execute.directoryChanged model result, [])
+  DirectoryCompleted partial names -> (Input.completed model partial names, [])
   Finished -> case (model.owed, model.check, model.mend) of
     (True, Just command, _) ->
       begin settled {owed = False} "Running the project check" [RunCheck command]

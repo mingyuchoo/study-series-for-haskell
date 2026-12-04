@@ -383,7 +383,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 ### 화면
 
 ```
- haskell-agent · Claude · signed in as me@example.com · model default · session 1a2b…   ; 헤더
+ haskell-agent · Claude · signed in as me@example.com · model default · session 1a2b… · …/projects/demo   ; 헤더
  (대화 기록: 사용자 입력, 스트리밍 응답, 도구 진행, 안내, 오류)                        ; 스크롤 영역
  --------------------------------------------------------------------------------
  Tool request: Bash                                                                  ; 승인 대화상자(필요할 때)
@@ -421,6 +421,8 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
   - 작업 디렉터리는 **순수 모델 `App.Model.directory` 한 곳에만** 있다. 조합 루트는 따로 들지 않고, 액션을 실행할 때마다 `update`가 돌려준 모델의 값을 `perform`에 넘겨 `RuntimeContext`·`ProjectCheck.Settings`·질문 이력을 만든다. 프로세스의 현재 디렉터리는 바꾸지 않으므로 상대 경로로 준 `HASKELL_AGENT_HOME`과 실행 파일은 계속 실행한 디렉터리 기준이다.
   - `/cd`는 다른 작업과 같은 경로(`runOperation`)를 탄다. `App.update`는 `ChangeDirectory` 액션만 내고, 조합 루트는 경로를 풀어 확인한 결과를 `DirectoryChanged`로 돌려줄 뿐이다. 받아들일지는 `update`가 정한다. 경로 계산은 순수 `Protocol.WorkPath.locate`, 정규화와 존재 확인은 `Infrastructure.WorkDirectory.resolve`가 한다. 작업 중에는 거절되므로 진행 중인 턴의 디렉터리가 바뀌지 않는다.
   - 디렉터리가 바뀌면 `App.update`가 새 세션을 시작하고 이전 디렉터리에 대한 상태(변경 추적, 밀린 검사, 실패 보고, 수리 루프)를 비운다. 런타임의 세션이 디렉터리에 묶여 있어 이어 갈 수 없기 때문이다.
+  - 헤더 끝에 작업 디렉터리를 보인다(화면 폭의 1/3, 최소 12칸까지. 넘으면 끝부분만 남긴다).
+  - Tab 완성: 입력이 `/cd `로 시작하면 `Input.key`가 `CompleteDirectory` 액션을 낸다. 조합 루트는 작업 스레드에서 `WorkDirectory.subdirectories`로 후보 이름을 읽어 `DirectoryCompleted`로 돌려준다(걸러 내기와 정렬은 순수 `Protocol.WorkPath.matching`). 무엇을 입력창에 채울지는 순수 `Presentation.PathCompletion.apply`가 정한다. 답이 오기 전에 입력이 바뀌었으면 버린다. 작업 상태(`Phase`)를 바꾸지 않으므로 턴이 진행 중일 때도 쓸 수 있다.
   - 작업 디렉터리는 울타리가 아니다. 쓰기 범위는 런타임의 권한 정책이 정한다.
 - 워커 수: `HASKELL_AGENT_DOMAINS`.
 

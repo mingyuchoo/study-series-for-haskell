@@ -18,6 +18,7 @@ import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
+import Presentation.Render qualified as Render
 import Presentation.Transcript qualified as Transcript
 
 lineImage :: Int -> Attr -> Text -> Image
@@ -74,6 +75,7 @@ header model width =
       , authSummary (App.authOf model model.provider)
       , "model " <> fromMaybe "default" options.model
       , session
+      , Render.directory (max 12 (width `div` 3)) model.directory
       ]
 
 dialogImage :: Int -> App.DialogView -> Image

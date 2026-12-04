@@ -70,6 +70,7 @@ make run
 
 - 상대 경로는 실행한 디렉터리 기준이고 `~`는 홈 디렉터리다. 없는 디렉터리이거나 인자가 둘 이상이면 종료 코드 2로 끝난다. 디렉터리를 만들어 주지는 않는다.
 - 실행 중에는 `/cd DIRECTORY`로 바꾼다(상대 경로는 지금의 작업 디렉터리 기준). 런타임의 세션은 디렉터리에 묶여 있으므로 바꾸면 새 세션이 시작된다. `/cd`만 치면 지금의 작업 디렉터리를 보여 준다.
+- 지금의 작업 디렉터리는 화면 맨 위 헤더 끝에 항상 보인다(길면 앞부분을 `…`로 줄인다). `/cd pro`까지 치고 Tab을 누르면 디렉터리 이름이 완성된다. `.`으로 시작하는 숨은 디렉터리는 `.`을 쳤을 때만 후보에 나온다.
 - 런타임 프로세스, `/check` 명령, `/property` 테스트가 모두 이 디렉터리에서 실행되고, 질문 이력의 `cwd`에도 이 값이 남는다.
 - 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`)이 정한다.
 
@@ -133,6 +134,7 @@ scripts/release.sh
 | Ctrl-D | 입력이 비어 있고 작업 중이 아니면 종료, 입력이 있으면 커서 위치의 글자 삭제 |
 | PgUp / PgDn, 마우스 휠 | 대화 기록 스크롤 (휠은 한 칸에 3줄) |
 | ↑ / ↓ | 이전 입력 불러오기 (지난 실행에서 보낸 질문 포함) |
+| Tab | `/cd ` 뒤의 디렉터리 이름 완성. 후보가 하나면 채우고, 여럿이면 공통 부분까지 채운 뒤 후보를 보여 준다. 그 밖의 입력에서는 공백 한 칸 |
 | ← / → / Home / End / Backspace / Delete / Ctrl-A / E / U / K / W | 입력 줄 편집 |
 
 마우스 휠을 받으려고 마우스 보고 모드를 켜므로, 텍스트를 선택해 복사할 때는 수정 키를 누른 채 드래그한다(iTerm2 · Terminal.app은 Option, 그 밖의 터미널은 대개 Shift).
@@ -371,6 +373,7 @@ cabal test haskell-agent-reasoning
 | `Presentation.Input` | presentation | 키·붙여넣기·휠 → 편집, 이력, 스크롤, 제출 |
 | `Presentation.Execute` | presentation | 명령 실행: 세션·제공자·권한 설정, 메시지 전송, 작업 디렉터리 변경 |
 | `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |
+| `Presentation.PathCompletion` | presentation | `/cd` 경로 완성의 판단(순수): 후보 없음 · 하나로 채움 · 공통 부분까지 좁힘 |
 | `Presentation.Checks` | presentation | 검증·프로젝트 검사·속성 테스트·자동 수리의 설정과 결과 반영 |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |

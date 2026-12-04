@@ -1,14 +1,21 @@
 module Infrastructure.WorkDirectory
   ( resolve
+  , subdirectories
   ) where
 
 import Control.Exception (IOException, try)
+import Control.Monad (filterM)
 import Data.Text qualified as Text
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Protocol.WorkPath qualified as WorkPath
-import System.Directory (canonicalizePath, doesDirectoryExist, getHomeDirectory)
-import System.FilePath (dropTrailingPathSeparator)
+import System.Directory
+  ( canonicalizePath
+  , doesDirectoryExist
+  , getHomeDirectory
+  , listDirectory
+  )
+import System.FilePath (dropTrailingPathSeparator, splitFileName, (</>))
 
 refusal :: FilePath -> Error
 refusal path = Error.InvalidInput ("Not a directory: " <> Text.pack path)
@@ -26,3 +33,13 @@ resolve base requested = do
         if exists
           then Right (dropTrailingPathSeparator path)
           else Left (refusal located)
+
+subdirectories :: FilePath -> FilePath -> IO [FilePath]
+subdirectories base partial = do
+  home <- getHomeDirectory
+  let (parent, prefix) = splitFileName partial
+      located = WorkPath.locate home base parent
+  listed <- try (listDirectory located)
+  case listed of
+    Left (_ :: IOException) -> pure []
+    Right names -> filterM (doesDirectoryExist . (located </>)) (WorkPath.matching prefix names)

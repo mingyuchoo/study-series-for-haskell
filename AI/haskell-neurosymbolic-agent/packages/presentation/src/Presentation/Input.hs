@@ -1,5 +1,6 @@
 module Presentation.Input
   ( key
+  , completed
   , pasted
   , wheel
   ) where
@@ -17,6 +18,7 @@ import Presentation.Editor qualified as Editor
 import Presentation.Execute qualified as Execute
 import Presentation.Layout qualified as Layout
 import Presentation.Model
+import Presentation.PathCompletion qualified as PathCompletion
 
 remember :: [Text] -> Text -> [Text]
 remember history text = case history of
@@ -119,6 +121,16 @@ wheel model rows = case find (Dialog.dialogOverflows model) (pendingOf model) of
   Just pending -> Dialog.scrollDialogLines model pending (negate rows)
   Nothing -> scroll model rows
 
+completed :: Model -> Text -> [Text] -> Model
+completed model partial names
+  | PathCompletion.typed (Editor.contents model.editor) /= Just partial = model
+  | otherwise = case PathCompletion.apply partial names of
+      PathCompletion.NoMatch -> notice model "No matching directory."
+      PathCompletion.Filled path -> filled path
+      PathCompletion.Narrowed path found -> notice (filled path) (PathCompletion.listing found)
+  where
+    filled path = model {editor = Editor.ofText (PathCompletion.line path), recall = Nothing}
+
 key :: Model -> Key -> [Modifier] -> (Model, [Action])
 key model pressed modifiers = case (pressed, dialog model) of
   (KChar 'c', _) | isCtrl modifiers -> interrupt model
@@ -132,6 +144,10 @@ key model pressed modifiers = case (pressed, dialog model) of
   (KEsc, Just current@Questions {}) -> Dialog.cancelDialog model current
   (KEnter, Just Questions {remaining, answers}) -> Dialog.answerQuestion model remaining answers
   (KEnter, Nothing) -> submit model
+  (KChar '\t', Nothing)
+    | null modifiers
+    , Just partial <- PathCompletion.typed (Editor.contents model.editor) ->
+        (model, [CompleteDirectory partial])
   (KUp, Nothing) -> (recall model 1, [])
   (KDown, Nothing) -> (recall model (-1), [])
   _ -> (edit model pressed modifiers, [])

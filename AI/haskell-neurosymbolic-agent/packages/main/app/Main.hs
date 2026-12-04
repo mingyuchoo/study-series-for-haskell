@@ -422,6 +422,11 @@ perform session cwd = \case
       (WorkDirectory.resolve cwd (Text.unpack requested))
       (session.post . App.DirectoryChanged . fmap Text.pack)
     pure True
+  App.CompleteDirectory partial -> do
+    Scope.fork session.scope $
+      WorkDirectory.subdirectories cwd (Text.unpack partial)
+        >>= session.post . App.DirectoryCompleted partial . map Text.pack
+    pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
   App.Arm serial -> do

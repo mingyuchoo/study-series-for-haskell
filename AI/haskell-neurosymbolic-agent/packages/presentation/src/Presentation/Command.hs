@@ -317,4 +317,5 @@ help =
        , "  Ctrl-C       cancel the running operation (quit when idle)"
        , "  PgUp/PgDn    scroll (also the mouse wheel)"
        , "  Up/Down      recall earlier input"
+       , "  Tab          complete the directory after /cd"
        ]

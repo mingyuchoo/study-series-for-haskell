@@ -40,6 +40,21 @@ tests =
       resolved <- WorkDirectory.resolve root "absent"
       assertBool "refused" (isLeft resolved)
       assertBool "explained" (Text.isInfixOf "Not a directory" (Support.errorMessage resolved))
+  , testCase "only directories that start with what was typed are offered" $ do
+      root <- workspace "workdir-complete"
+      createDirectoryIfMissing True (root </> "protocol")
+      createDirectoryIfMissing True (root </> ".hidden")
+      writeFile (root </> "prose.txt") ""
+      here <- WorkDirectory.subdirectories root "pro"
+      everything <- WorkDirectory.subdirectories root ""
+      below <- WorkDirectory.subdirectories root "project/"
+      absolute <- WorkDirectory.subdirectories "/" (root </> "project" </> "n")
+      missing <- WorkDirectory.subdirectories root "absent/x"
+      assertEqual "prefix" ["project", "protocol"] here
+      assertEqual "empty prefix" ["project", "protocol"] everything
+      assertEqual "below" ["nested"] below
+      assertEqual "absolute" ["nested"] absolute
+      assertEqual "missing parent" [] missing
   , testCase "a file is refused" $ do
       root <- workspace "workdir-file"
       writeFile (root </> "plain") ""

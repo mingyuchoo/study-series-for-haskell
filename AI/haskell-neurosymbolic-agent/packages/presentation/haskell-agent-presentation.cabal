@@ -57,6 +57,7 @@ library
     Presentation.Markdown
     Presentation.Model
     Presentation.Org
+    Presentation.PathCompletion
     Presentation.Render
     Presentation.Syntax
     Presentation.ToolNames
@@ -85,6 +86,7 @@ test-suite presentation-test
     LayoutTest
     MarkdownTest
     OrgTest
+    PathCompletionTest
     RenderTest
     TranscriptTest
     ViewTest
