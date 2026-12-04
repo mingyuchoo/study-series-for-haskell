@@ -93,31 +93,43 @@ statusLine :: Model -> Int -> Image
 statusLine model width =
   bar
     width
-    (foreground Attributes.brightBlack `Attributes.withStyle` Attributes.reverseVideo)
+    (foreground tone `Attributes.withStyle` Attributes.reverseVideo)
     text
   where
     text = statusText model
+    tone
+      | App.area model == App.OnInput && model.chord == App.NoChord = Attributes.brightBlack
+      | otherwise = Attributes.cyan
 
 scrolledUp :: Model -> Text
 scrolledUp model = "↑ " <> Text.pack (show model.scroll) <> " lines up (PgDn: down · End: newest)"
 
+reading :: Text
+reading = "C-v/M-v: page · C-n/C-p: line · M-</M->: ends · C-x o: next · type to write"
+
 statusText :: Model -> Text
-statusText model = case (App.dialog model, App.activity model) of
-  (Just _, _) -> " Waiting for your answer"
-  (Nothing, Just activity)
+statusText model = case (model.chord, App.dialog model, App.activity model, App.area model) of
+  (App.ControlX, _, _, _) -> " C-x-  (o: other window · 1: close pane · C-c: quit · C-g: cancel)"
+  (App.MetaNext, _, _, _) -> " ESC-  (v: page up · <: oldest · >: newest · C-g: cancel)"
+  (_, Just _, _, _) -> " Waiting for your answer"
+  (_, Nothing, Just activity, _)
     | model.scroll > 0 -> " " <> activity <> "… · " <> scrolledUp model
-    | otherwise -> " " <> activity <> "… (Ctrl-C to cancel)"
-  (Nothing, Nothing)
+    | otherwise -> " " <> activity <> "… (C-g to cancel)"
+  (_, Nothing, Nothing, App.OnConversation) -> " [Conversation] " <> place <> reading
+  (_, Nothing, Nothing, App.OnPane) -> " [Pane] " <> reading
+  (_, Nothing, Nothing, App.OnInput)
     | model.scroll > 0 -> " " <> scrolledUp model
-    | paned -> " Enter: send · PgUp/PgDn: scroll · Ctrl-B/F: pane · /help · Ctrl-C: quit"
-    | otherwise -> " Enter: send · PgUp/PgDn: scroll · /help: commands · Ctrl-C: quit"
+    | otherwise ->
+        " Enter: send · C-x o: other window · C-v/M-v: scroll · /help · C-x C-c: quit"
   where
-    paned = Pane.split model.size model.pane /= Pane.Whole
+    place
+      | model.scroll > 0 = "↑ " <> Text.pack (show model.scroll) <> " · "
+      | otherwise = ""
 
 paneTitle :: Pane -> Text
 paneTitle shown
   | shown.offset > 0 = Pane.title shown
-  | otherwise = Pane.title shown <> " · wheel or Ctrl-B/F: scroll"
+  | otherwise = Pane.title shown <> " · C-x o: focus"
 
 prompt :: Text
 prompt = "› "
@@ -150,15 +162,18 @@ transcript model width height =
     visible = Layout.window model.transcript height model.scroll
     image = Image.vertCat [segmentsImage width line.segments | line <- visible]
 
-paneImage :: Pane -> Int -> Int -> Image
-paneImage shown width height =
+paneImage :: Bool -> Pane -> Int -> Int -> Image
+paneImage focused shown width height =
   Image.resizeHeight height (Image.vertCat (top : map row visible))
   where
     top =
       bar
         width
-        (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
+        (tone `Attributes.withStyle` Attributes.reverseVideo)
         (paneTitle shown)
+    tone
+      | focused = foreground Attributes.cyan `Attributes.withStyle` Attributes.bold
+      | otherwise = Attributes.defAttr
     visible = Pane.window width (height - 1) shown
     row = Image.resizeWidth width . segmentsImage width
 
@@ -168,15 +183,18 @@ body model width height = case (Pane.split model.size model.pane, model.pane) of
     Image.horizCat
       [ Image.resizeWidth left (transcript model left height)
       , Image.charFill (foreground Attributes.brightBlack) '│' 1 height
-      , paneImage shown (width - left - 1) height
+      , paneImage focused shown (width - left - 1) height
       ]
     where
       left = Pane.beside width columns
   (Pane.Below rows, Just shown) ->
-    Image.vertCat [transcript model width (height - lower), paneImage shown width lower]
+    Image.vertCat
+      [transcript model width (height - lower), paneImage focused shown width lower]
     where
       lower = Pane.beneath height rows
   _ -> transcript model width height
+  where
+    focused = App.area model == App.OnPane
 
 render :: Model -> (Image, (Int, Int))
 render model = (Image.resizeHeight height image, (cursor, height - 1))

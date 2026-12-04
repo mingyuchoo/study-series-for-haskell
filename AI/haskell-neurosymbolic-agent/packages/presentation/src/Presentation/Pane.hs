@@ -15,6 +15,8 @@ module Presentation.Pane
   , printed
   , toggle
   , scroll
+  , extent
+  , bounded
   , clean
   , heading
   , headingLine
@@ -243,6 +245,12 @@ listing pane = drop 1 (concatMap entry pane.runs)
     entry run = [] : pending run <> run.rows <> [headingLine run]
     pending run = [snd (Ansi.line run.paint run.partial) | not (Text.null run.partial)]
 
+extent :: Pane -> Int
+extent pane = length (listing pane)
+
+bounded :: Int -> Pane -> Pane
+bounded rows pane = pane {offset = max 0 (min (extent pane - rows) pane.offset)}
+
 scroll :: Int -> Pane -> Pane
 scroll step pane = pane {offset = max 0 (min (length (listing pane)) (pane.offset + step))}
 
@@ -254,7 +262,7 @@ title pane = " Terminal · " <> counted <> scrolled
       | total == 1 = "1 command"
       | otherwise = Text.pack (show total) <> " commands"
     scrolled
-      | pane.offset > 0 = " · " <> Text.pack (show pane.offset) <> " lines up (Ctrl-F: down)"
+      | pane.offset > 0 = " · " <> Text.pack (show pane.offset) <> " lines up (End: newest)"
       | otherwise = ""
 
 window :: Int -> Int -> Pane -> [[Segment]]

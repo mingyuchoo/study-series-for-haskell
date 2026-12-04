@@ -5,6 +5,9 @@ module Presentation.App
   , DialogView (..)
   , Phase (..)
   , Reply (..)
+  , Focus (..)
+  , Chord (..)
+  , area
   , Model (..)
   , Message (..)
   , Action (..)
@@ -67,6 +70,9 @@ start provider directory layoutMap size =
       , layoutMap
       , pane = Nothing
       , paneAuto = True
+      , focus = OnInput
+      , chord = NoChord
+      , killed = Text.empty
       , reply = Silent
       , names = ToolNames.empty
       , editor = Editor.empty

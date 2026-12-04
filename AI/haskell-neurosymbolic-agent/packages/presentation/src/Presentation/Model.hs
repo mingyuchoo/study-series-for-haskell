@@ -5,6 +5,10 @@ module Presentation.Model
   , DialogView (..)
   , Phase (..)
   , Reply (..)
+  , Focus (..)
+  , Chord (..)
+  , paned
+  , area
   , Model (..)
   , Message (..)
   , Action (..)
@@ -98,6 +102,12 @@ data Phase
   | Working {activity :: Text, pending :: Maybe Pending}
   deriving stock (Eq, Show)
 
+data Focus = OnInput | OnConversation | OnPane
+  deriving stock (Eq, Show)
+
+data Chord = NoChord | ControlX | MetaNext
+  deriving stock (Eq, Show)
+
 data Reply = Silent | Streaming | Interrupted
   deriving stock (Eq, Show)
 
@@ -110,6 +120,9 @@ data Model = Model
   , layoutMap :: Layout.Map
   , pane :: Maybe Pane
   , paneAuto :: Bool
+  , focus :: Focus
+  , chord :: Chord
+  , killed :: Text
   , reply :: Reply
   , names :: ToolNames
   , editor :: Editor
@@ -189,6 +202,15 @@ transcriptWidth :: Model -> Int
 transcriptWidth model = case Pane.split model.size model.pane of
   Pane.Side columns -> max 10 (fst model.size - columns - 1)
   _ -> layoutWidth model.size
+
+paned :: Model -> Bool
+paned model = Pane.split model.size model.pane /= Pane.Whole
+
+area :: Model -> Focus
+area model = case (dialog model, model.focus) of
+  (Just _, _) -> OnInput
+  (Nothing, OnPane) | not (paned model) -> OnInput
+  (Nothing, chosen) -> chosen
 
 bodyHeight :: Model -> Int -> Int
 bodyHeight model dialogRows = max 1 (max 4 (snd model.size) - 3 - dialogRows)

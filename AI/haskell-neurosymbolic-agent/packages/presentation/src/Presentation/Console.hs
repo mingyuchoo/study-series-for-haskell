@@ -84,7 +84,7 @@ setAuto model enabled
     hidden pane = pane {Pane.shown = False}
 
 scrolled :: Model -> Int -> Model
-scrolled model pages = withPane model (Pane.scroll (pages * step))
+scrolled model pages = withPane model (Pane.bounded (paneRows model) . Pane.scroll (pages * step))
   where
     step = max 1 (snd model.size `div` 3)
 
@@ -117,7 +117,14 @@ agentRan model tool = case tool.command of
       _ -> Prelude.id
 
 scrolledLines :: Model -> Int -> Model
-scrolledLines model rows = withPane model (Pane.scroll rows)
+scrolledLines model rows = withPane model (Pane.bounded (paneRows model) . Pane.scroll rows)
+
+paneRows :: Model -> Int
+paneRows model = case Pane.split model.size model.pane of
+  Pane.Below rows -> max 1 (Pane.beneath height rows - 1)
+  _ -> max 1 (height - 1)
+  where
+    height = snd model.size - 3
 
 followed :: Model -> Model
 followed model = withPane model (\pane -> pane {Pane.offset = 0})

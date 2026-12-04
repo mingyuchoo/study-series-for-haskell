@@ -15,8 +15,16 @@ module Presentation.Editor
   , killToStart
   , killToEnd
   , killWord
+  , wordLeft
+  , wordRight
+  , killWordLeft
+  , killWordRight
+  , transpose
+  , yank
+  , removed
   ) where
 
+import Data.Char (isAlphaNum)
 import Data.Text (Text)
 import Data.Text qualified as Text
 
@@ -75,3 +83,40 @@ killToEnd editor = editor {after = []}
 killWord :: Editor -> Editor
 killWord editor =
   editor {before = dropWhile (/= ' ') (dropWhile (== ' ') editor.before)}
+
+overWord :: [Char] -> ([Char], [Char])
+overWord characters = (gap <> word, rest)
+  where
+    (gap, started) = break isAlphaNum characters
+    (word, rest) = span isAlphaNum started
+
+wordLeft :: Editor -> Editor
+wordLeft editor = Editor {before = rest, after = reverse passed <> editor.after}
+  where
+    (passed, rest) = overWord editor.before
+
+wordRight :: Editor -> Editor
+wordRight editor = Editor {before = reverse passed <> editor.before, after = rest}
+  where
+    (passed, rest) = overWord editor.after
+
+killWordLeft :: Editor -> Editor
+killWordLeft editor = editor {before = snd (overWord editor.before)}
+
+killWordRight :: Editor -> Editor
+killWordRight editor = editor {after = snd (overWord editor.after)}
+
+transpose :: Editor -> Editor
+transpose editor = case (editor.before, editor.after) of
+  (previous : earlier, next : later) -> Editor {before = previous : next : earlier, after = later}
+  (previous : second : earlier, []) -> editor {before = second : previous : earlier}
+  _ -> editor
+
+yank :: Text -> Editor -> Editor
+yank text editor = editor {before = reverse (Text.unpack text) <> editor.before}
+
+removed :: Editor -> Editor -> Text
+removed old new
+  | length new.before < length old.before =
+      Text.pack (reverse (take (length old.before - length new.before) old.before))
+  | otherwise = Text.pack (take (length old.after - length new.after) old.after)

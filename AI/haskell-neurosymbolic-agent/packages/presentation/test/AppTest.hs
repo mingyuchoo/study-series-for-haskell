@@ -63,6 +63,24 @@ yes = App.Key (KChar 'y') []
 ctrl :: Char -> App.Message
 ctrl character = App.Key (KChar character) [MCtrl]
 
+meta :: Char -> App.Message
+meta character = App.Key (KChar character) [MMeta]
+
+otherWindow :: [App.Message]
+otherWindow = [ctrl 'x', App.Key (KChar 'o') []]
+
+scrollable :: App.Model
+scrollable =
+  fst
+    ( apply
+        ( fst
+            (submit (fst (apply idle (concat (replicate 3 (typed "/help" <> [enter]))))) "!seq 200")
+        )
+        ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
+            <> [App.ShellFinished (Right 0), App.Finished]
+        )
+    )
+
 submit :: App.Model -> Text -> Run
 submit model text = apply model (typed text <> [enter])
 
@@ -957,8 +975,8 @@ tests =
           (done, _) = apply printed [App.ShellFinished (Right 0), App.Finished]
           (hidden, _) = submit done "/pane"
           (shown, _) = submit hidden "/pane"
-          (back, _) = apply done [ctrl 'b']
-          (forward, _) = apply back [ctrl 'f']
+          (back, _) = apply done [App.Key KPageUp [MMeta]]
+          (forward, _) = apply back [App.Key KPageDown [MMeta]]
           (nothing, _) = submit idle "/pane"
       assertEqual "hidden" (Just False) ((.shown) <$> hidden.pane)
       assertEqual "shown" (Just True) ((.shown) <$> shown.pane)
@@ -1166,7 +1184,7 @@ tests =
               ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
                   <> [App.ShellFinished (Right 0), App.Finished]
               )
-          (up, _) = apply printed [App.Key KHome [], ctrl 'b']
+          (up, _) = apply printed [App.Key KHome [], App.Key KPageUp [MMeta]]
           (down, _) = apply up [App.Key KEnd []]
           (typing, _) = apply up (typed "ab" <> [App.Key KHome [], App.Key KEnd []])
       assertBool "top" (up.scroll > 0)
@@ -1175,4 +1193,89 @@ tests =
       assertEqual "pane newest" (Just 0) ((.offset) <$> down.pane)
       assertEqual "typing keeps the view" up.scroll typing.scroll
       assertEqual "and edits the line" "ab" (Editor.contents typing.editor)
+  , testCase "C-x o moves between the input, the conversation and the pane" $ do
+      let (reading, _) = apply scrollable otherWindow
+          (onPane, _) = apply reading otherWindow
+          (around, _) = apply onPane otherWindow
+          (bare, _) = apply idle (otherWindow <> otherWindow)
+          (pending, _) = apply scrollable [ctrl 'x']
+          (closed, _) = apply onPane [ctrl 'x', App.Key (KChar '1') []]
+          (_, leaving) = apply scrollable [ctrl 'x', ctrl 'c']
+          (dropped, _) = apply scrollable [ctrl 'x', ctrl 'g', App.Key (KChar 'o') []]
+      assertEqual "prefix pending" App.ControlX pending.chord
+      assertEqual "conversation" App.OnConversation (App.area reading)
+      assertEqual "prefix cleared" App.NoChord reading.chord
+      assertEqual "pane" App.OnPane (App.area onPane)
+      assertEqual "back to the input" App.OnInput (App.area around)
+      assertEqual "two areas without a pane" App.OnInput (App.area bare)
+      assertEqual "pane closed" (Just False) ((.shown) <$> closed.pane)
+      assertEqual "focus returns" App.OnInput (App.area closed)
+      assertEqual "C-x C-c quits" [App.Quit] leaving
+      assertEqual "C-g drops the prefix" "o" (Editor.contents dropped.editor)
+  , testCase "Emacs keys scroll the focused area" $ do
+      let offsetOf model = (.offset) <$> model.pane
+          (pageUp, _) = apply scrollable [meta 'v']
+          (pageDown, _) = apply pageUp [ctrl 'v']
+          (first, _) = apply scrollable [meta '<']
+          (latest, _) = apply first [meta '>']
+          (escaped, _) = apply scrollable [App.Key KEsc [], App.Key (KChar 'v') []]
+          (reading, _) = apply scrollable otherWindow
+          (line, _) = apply reading [ctrl 'p']
+          (lineBack, _) = apply line [ctrl 'n']
+          (onPane, _) = apply reading otherWindow
+          (paneUp, _) = apply onPane [meta 'v']
+          (paneDown, _) = apply paneUp [ctrl 'v']
+          (paneLine, _) = apply onPane [ctrl 'p']
+          (paneTop, _) = apply onPane [meta '<']
+          (paneEnd, _) = apply paneTop [meta '>']
+          (recentred, _) = apply paneTop [ctrl 'l']
+          (otherDown, _) = apply paneUp [ctrl 'x', App.Key (KChar 'o') [], App.Key (KChar 'v') [MCtrl, MMeta]]
+      assertBool "M-v pages up" (pageUp.scroll > 0)
+      assertEqual "C-v pages down" 0 pageDown.scroll
+      assertBool "M-< reaches the oldest" (first.scroll > pageUp.scroll)
+      assertEqual "M-> returns" 0 latest.scroll
+      assertEqual "ESC v is M-v" pageUp.scroll escaped.scroll
+      assertEqual "escape consumed" App.NoChord escaped.chord
+      assertEqual "C-p scrolls a line when reading" 1 line.scroll
+      assertEqual "C-n scrolls back" 0 lineBack.scroll
+      assertBool "M-v on the pane" (maybe False (> 0) (offsetOf paneUp))
+      assertEqual "the conversation stays" 0 paneUp.scroll
+      assertEqual "C-v on the pane" (Just 0) (offsetOf paneDown)
+      assertEqual "C-p on the pane" (Just 1) (offsetOf paneLine)
+      assertBool "M-< on the pane" (offsetOf paneTop > offsetOf paneUp)
+      assertBool
+        "the oldest page stays filled"
+        (maybe False (\pane -> pane.offset < Pane.extent pane) paneTop.pane)
+      assertEqual "M-> on the pane" (Just 0) (offsetOf paneEnd)
+      assertEqual "C-l shows the newest" (Just 0) (offsetOf recentred)
+      assertEqual "C-M-v scrolls the other window" (Just 0) (offsetOf otherDown)
+  , testCase "reading ends when the user types, enters or presses C-g" $ do
+      let (reading, _) = apply scrollable otherWindow
+          (writing, _) = apply reading (typed "a")
+          (entered, sent) = apply reading [enter]
+          (stopped, _) = apply reading [ctrl 'g']
+          (recalled, _) = apply scrollable [ctrl 'p']
+      assertEqual "typing returns" App.OnInput (App.area writing)
+      assertEqual "and writes" "a" (Editor.contents writing.editor)
+      assertEqual "enter returns" App.OnInput (App.area entered)
+      assertEqual "without sending" [] sent
+      assertEqual "C-g returns" App.OnInput (App.area stopped)
+      assertBool "C-p recalls input when typing" (not (Editor.isEmpty recalled.editor))
+      assertEqual "and leaves the view" 0 recalled.scroll
+  , testCase "the input line edits by word and yanks what was killed" $ do
+      let (written, _) = apply idle (typed "alpha beta gamma")
+          (back, _) = apply written [meta 'b', meta 'b']
+          (cut, _) = apply back [meta 'd']
+          (yanked, _) = apply cut [ctrl 'e', ctrl 'y']
+          (rubbed, _) = apply written [App.Key (KChar '\DEL') [MMeta]]
+          (forward, _) = apply written ([ctrl 'a', meta 'f'] <> typed "!")
+          (swapped, _) = apply idle (typed "ab" <> [ctrl 't'])
+          (moved, _) = apply idle (typed "abc" <> [ctrl 'b', ctrl 'b', ctrl 'f'] <> typed "X")
+      assertEqual "M-d" "alpha  gamma" (Editor.contents cut.editor)
+      assertEqual "kept" "beta" cut.killed
+      assertEqual "C-y" "alpha  gammabeta" (Editor.contents yanked.editor)
+      assertEqual "M-DEL" "alpha beta " (Editor.contents rubbed.editor)
+      assertEqual "M-f" "alpha! beta gamma" (Editor.contents forward.editor)
+      assertEqual "C-t" "ba" (Editor.contents swapped.editor)
+      assertEqual "C-b and C-f" "abXc" (Editor.contents moved.editor)
   ]

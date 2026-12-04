@@ -389,7 +389,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
  --------------------------------------------------------------------------------
  Tool request: Bash                                                                  ; 승인 대화상자(필요할 때)
  Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)
-  Waiting for Claude… (Ctrl-C to cancel)                                             ; 상태 줄
+  Waiting for Claude… (C-g to cancel)                                                ; 상태 줄
  › 입력 줄
 ```
 
@@ -439,7 +439,8 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
   - 헤더 끝에 작업 디렉터리를 보인다(화면 폭의 1/3, 최소 12칸까지. 넘으면 끝부분만 남긴다).
   - Tab 완성: 입력이 `/cd `로 시작하면 `Input.key`가 `CompleteDirectory` 액션을 낸다. 조합 루트는 작업 스레드에서 `WorkDirectory.subdirectories`로 후보 이름을 읽어 `DirectoryCompleted`로 돌려준다(걸러 내기와 정렬은 순수 `Protocol.WorkPath.matching`). 무엇을 입력창에 채울지는 순수 `Presentation.PathCompletion.apply`가 정한다. 답이 오기 전에 입력이 바뀌었으면 버린다. 작업 상태(`Phase`)를 바꾸지 않으므로 턴이 진행 중일 때도 쓸 수 있다.
   - 작업 디렉터리는 울타리가 아니다. 쓰기 범위는 런타임의 권한 정책이 정한다.
-- 스크롤: 대화 기록(`Model.scroll`)과 Pane(`Pane.offset`)은 따로 스크롤한다. 휠 메시지는 `Wheel 줄수 (열, 행)`으로 포인터 위치를 싣고, `Input.wheel`이 순수 함수 `Pane.covers`로 그 위치가 Pane 안인지 판정해 대상을 고른다. `View`와 같은 배치 함수(`Pane.beside` · `Pane.beneath`)를 써서 그린 것과 판정이 어긋나지 않게 한다. 넘치는 대화상자가 있으면 전처럼 대화상자가 휠을 받는다. Pane용 키는 Ctrl-B/F 외에 수정 키가 붙은 PgUp/PgDn과 Alt-↑/↓를 받는다. vty가 `ESC[5;2~` 꼴(수정 키가 붙은 PgUp/PgDn)을 해석하지 못해 입력 줄에 글자로 들어가므로 `Terminal`이 `configInputMap`으로 이 여섯 가지를 등록한다. Home/End는 입력 줄이 비어 있을 때만 맨 처음/맨 끝 이동으로 쓰고, 그 밖에는 줄 편집이다.
+- 스크롤: 대화 기록(`Model.scroll`)과 Pane(`Pane.offset`)은 따로 스크롤한다. 휠 메시지는 `Wheel 줄수 (열, 행)`으로 포인터 위치를 싣고, `Input.wheel`이 순수 함수 `Pane.covers`로 그 위치가 Pane 안인지 판정해 대상을 고른다. `View`와 같은 배치 함수(`Pane.beside` · `Pane.beneath`)를 써서 그린 것과 판정이 어긋나지 않게 한다. 넘치는 대화상자가 있으면 전처럼 대화상자가 휠을 받는다. 포커스를 옮기지 않고 다른 영역을 스크롤하는 키로 수정 키가 붙은 PgUp/PgDn과 Alt-↑/↓를 받는다. vty가 `ESC[5;2~` 꼴(수정 키가 붙은 PgUp/PgDn)을 해석하지 못해 입력 줄에 글자로 들어가므로 `Terminal`이 `configInputMap`으로 이 여섯 가지를 등록한다. Home/End는 입력 줄이 비어 있을 때만 맨 처음/맨 끝 이동으로 쓰고, 그 밖에는 줄 편집이다.
+- Emacs 키와 포커스: `Model.focus`(`OnInput` · `OnConversation` · `OnPane`)가 어느 영역이 키를 받는지, `Model.chord`(`NoChord` · `ControlX` · `MetaNext`)가 누르다 만 접두 키를 나타낸다. `Input.key`는 먼저 `chord`를 본다. `ControlX`면 `afterControlX`가 `o`(다음 영역) · `1`/`0`(Pane 닫기) · `C-c`(종료)를 처리하고 그 밖의 키는 접두만 버린다. `MetaNext`면 다음 키에 `MMeta`를 붙여 `dispatch`에 넘기므로 `ESC v`와 `M-v`가 같은 경로를 탄다. 대화상자가 있을 때는 Esc가 종전대로 거절 · 취소다. 실제 포커스는 `Model.area`로 읽는다. 대화상자가 있거나 Pane이 닫혔는데 `OnPane`이면 `OnInput`으로 본다. 그래서 Pane이 닫히는 모든 경로에서 `focus`를 따로 고치지 않아도 된다. 스크롤 키(`C-v` · `M-v` · `M-<` · `M->` · PgUp/PgDn)는 포커스 영역을 대상으로 하되 입력 줄에서는 대화 기록을 대상으로 한다. `C-n` · `C-p`는 입력 줄에서는 이력, 읽는 중에는 한 줄 스크롤이다. 읽는 중에 글자 키나 Enter를 누르면 입력 줄로 돌아간다(글자는 입력되고 Enter는 보내지 않는다). 지운 텍스트는 `Model.killed` 하나에 남아 `C-y`로 붙인다(kill ring은 없다). `C-u` · `C-w`는 Emacs의 universal-argument · kill-region이 아니라 readline 방식이고, `C-c`는 기존 단계별 취소를 유지한다. `C-s` 검색은 넣지 않았다.
 - 명령 실행 Pane(`!명령`, `/pane`)과 셸(`/shell`):
   - Pane의 상태는 순수 `Presentation.Pane`(`Pane {runs :: [Run], offset, shown}`, `Run {origin, command, rows, status}`, `Origin = User | Agent 도구ID`, `Status = Running | Exited Int | Stopped Text | Done | Failed`)이고 `Model.pane :: Maybe Pane`에 든다. 화면을 어떻게 나눌지도 순수 함수 `Pane.split :: (Int, Int) -> Maybe Pane -> Split`(`Whole` · `Side 폭` · `Below 높이`)이 정하며, `View`와 줄바꿈 폭 계산(`Model.transcriptWidth`)이 같은 함수를 쓴다. Pane이 열리거나 숨겨지면 `reflow`로 대화 기록을 새 폭에 다시 맞춘다.
   - `!명령`은 다른 작업과 같은 경로를 탄다. `Console.run`이 Pane을 열고 `RunShell` 액션을 내면, 조합 루트가 `runOperation` 안에서 `Infrastructure.Shell.run`을 돌려 줄마다 `ShellOutput`, 끝나면 `ShellFinished (Either Error Int)`를 보낸다. 그래서 취소(Ctrl-C), 제한 시간(1800초), 프로세스 그룹 정리, "작업 중에는 다른 명령 거절"이 그대로 적용된다. `Shell.run`은 `Process` · `LineChannel`을 재사용하고 표준 입력을 닫는다.
@@ -762,7 +763,7 @@ VerifyClaim.run
  Confirmed the statement
  Rejected; trying again: Writing a proof (attempt 2/3)                ; 재시도할 때만
  ✔ Verified · ∀ a b : Nat, a + b = b + a · axioms: propext, Quot.sound
-  Checking the proof (attempt 2/3)… (Ctrl-C to cancel)                ; 상태 줄
+  Checking the proof (attempt 2/3)… (C-g to cancel)                   ; 상태 줄
 ```
 
 | 명령 | 동작 |

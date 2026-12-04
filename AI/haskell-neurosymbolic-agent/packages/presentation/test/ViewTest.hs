@@ -3,7 +3,7 @@ module ViewTest (tests) where
 import Chat.Interaction qualified as Interaction
 import Data.Text qualified as Text
 import Graphics.Vty.Image qualified as Image
-import Graphics.Vty.Input.Events (Key (..))
+import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
 import Kernel.Provider qualified as Provider
 import Presentation.App qualified as App
 import Presentation.Layout qualified as Layout
@@ -40,13 +40,21 @@ tests =
               helped
               (typed "!ls" <> [App.Key KEnter [], App.ShellFinished (Right 0), App.Finished])
           working = feed up (typed "hello" <> [App.Key KEnter [], App.Key KPageUp []])
-      assertBool "keys" ("PgUp/PgDn: scroll" `Text.isInfixOf` View.statusText idle)
-      assertBool "no pane keys yet" (not ("pane" `Text.isInfixOf` View.statusText idle))
-      assertBool "pane keys" ("Ctrl-B/F: pane" `Text.isInfixOf` View.statusText paned)
+          other = [App.Key (KChar 'x') [MCtrl], App.Key (KChar 'o') []]
+          prefixed = feed idle [App.Key (KChar 'x') [MCtrl]]
+          escaped = feed idle [App.Key KEsc []]
+          reading = feed paned other
+          onPane = feed reading other
+      assertBool "keys" ("C-v/M-v: scroll" `Text.isInfixOf` View.statusText idle)
+      assertBool "other window" ("C-x o: other window" `Text.isInfixOf` View.statusText idle)
+      assertBool "prefix" ("C-x-" `Text.isInfixOf` View.statusText prefixed)
+      assertBool "escape" ("ESC-" `Text.isInfixOf` View.statusText escaped)
+      assertBool "conversation" ("[Conversation]" `Text.isInfixOf` View.statusText reading)
+      assertBool "pane" ("[Pane]" `Text.isInfixOf` View.statusText onPane)
       assertBool "scrolled" ("lines up" `Text.isInfixOf` View.statusText up)
       assertBool "how to return" ("End: newest" `Text.isInfixOf` View.statusText up)
       assertBool "scrolled while working" ("lines up" `Text.isInfixOf` View.statusText working)
       assertBool
         "pane title"
-        (maybe False (("wheel or Ctrl-B/F" `Text.isInfixOf`) . View.paneTitle) paned.pane)
+        (maybe False (("C-x o: focus" `Text.isInfixOf`) . View.paneTitle) paned.pane)
   ]
