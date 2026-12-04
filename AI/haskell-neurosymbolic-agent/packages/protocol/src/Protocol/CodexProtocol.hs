@@ -40,6 +40,7 @@ import Chat.Prompt (Prompt)
 import Chat.Prompt qualified as Prompt
 import Data.Aeson (Value (Array, Bool, Null, Object, String), object)
 import Data.Aeson.Key qualified as Key
+import Data.Foldable (find)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -330,9 +331,12 @@ threadId = requiredString ["thread", "id"]
 turnId :: Value -> Either Error Text
 turnId = requiredString ["turn", "id"]
 
+shellKind :: Text
+shellKind = "commandExecution"
+
 toolKinds :: [Text]
 toolKinds =
-  [ "commandExecution"
+  [ shellKind
   , "fileChange"
   , "mcpToolCall"
   , "dynamicToolCall"
@@ -384,10 +388,36 @@ toolEvent completed params = case (string (member "type" item), string (member "
             , status = toolStatus completed item
             , effect = Just (toolEffect kind item)
             , subject = Nothing
+            , command
+            , output = ToolActivity.Whole <$> (command *> printed)
+            , exit = command *> Json.int (member "exitCode" item)
             }
+    where
+      command
+        | kind == shellKind = string (member "command" item)
+        | otherwise = Nothing
   _ -> Unrelated
   where
     item = member "item" params
+    printed
+      | completed = find (not . Text.null) (string (member "aggregatedOutput" item))
+      | otherwise = Nothing
+
+outputPiece :: Value -> TurnEvent
+outputPiece params = case (string (member "itemId" params), string (member "delta" params)) of
+  (Just key, Just delta) ->
+    Tool
+      ToolActivity
+        { id = key
+        , name = Nothing
+        , status = ToolActivity.Running
+        , effect = Nothing
+        , subject = Nothing
+        , command = Nothing
+        , output = Just (ToolActivity.Piece delta)
+        , exit = Nothing
+        }
+  _ -> Unrelated
 
 turnOutcome :: Text -> Value -> TurnEvent
 turnOutcome expected params
@@ -410,6 +440,7 @@ turnEvent thread turn call
       "item/agentMessage/delta" -> maybe Unrelated AgentText (string (member "delta" params))
       "item/started" -> toolEvent False params
       "item/completed" -> toolEvent True params
+      "item/commandExecution/outputDelta" -> outputPiece params
       "turn/completed" -> turnOutcome turn params
       _ -> Unrelated
   where

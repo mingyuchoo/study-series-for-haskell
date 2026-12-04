@@ -6,12 +6,16 @@ module Presentation.Console
   , scrolled
   , openShell
   , closed
+  , agentRan
   ) where
 
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Kernel.ToolActivity (ToolActivity)
+import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.Model
 import Presentation.Pane (Pane)
 import Presentation.Pane qualified as Pane
@@ -23,7 +27,7 @@ withPane model change = model {pane = change <$> model.pane}
 run :: Model -> Text -> (Model, [Action])
 run model command =
   begin
-    (reflow model {pane = Just (Pane.start command)})
+    (reflow model {pane = Just (Pane.start command model.pane)})
     ("Running " <> command)
     [RunShell command]
 
@@ -34,14 +38,14 @@ ended :: Model -> Pane.Status -> Model
 ended model status = withPane model (Pane.finish status)
 
 label :: Model -> Text -> Text
-label model outcome = "! " <> maybe "" (.command) model.pane <> " · " <> outcome
+label model outcome = "! " <> maybe "" (.command) (model.pane >>= Pane.current) <> " · " <> outcome
 
 finished :: Model -> Either Error Int -> Model
 finished model = \case
   Right 0 -> notice (ended model (Pane.Exited 0)) (label model "exit 0")
   Right code ->
     push
-      failed {briefing = model.pane >>= Pane.report . Pane.finish (Pane.Exited code)}
+      failed {briefing = failed.pane >>= Pane.current >>= Pane.report}
       ( Transcript.Failure
           ( label model ("exit " <> Text.pack (show code))
               <> " · the end of its output goes with your next message"
@@ -65,6 +69,31 @@ scrolled :: Model -> Int -> Model
 scrolled model pages = withPane model (Pane.scroll (pages * step))
   where
     step = max 1 (snd model.size `div` 3)
+
+agentRan :: Model -> ToolActivity -> Model
+agentRan model tool = case tool.command of
+  Nothing -> model
+  Just command
+    | isNothing model.pane ->
+        notice recorded "Commands the agent runs are kept in the terminal pane; /pane shows it."
+    | otherwise -> recorded
+    where
+      recorded = model {pane = Just (settle (known command))}
+  where
+    key = tool.id
+    started = any (\entry -> entry.origin == Pane.Agent key) (maybe [] (.runs) model.pane)
+    known command = case model.pane of
+      Just pane | started -> pane
+      _ -> Pane.begin (Pane.Agent key) command model.pane
+    whole = case tool.output of
+      Just (ToolActivity.Whole printed) -> Just (Text.lines printed)
+      _ -> Nothing
+    ending fallback = maybe fallback Pane.Exited tool.exit
+    settle = case (tool.status, tool.output) of
+      (ToolActivity.Completed, _) -> Pane.record key (ending Pane.Done) whole
+      (ToolActivity.Failed, _) -> Pane.record key (ending Pane.Failed) whole
+      (_, Just (ToolActivity.Piece piece)) -> Pane.feed key piece
+      _ -> Prelude.id
 
 openShell :: Model -> (Model, [Action])
 openShell model = (model, [OpenShell])

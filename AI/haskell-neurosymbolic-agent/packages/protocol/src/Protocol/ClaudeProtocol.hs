@@ -189,6 +189,21 @@ toolSubject :: Value -> Maybe Text
 toolSubject input =
   find (not . Text.null) (mapMaybe (\field -> string (member field input)) subjectFields)
 
+shellTool :: Text
+shellTool = "Bash"
+
+toolCommand :: Value -> Text -> Maybe Text
+toolCommand input tool
+  | tool == shellTool = string (member "command" input)
+  | otherwise = Nothing
+
+toolOutput :: Value -> Maybe Text
+toolOutput content = case string content of
+  Just whole -> Just whole
+  Nothing -> case mapMaybe (string . member "text") (items content) of
+    [] -> Nothing
+    parts -> Just (Text.intercalate "\n" parts)
+
 toolUse :: ToolActivity.Status -> Value -> Maybe ToolActivity
 toolUse status block = do
   key <- string (member "id" block)
@@ -199,6 +214,9 @@ toolUse status block = do
       , status
       , effect = toolEffect input <$> name
       , subject = toolSubject input
+      , command = name >>= toolCommand input
+      , output = Nothing
+      , exit = Nothing
       }
   where
     name = string (member "name" block)
@@ -207,7 +225,17 @@ toolUse status block = do
 toolResult :: Value -> Maybe ToolActivity
 toolResult block = do
   key <- string (member "tool_use_id" block)
-  pure ToolActivity {id = key, name = Nothing, status, effect = Nothing, subject = Nothing}
+  pure
+    ToolActivity
+      { id = key
+      , name = Nothing
+      , status
+      , effect = Nothing
+      , subject = Nothing
+      , command = Nothing
+      , output = ToolActivity.Whole <$> toolOutput (member "content" block)
+      , exit = Nothing
+      }
   where
     status
       | bool (member "is_error" block) == Just True = ToolActivity.Failed

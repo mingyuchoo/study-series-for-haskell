@@ -135,15 +135,20 @@ transcript model width height =
 
 paneImage :: Pane -> Int -> Int -> Image
 paneImage shown width height =
-  Image.resizeHeight height (Image.vertCat (heading : map row visible))
+  Image.resizeHeight height (Image.vertCat (top : map row visible))
   where
-    heading =
+    top =
       bar
         width
         (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
         (Pane.title shown)
     visible = Pane.window width (height - 1) shown
-    row = Image.resizeWidth width . lineImage width Attributes.defAttr
+    row = \case
+      Pane.Heading text ->
+        Image.resizeWidth
+          width
+          (lineImage width (Attributes.defAttr `Attributes.withStyle` Attributes.bold) text)
+      Pane.Output text -> Image.resizeWidth width (lineImage width Attributes.defAttr text)
 
 body :: Model -> Int -> Int -> Image
 body model width height = case (Pane.split model.size model.pane, model.pane) of

@@ -104,6 +104,9 @@ acted name effect status =
           , status
           , effect = Just effect
           , subject = Nothing
+          , command = Nothing
+          , output = Nothing
+          , exit = Nothing
           }
     )
 
@@ -178,6 +181,37 @@ provedOutcome =
     (Right statement, Right proof) ->
       pure Verification.Proved {statement, proof, axioms = ["propext"]}
     _ -> assertFailure "the sample proof was not admitted"
+
+commandOf :: App.Model -> Maybe Text
+commandOf model = (.command) <$> (model.pane >>= Pane.current)
+
+statusOf :: App.Model -> Maybe Pane.Status
+statusOf model = (.status) <$> (model.pane >>= Pane.current)
+
+bash :: Text -> ToolActivity.Status -> Maybe Text -> Maybe Text -> App.Message
+bash key status command printed = ran key status command (ToolActivity.Whole <$> printed) Nothing
+
+ran
+  :: Text
+  -> ToolActivity.Status
+  -> Maybe Text
+  -> Maybe ToolActivity.Output
+  -> Maybe Int
+  -> App.Message
+ran key status command output exit =
+  App.AgentEvent
+    ( Event.Tool
+        ToolActivity
+          { id = key
+          , name = "Bash" <$ command
+          , status
+          , effect = Nothing
+          , subject = command
+          , command
+          , output
+          , exit
+          }
+    )
 
 tests :: [TestTree]
 tests =
@@ -754,7 +788,18 @@ tests =
           (sent, _) = submit set "edit it"
           report effect status =
             App.AgentEvent
-              (Event.Tool ToolActivity {id = "e", name = Nothing, status, effect, subject = Nothing})
+              ( Event.Tool
+                  ToolActivity
+                    { id = "e"
+                    , name = Nothing
+                    , status
+                    , effect
+                    , subject = Nothing
+                    , command = Nothing
+                    , output = Nothing
+                    , exit = Nothing
+                    }
+              )
           (_, actions) =
             apply
               sent
@@ -866,16 +911,16 @@ tests =
       let (running, actions) = submit idle "!make test"
           (printed, _) = apply running [App.ShellOutput "\ESC[32mok\ESC[0m", App.ShellOutput "done"]
       assertEqual "action" [App.RunShell "make test"] actions
-      assertEqual "command" (Just "make test") ((.command) <$> running.pane)
+      assertEqual "command" (Just "make test") (commandOf running)
       assertEqual "busy" True (App.busy running)
-      assertEqual "rows" (Just ["done", "ok"]) ((.rows) <$> printed.pane)
+      assertEqual "rows" (Just ["done", "ok"]) ((.rows) <$> (printed.pane >>= Pane.current))
       assertEqual "output is not a transcript entry" (App.entries running) (App.entries printed)
   , testCase "a command that passes is noted and nothing is handed to the agent" $ do
       let (running, _) = submit idle "!make test"
           (passed, _) = apply running [App.ShellOutput "ok", App.ShellFinished (Right 0), App.Finished]
           (_, sent) = submit passed "next"
       assertBool "noted" (isNotice (newest passed))
-      assertEqual "status" (Just (Pane.Exited 0)) ((.status) <$> passed.pane)
+      assertEqual "status" (Just (Pane.Exited 0)) (statusOf passed)
       assertEqual "idle" False (App.busy passed)
       assertEqual "briefing" [Nothing] [briefing | App.SendTurn _ _ briefing _ <- sent]
   , testCase "a command that fails hands the end of its output to the next message" $ do
@@ -887,21 +932,21 @@ tests =
           (_, sent) = submit failed "fix it"
           briefings = [briefing | App.SendTurn _ _ (Just briefing) _ <- sent]
       assertBool "failure" (isFailure (newest failed))
-      assertEqual "status" (Just (Pane.Exited 2)) ((.status) <$> failed.pane)
+      assertEqual "status" (Just (Pane.Exited 2)) (statusOf failed)
       assertBool "output" (any ("Main.hs:3: error" `Text.isInfixOf`) briefings)
       assertBool "command" (any ("make test" `Text.isInfixOf`) briefings)
   , testCase "a cancelled or overrunning command says how it stopped" $ do
       let (running, _) = submit idle "!sleep 99"
           (cancelled, _) = apply running [App.ShellFinished (Left Error.Cancelled), App.Finished]
           (overran, _) = apply running [App.ShellFinished (Left Error.TimedOut), App.Finished]
-      assertEqual "cancelled" (Just (Pane.Stopped "cancelled")) ((.status) <$> cancelled.pane)
-      assertEqual "timed out" (Just (Pane.Stopped "timed out")) ((.status) <$> overran.pane)
+      assertEqual "cancelled" (Just (Pane.Stopped "cancelled")) (statusOf cancelled)
+      assertEqual "timed out" (Just (Pane.Stopped "timed out")) (statusOf overran)
       assertEqual "nothing handed over" Nothing cancelled.briefing
   , testCase "a second command waits for the first" $ do
       let (running, _) = submit idle "!make test"
           (refused, actions) = submit running "!ls"
       assertEqual "no action" [] actions
-      assertEqual "pane kept" (Just "make test") ((.command) <$> refused.pane)
+      assertEqual "pane kept" (Just "make test") (commandOf refused)
   , testCase "the pane can be hidden, shown and scrolled" $ do
       let (running, _) = submit idle "!make test"
           (printed, _) = apply running (map (App.ShellOutput . Text.pack . show) [1 .. 40 :: Int])
@@ -925,4 +970,89 @@ tests =
       assertEqual "not busy" False (App.busy asking)
       assertBool "back" (isNotice (newest returned))
       assertBool "failed" (isFailure (newest broken))
+  , testCase "a command the agent runs is kept in the pane with its output" $ do
+      let (sent, _) = submit idle "run the tests"
+          (started, _) = apply sent [bash "t1" ToolActivity.Running (Just "cabal test") Nothing]
+          (ended, _) =
+            apply started [bash "t1" ToolActivity.Completed Nothing (Just "1 test\nAll passed")]
+          runs = maybe [] (.runs) ended.pane
+      assertEqual "running" (Just Pane.Running) (statusOf started)
+      assertEqual "hidden" (Just False) ((.shown) <$> started.pane)
+      assertEqual "one run" 1 (length runs)
+      assertEqual "origin" [Pane.Agent "t1"] (map (.origin) runs)
+      assertEqual "command" (Just "cabal test") (commandOf ended)
+      assertEqual "status" (Just Pane.Done) (statusOf ended)
+      assertEqual "rows" [["All passed", "1 test"]] (map (.rows) runs)
+      assertEqual "nothing handed over" Nothing ended.briefing
+  , testCase "the agent's failed command and commands run side by side keep their own output" $ do
+      let (sent, _) = submit idle "look around"
+          (ended, _) =
+            apply
+              sent
+              [ bash "a" ToolActivity.Running (Just "ls") Nothing
+              , bash "b" ToolActivity.Running (Just "false") Nothing
+              , bash "a" ToolActivity.Completed Nothing (Just "README.md")
+              , bash "b" ToolActivity.Failed Nothing (Just "exit code 1")
+              ]
+          runs = maybe [] (.runs) ended.pane
+      assertEqual
+        "runs"
+        [("false", Pane.Failed, ["exit code 1"]), ("ls", Pane.Done, ["README.md"])]
+        [(run.command, run.status, run.rows) | run <- runs]
+  , testCase "the pane is pointed out once and tools that are not commands stay out of it" $ do
+      let (sent, _) = submit idle "go"
+          (read_, _) = apply sent [tool ToolActivity.Completed]
+          (first, _) = apply sent [bash "a" ToolActivity.Running (Just "ls") Nothing]
+          (second, _) = apply first [bash "b" ToolActivity.Running (Just "pwd") Nothing]
+          hints model =
+            length [() | Transcript.Notice text <- App.entries model, "/pane" `Text.isInfixOf` text]
+      assertEqual "no pane" Nothing read_.pane
+      assertEqual "hinted" 1 (hints first)
+      assertEqual "hinted once" 1 (hints second)
+  , testCase "the user's and the agent's commands share the pane" $ do
+      let (running, _) = submit idle "!make"
+          (done, _) = apply running [App.ShellFinished (Right 0), App.Finished]
+          (sent, _) = submit done "now you"
+          (ended, _) =
+            apply
+              sent
+              [ bash "a" ToolActivity.Running (Just "ls") Nothing
+              , bash "a" ToolActivity.Completed Nothing (Just "x")
+              ]
+      assertEqual "shown" (Just True) ((.shown) <$> ended.pane)
+      assertEqual
+        "origins"
+        (Just [Pane.Agent "a", Pane.User])
+        (map (.origin) . (.runs) <$> ended.pane)
+  , testCase
+      "an agent's command that streams its output shows it as it comes, then its exit status"
+      $ do
+        let (sent, _) = submit idle "build"
+            (streaming, _) =
+              apply
+                sent
+                [ ran "c" ToolActivity.Running (Just "make") Nothing Nothing
+                , ran "c" ToolActivity.Running Nothing (Just (ToolActivity.Piece "one\ntw")) Nothing
+                , ran "c" ToolActivity.Running Nothing (Just (ToolActivity.Piece "o\n")) Nothing
+                ]
+            (ended, _) =
+              apply
+                streaming
+                [ ran
+                    "c"
+                    ToolActivity.Completed
+                    Nothing
+                    (Just (ToolActivity.Whole "one\ntwo\nthree\n"))
+                    (Just 2)
+                ]
+            (quiet, _) = apply streaming [ran "c" ToolActivity.Completed Nothing Nothing (Just 0)]
+            rowsOf model = (.rows) <$> (model.pane >>= Pane.current)
+            tools model = length [() | Transcript.Tool {} <- App.entries model]
+        assertEqual "streamed" (Just ["two", "one"]) (rowsOf streaming)
+        assertEqual "still running" (Just Pane.Running) (statusOf streaming)
+        assertEqual "one tool line" 1 (tools streaming)
+        assertEqual "whole" (Just ["three", "two", "one"]) (rowsOf ended)
+        assertEqual "exit" (Just (Pane.Exited 2)) (statusOf ended)
+        assertEqual "kept" (Just ["two", "one"]) (rowsOf quiet)
+        assertEqual "passed" (Just (Pane.Exited 0)) (statusOf quiet)
   ]

@@ -17,6 +17,7 @@ import Identity.AuthStatus qualified as AuthStatus
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.ToolActivity (ToolActivity (..))
+import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.ClaudeProtocol qualified as Claude
 import Protocol.JsonAccess qualified as Json
 import Test.Tasty (TestTree)
@@ -275,5 +276,24 @@ tests =
             ) of
             Right (Claude.ToolActivities tools) -> [tool.subject | tool <- tools]
             _ -> []
+        )
+  , testCase "a shell command and what it printed are kept apart from other tools" $ do
+      let decoded source = case Claude.decode (Fixture.parse source) of
+            Right (Claude.ToolActivities tools) -> [(tool.command, tool.output) | tool <- tools]
+            _ -> []
+      assertEqual
+        "commands"
+        [(Just "cabal test", Nothing), (Nothing :: Maybe Text, Nothing)]
+        ( decoded
+            "{'type':'assistant','message':{'content':[{'type':'tool_use','id':'b','name':'Bash','input':{'command':'cabal test'}},{'type':'tool_use','id':'r','name':'Read','input':{'file_path':'src/A.hs'}}]}}"
+        )
+      assertEqual
+        "outputs"
+        [ (Nothing, Just (ToolActivity.Whole "ok"))
+        , (Nothing, Just (ToolActivity.Whole "one\ntwo"))
+        , (Nothing :: Maybe Text, Nothing)
+        ]
+        ( decoded
+            "{'type':'user','message':{'content':[{'type':'tool_result','tool_use_id':'b','content':'ok'},{'type':'tool_result','tool_use_id':'c','content':[{'type':'text','text':'one'},{'type':'image'},{'type':'text','text':'two'}]},{'type':'tool_result','tool_use_id':'d'}]}}"
         )
   ]

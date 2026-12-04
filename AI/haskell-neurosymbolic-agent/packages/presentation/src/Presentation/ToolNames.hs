@@ -15,6 +15,7 @@ data Known = Known
   { name :: Maybe Text
   , effect :: Maybe ToolActivity.Effect
   , subject :: Maybe Text
+  , command :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -31,12 +32,13 @@ resolve (ToolNames known) activity =
       { ToolActivity.name = merged.name
       , ToolActivity.effect = merged.effect
       , ToolActivity.subject = merged.subject
+      , ToolActivity.command = merged.command
       }
   )
   where
     earlier =
       Map.findWithDefault
-        Known {name = Nothing, effect = Nothing, subject = Nothing}
+        Known {name = Nothing, effect = Nothing, subject = Nothing, command = Nothing}
         activity.id
         known
     merged =
@@ -44,4 +46,5 @@ resolve (ToolNames known) activity =
         { name = activity.name <|> earlier.name
         , effect = ToolActivity.refine earlier.effect activity.effect
         , subject = activity.subject <|> earlier.subject
+        , command = activity.command <|> earlier.command
         }

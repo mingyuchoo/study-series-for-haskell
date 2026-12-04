@@ -12,6 +12,8 @@ import GHC.Stack (HasCallStack)
 import Identity.AuthStatus qualified as AuthStatus
 import Identity.Model qualified as Model
 import Kernel.Error qualified as Error
+import Kernel.ToolActivity (ToolActivity (..))
+import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.CodexProtocol qualified as Codex
 import Protocol.JsonAccess qualified as Json
 import Test.Tasty (TestTree)
@@ -311,4 +313,49 @@ tests =
         , event "{'type':'webSearch','id':'w'}"
         , event "{'type':'commandExecution','id':'c','command':'make','status':'completed'}"
         ]
+  , testCase "a command execution carries its command, output and exit status" $ do
+      let ran method params = case Codex.turnEvent "t" "u" Codex.Call {method, params = Fixture.parse params} of
+            Codex.Tool tool -> Just (tool.id, tool.status, tool.command, tool.output, tool.exit)
+            _ -> Nothing
+      assertEqual
+        "started"
+        (Just ("c", ToolActivity.Running, Just "/bin/bash -lc make", Nothing, Nothing))
+        ( ran
+            "item/started"
+            "{'threadId':'t','turnId':'u','item':{'type':'commandExecution','id':'c','command':'/bin/bash -lc make','status':'inProgress','aggregatedOutput':null,'exitCode':null}}"
+        )
+      assertEqual
+        "piece"
+        (Just ("c", ToolActivity.Running, Nothing, Just (ToolActivity.Piece "half a li"), Nothing))
+        ( ran
+            "item/commandExecution/outputDelta"
+            "{'threadId':'t','turnId':'u','itemId':'c','delta':'half a li'}"
+        )
+      assertEqual
+        "completed"
+        ( Just
+            ("c", ToolActivity.Failed, Just "make", Just (ToolActivity.Whole "one\ntwo\n"), Just 2)
+        )
+        ( ran
+            "item/completed"
+            "{'threadId':'t','turnId':'u','item':{'type':'commandExecution','id':'c','command':'make','status':'failed','aggregatedOutput':'one\\ntwo\\n','exitCode':2}}"
+        )
+      assertEqual
+        "no output"
+        (Just ("c", ToolActivity.Completed, Just "true", Nothing, Just 0))
+        ( ran
+            "item/completed"
+            "{'threadId':'t','turnId':'u','item':{'type':'commandExecution','id':'c','command':'true','status':'completed','aggregatedOutput':'','exitCode':0}}"
+        )
+      assertEqual
+        "another kind"
+        (Just ("f", ToolActivity.Completed, Nothing, Nothing, Nothing))
+        ( ran
+            "item/completed"
+            "{'threadId':'t','turnId':'u','item':{'type':'fileChange','id':'f','status':'completed','aggregatedOutput':'x','exitCode':0}}"
+        )
+      assertEqual
+        "piece without an item"
+        Nothing
+        (ran "item/commandExecution/outputDelta" "{'threadId':'t','turnId':'u','delta':'x'}")
   ]

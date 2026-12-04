@@ -199,8 +199,30 @@ tool json = case string (member "toolCallId" json) of
         , status = toolStatus json
         , effect = toolEffect json
         , subject = Nothing
+        , command
+        , output =
+            ToolActivity.Whole . commandOutput
+              <$> (command *> string (path ["rawOutput", "output"] json))
+        , exit = command *> Json.int (path ["rawOutput", "exit_code"] json)
         }
   Nothing -> Unrelated
+  where
+    command
+      | equalsString shellKind (member "kind" json) =
+          firstString ["CommandLine", "command"] (member "rawInput" json)
+      | otherwise = Nothing
+
+shellKind :: Text
+shellKind = "execute"
+
+outputHeading :: Text
+outputHeading = "Command output:\n"
+
+commandOutput :: Text -> Text
+commandOutput reported = case Text.breakOn outputHeading reported of
+  (_, found)
+    | Text.null found -> reported
+    | otherwise -> Text.drop (Text.length outputHeading) found
 
 agentText :: Value -> Update
 agentText json = case (string (member "type" content), string (member "text" content)) of

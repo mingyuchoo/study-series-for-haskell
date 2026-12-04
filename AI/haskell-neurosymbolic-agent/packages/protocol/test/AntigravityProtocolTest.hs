@@ -10,6 +10,8 @@ import Identity.Model qualified as Model
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Provider qualified as Provider
+import Kernel.ToolActivity (ToolActivity (..))
+import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.AntigravityProtocol qualified as Acp
 import Protocol.CodexProtocol qualified as Codex
 import Test.Tasty (TestTree)
@@ -180,4 +182,46 @@ tests =
         , update "'kind':'read','locations':[{'path':'a.py'}]"
         , update "'kind':'execute'"
         ]
+  , testCase "an executed command carries its command line, output and exit status" $ do
+      let ran fields = case Acp.update
+            "s"
+            ( call
+                "session/update"
+                ( "{'sessionId':'s','update':{'sessionUpdate':'tool_call_update','toolCallId':'c','name':'run_command',"
+                    <> fields
+                    <> "}}"
+                )
+            ) of
+            Acp.Tool tool -> Just (tool.status, tool.command, tool.output, tool.exit)
+            _ -> Nothing
+      assertEqual
+        "started"
+        (Just (ToolActivity.Running, Just "make test", Nothing, Nothing))
+        ( ran
+            "'status':'in_progress','kind':'execute','title':'make test','rawInput':{'CommandLine':'make test','WaitMsBeforeAsync':5000}"
+        )
+      assertEqual
+        "completed"
+        ( Just
+            ( ToolActivity.Completed
+            , Just "make test"
+            , Just (ToolActivity.Whole "one\r\ntwo\r\n")
+            , Just 2
+            )
+        )
+        ( ran
+            "'status':'completed','kind':'execute','rawInput':{'CommandLine':'make test'},'rawOutput':{'output':'Created At: now\\nCommand exited with code 2.\\n\\nCommand output:\\none\\r\\ntwo\\r\\n','exit_code':2}"
+        )
+      assertEqual
+        "output without a heading"
+        (Just (ToolActivity.Completed, Just "ls", Just (ToolActivity.Whole "plain"), Nothing))
+        ( ran
+            "'status':'completed','kind':'execute','rawInput':{'command':'ls'},'rawOutput':{'output':'plain'}"
+        )
+      assertEqual
+        "another kind"
+        (Just (ToolActivity.Completed, Nothing, Nothing, Nothing))
+        ( ran
+            "'status':'completed','kind':'read','rawInput':{'CommandLine':'x'},'rawOutput':{'output':'y','exit_code':0}"
+        )
   ]

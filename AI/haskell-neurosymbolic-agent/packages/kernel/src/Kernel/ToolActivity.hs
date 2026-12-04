@@ -1,6 +1,7 @@
 module Kernel.ToolActivity
   ( Status (..)
   , Effect (..)
+  , Output (..)
   , ToolActivity (..)
   , refine
   , alters
@@ -18,12 +19,20 @@ data Effect
   | Unclear
   deriving stock (Eq, Show)
 
+data Output
+  = Piece Text
+  | Whole Text
+  deriving stock (Eq, Show)
+
 data ToolActivity = ToolActivity
   { id :: Text
   , name :: Maybe Text
   , status :: Status
   , effect :: Maybe Effect
   , subject :: Maybe Text
+  , command :: Maybe Text
+  , output :: Maybe Output
+  , exit :: Maybe Int
   }
   deriving stock (Eq, Show)
 

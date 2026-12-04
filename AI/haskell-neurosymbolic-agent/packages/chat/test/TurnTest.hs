@@ -45,6 +45,9 @@ tests =
                     , status = ToolActivity.Running
                     , effect = Nothing
                     , subject = Nothing
+                    , command = Nothing
+                    , output = Nothing
+                    , exit = Nothing
                     }
               , Turn.TextStreamed "lo"
               , Turn.Finished {sessionId = "s", summary = Just "ignored"}

@@ -22,7 +22,16 @@ status account authMethod authenticated = AuthStatus {authenticated, account, au
 
 activity :: Maybe Text -> ToolActivity.Status -> ToolActivity
 activity name state =
-  ToolActivity {id = "t1", name, status = state, effect = Nothing, subject = Nothing}
+  ToolActivity
+    { id = "t1"
+    , name
+    , status = state
+    , effect = Nothing
+    , subject = Nothing
+    , command = Nothing
+    , output = Nothing
+    , exit = Nothing
+    }
 
 tests :: [TestTree]
 tests =

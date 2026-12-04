@@ -106,11 +106,12 @@ appendText model delta = case extended of
 
 showTool :: Model -> ToolActivity -> Model
 showTool model reported = case Layout.replaceTool closed.transcript resolved.id line of
-  Just transcript -> closed {transcript}
-  Nothing -> push closed Transcript.Tool {id = resolved.id, line}
+  Just transcript -> Console.agentRan closed {transcript} ran
+  Nothing -> Console.agentRan (push closed Transcript.Tool {id = resolved.id, line}) ran
   where
     (names, resolved) = ToolNames.resolve model.names reported
     line = Render.tool resolved
+    ran = resolved {ToolActivity.output = reported.output}
     closed =
       model
         { names
