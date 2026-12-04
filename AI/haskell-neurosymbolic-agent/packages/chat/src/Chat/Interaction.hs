@@ -36,6 +36,7 @@ data Response
   | Cancelled
   deriving stock (Eq, Show)
 
+{-@ maxQuestions :: {v:Int | v == 16} @-}
 maxQuestions :: Int
 maxQuestions = 16
 
@@ -45,6 +46,7 @@ hasUniqueNonemptyIds questions =
   where
     ids = map (.id) questions
 
+{-@ validateQuestions :: [Question] -> Either Error {v:[Question] | 0 < len v && len v <= 16} @-}
 validateQuestions :: [Question] -> Either Error [Question]
 validateQuestions questions
   | count == 0 || count > maxQuestions =

@@ -9,6 +9,11 @@ category: Development
 build-type: Simple
 tested-with: GHC ==9.10.3
 
+flag liquid
+  description: Verify the refinement types with LiquidHaskell (needs z3 on PATH)
+  default: False
+  manual: True
+
 common shared
   default-language: GHC2024
   default-extensions:
@@ -29,6 +34,11 @@ common shared
 
   build-depends: base ^>=4.20
 
+common liquid
+  if flag(liquid)
+    build-depends: liquidhaskell
+    ghc-options: -fplugin=LiquidHaskell
+
 common threaded
   ghc-options:
     -threaded
@@ -40,7 +50,7 @@ common test
   build-depends: tasty
 
 library
-  import: shared
+  import: shared, liquid
   hs-source-dirs: src
   exposed-modules:
     Reasoning.Audit

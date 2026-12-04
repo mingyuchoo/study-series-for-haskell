@@ -1,3 +1,4 @@
+{-@ LIQUID "--no-totality" @-}
 module Chat.Turn
   ( Turn (..)
   , Signal (..)
@@ -22,6 +23,13 @@ data Turn
   | Failed Error
   deriving stock (Eq, Show)
 
+{-@ data Signal
+      = SessionOpened {opened :: Text}
+      | TextStreamed {delta :: Text}
+      | ToolReported {tool :: ToolActivity}
+      | Finished {closed :: Text, summary :: Maybe Text}
+      | Broke {failure :: Error}
+  @-}
 data Signal
   = SessionOpened Text
   | TextStreamed Text
@@ -42,6 +50,13 @@ finish chunks streamed sessionId summary = case (streamed, summary) of
     , []
     )
 
+{-@ measure concluded :: Turn -> Bool
+      concluded (Streaming session chunks streamed) = false
+      concluded (Completed completion) = true
+      concluded (Failed failure) = true
+  @-}
+
+{-@ step :: state:Turn -> Signal -> ({v:Turn | concluded state => v == state}, [Event]) @-}
 step :: Turn -> Signal -> (Turn, [Event])
 step state signal = case (state, signal) of
   (Completed _, _) -> (state, [])

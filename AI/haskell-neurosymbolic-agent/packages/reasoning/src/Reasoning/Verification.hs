@@ -33,6 +33,13 @@ import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verdict qualified as Verdict
 
+{-@ data Outcome
+      = Proved {settled :: Statement, argument :: Proof, grounds :: [Text]}
+      | Refuted {settled :: Statement, argument :: Proof, grounds :: [Text]}
+      | Unverified {subject :: Maybe Statement, reason :: Text}
+      | Abandoned {dropped :: Statement}
+      | Failed {failure :: Error}
+  @-}
 data Outcome
   = Proved {statement :: Statement, proof :: Proof, axioms :: [Text]}
   | Refuted {statement :: Statement, proof :: Proof, axioms :: [Text]}
@@ -58,6 +65,12 @@ data Signal
   | Broke Error
   deriving stock (Eq, Show)
 
+{-@ data Need
+      = Draft {wanted :: Text}
+      | Check {inquiry :: Inquiry}
+      | Confirm {proposed :: Claim, formalized :: Statement}
+      | Done {result :: Outcome}
+  @-}
 data Need
   = Draft Text
   | Check Inquiry

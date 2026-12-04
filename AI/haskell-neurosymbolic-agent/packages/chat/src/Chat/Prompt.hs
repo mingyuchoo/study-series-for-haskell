@@ -1,3 +1,4 @@
+{-@ LIQUID "--no-totality" @-}
 module Chat.Prompt
   ( Options (..)
   , Prompt (..)

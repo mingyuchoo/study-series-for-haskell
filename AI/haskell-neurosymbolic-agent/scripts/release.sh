@@ -9,6 +9,7 @@ readonly work_dir="$root_dir/dist-newstyle/package"
 readonly dist_dir="$root_dir/dist"
 
 skip_install=false
+skip_verify=false
 target="auto"
 version=""
 os_name=""
@@ -18,13 +19,14 @@ artifacts=()
 
 usage() {
   cat <<USAGE
-Usage: scripts/release.sh [--skip-install] [--target TARGET] [--version VERSION]
+Usage: scripts/release.sh [--skip-install] [--skip-verify] [--target TARGET] [--version VERSION]
 
-Installs dependencies, formats, lints, builds and tests $package_name, bundles a
-release binary and creates installer files in dist/.
+Installs dependencies, formats, lints, builds, verifies (LiquidHaskell) and tests
+$package_name, bundles a release binary and creates installer files in dist/.
 
 Options:
   --skip-install     Do not update the package index or build dependencies.
+  --skip-verify      Do not verify the refinement types with LiquidHaskell.
   --target TARGET    Installer to create (default: auto):
                        auto   macOS: .pkg, Linux: .deb and/or .rpm (whichever
                               tools are available)
@@ -59,6 +61,7 @@ parse_arguments() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --skip-install) skip_install=true ;;
+      --skip-verify) skip_verify=true ;;
       --target)
         [ "$#" -ge 2 ] || fail "--target needs a value"
         target="$2"
@@ -327,10 +330,16 @@ main() {
   read_metadata
   if [ "$skip_install" = false ]; then
     install_dependencies
+    if [ "$skip_verify" = false ]; then
+      install_verifier
+    fi
   fi
   format_code
   lint_code
   build_code
+  if [ "$skip_verify" = false ]; then
+    verify_code
+  fi
   test_code
   build_release
   mkdir -p "$dist_dir" "$work_dir"

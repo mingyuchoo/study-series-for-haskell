@@ -1,3 +1,4 @@
+{-@ LIQUID "--no-totality" @-}
 module Reasoning.Audit
   ( Assertion (..)
   , label

@@ -31,6 +31,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 
 - [GHCup](https://www.haskell.org/ghcup/)으로 설치한 GHC 9.10.3과 cabal 3.12 이상
 - 포맷·린트용 `fourmolu`, `hlint` (스크립트와 `make format` · `make lint`가 쓴다)
+- 형식 검증용 SMT 솔버 `z3` (스크립트와 `make verify`가 쓴다. LiquidHaskell 자체는 cabal이 빌드한다)
 - 쓰려는 제공자의 공식 CLI가 `PATH`에 있어야 한다: `claude`, `codex`, `agy`
 - 대화형 터미널(TTY). macOS와 Linux를 지원한다(`unix` 패키지에 의존하므로 Windows는 지원하지 않는다).
 
@@ -42,7 +43,7 @@ make install
 
 `cabal update`와 `cabal build all --only-dependencies --enable-tests --enable-benchmarks`를 실행해 의존성을 빌드한다. 버전은 `cabal.project.freeze`에 고정돼 있다.
 
-의존성 설치부터 포맷·린트·빌드·테스트·실행까지 한 번에 하려면 스크립트를 쓴다.
+의존성 설치부터 포맷·린트·빌드·LiquidHaskell 검증·테스트·실행까지 한 번에 하려면 스크립트를 쓴다. PowerShell 7 이상에서는 같은 일을 하는 `scripts/run.ps1`을 쓴다(옵션은 `-InstallTools` · `-SkipInstall` · `-SkipVerify` · `-SkipRun`).
 
 ```bash
 scripts/run.sh
@@ -50,10 +51,22 @@ scripts/run.sh
 
 | 옵션 | 동작 |
 | --- | --- |
+| `--install-tools` | 없는 도구를 먼저 설치한다: GHC · cabal(ghcup), `fourmolu` · `hlint`(cabal), `z3`(시스템 패키지 관리자, sudo를 물을 수 있다) |
 | `--skip-install` | 패키지 색인 갱신과 의존성 빌드를 건너뛴다 |
+| `--skip-verify` | LiquidHaskell 검증을 건너뛴다 |
 | `--skip-run` | 테스트까지만 하고 TUI를 열지 않는다 |
 
-스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나 `fourmolu` · `hlint`가 없으면 중단한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다.
+스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나 `fourmolu` · `hlint` · `z3`가 없으면 중단한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다. Windows에서 `run.ps1`은 `unix` 패키지가 필요 없는 패키지만 빌드·검증·테스트하고 TUI는 열지 않는다(`-Portable`로 다른 OS에서도 같은 범위로 돌릴 수 있다).
+
+### 형식 검증 (LiquidHaskell)
+
+순수 도메인 패키지(`kernel` · `identity` · `chat` · `reasoning`)의 `{-@ ... @-}` 정제 타입 명세를 LiquidHaskell로 검증한다. 각 패키지의 cabal 플래그 `liquid`(기본 꺼짐)가 플러그인을 켜고, `cabal.project.liquid`가 이 플래그를 켠 별도 구성을 `dist-newstyle/liquid`에 빌드하므로 일반 빌드와 릴리스 바이너리는 LiquidHaskell과 z3에 의존하지 않는다. 버전은 `cabal.project.liquid.freeze`에 고정돼 있다.
+
+```bash
+make verify
+```
+
+지금 증명하는 성질: 수리 시도 횟수는 1 이상이고 한도(1–5)를 넘지 않는다(`Reasoning.Repair`), 로그인과 턴 상태 기계의 종료 상태는 어떤 신호에도 바뀌지 않는다(`Identity.SignIn` · `Chat.Turn`), 검증을 통과한 질문 목록은 1–16개다(`Chat.Interaction`), UTF-8 폭은 1–4바이트다(`Reasoning.Policy`). GHC가 이미 패턴 완전성을 검사하므로 LiquidHaskell의 전역성 검사가 오탐을 내는 모듈은 `--no-totality`로, 종료성을 증명하지 못한 `Reasoning.ProjectCheck.plain`은 `lazy`로 표시했다.
 
 ## 실행 방법
 
@@ -79,9 +92,10 @@ make run
 
 | 타깃 | 동작 |
 | --- | --- |
-| `make all` | `clean` → `format` → `lint` → `build` → `test` |
+| `make all` | `clean` → `format` → `lint` → `build` → `verify` → `test` |
 | `make install` | 패키지 색인 갱신과 의존성 빌드 |
 | `make build` | `cabal build all --enable-tests --enable-benchmarks` |
+| `make verify` | LiquidHaskell로 도메인 패키지의 정제 타입 검증 |
 | `make test` | `cabal test all --test-show-details=direct` |
 | `make run` | TUI 실행 |
 | `make format` | `fourmolu --mode inplace` |
@@ -98,7 +112,7 @@ make run
 scripts/release.sh
 ```
 
-`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `packages/main/haskell-agent.cabal`의 버전을 쓴다.
+`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `packages/main/haskell-agent.cabal`의 버전을 쓴다. `--skip-verify`는 LiquidHaskell 검증을 건너뛴다.
 
 ## 사용법
 
@@ -162,6 +176,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 
 - [GHCup](https://www.haskell.org/ghcup/)으로 설치한 GHC 9.10.3과 cabal 3.12 이상
 - 포맷·린트용 `fourmolu`, `hlint` (스크립트와 `make format` · `make lint`가 쓴다)
+- 형식 검증용 SMT 솔버 `z3` (스크립트와 `make verify`가 쓴다. LiquidHaskell 자체는 cabal이 빌드한다)
 - 쓰려는 제공자의 공식 CLI가 `PATH`에 있어야 한다: `claude`, `codex`, `agy`
 - 대화형 터미널(TTY). macOS와 Linux를 지원한다(`unix` 패키지에 의존하므로 Windows는 지원하지 않는다).
 
@@ -173,7 +188,7 @@ make install
 
 `cabal update`와 `cabal build all --only-dependencies --enable-tests --enable-benchmarks`를 실행해 의존성을 빌드한다. 버전은 `cabal.project.freeze`에 고정돼 있다.
 
-의존성 설치부터 포맷·린트·빌드·테스트·실행까지 한 번에 하려면 스크립트를 쓴다.
+의존성 설치부터 포맷·린트·빌드·LiquidHaskell 검증·테스트·실행까지 한 번에 하려면 스크립트를 쓴다. PowerShell 7 이상에서는 같은 일을 하는 `scripts/run.ps1`을 쓴다(옵션은 `-InstallTools` · `-SkipInstall` · `-SkipVerify` · `-SkipRun`).
 
 ```bash
 scripts/run.sh
@@ -181,10 +196,22 @@ scripts/run.sh
 
 | 옵션 | 동작 |
 | --- | --- |
+| `--install-tools` | 없는 도구를 먼저 설치한다: GHC · cabal(ghcup), `fourmolu` · `hlint`(cabal), `z3`(시스템 패키지 관리자, sudo를 물을 수 있다) |
 | `--skip-install` | 패키지 색인 갱신과 의존성 빌드를 건너뛴다 |
+| `--skip-verify` | LiquidHaskell 검증을 건너뛴다 |
 | `--skip-run` | 테스트까지만 하고 TUI를 열지 않는다 |
 
-스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나 `fourmolu` · `hlint`가 없으면 중단한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다.
+스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나 `fourmolu` · `hlint` · `z3`가 없으면 중단한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다. Windows에서 `run.ps1`은 `unix` 패키지가 필요 없는 패키지만 빌드·검증·테스트하고 TUI는 열지 않는다(`-Portable`로 다른 OS에서도 같은 범위로 돌릴 수 있다).
+
+### 형식 검증 (LiquidHaskell)
+
+순수 도메인 패키지(`kernel` · `identity` · `chat` · `reasoning`)의 `{-@ ... @-}` 정제 타입 명세를 LiquidHaskell로 검증한다. 각 패키지의 cabal 플래그 `liquid`(기본 꺼짐)가 플러그인을 켜고, `cabal.project.liquid`가 이 플래그를 켠 별도 구성을 `dist-newstyle/liquid`에 빌드하므로 일반 빌드와 릴리스 바이너리는 LiquidHaskell과 z3에 의존하지 않는다. 버전은 `cabal.project.liquid.freeze`에 고정돼 있다.
+
+```bash
+make verify
+```
+
+지금 증명하는 성질: 수리 시도 횟수는 1 이상이고 한도(1–5)를 넘지 않는다(`Reasoning.Repair`), 로그인과 턴 상태 기계의 종료 상태는 어떤 신호에도 바뀌지 않는다(`Identity.SignIn` · `Chat.Turn`), 검증을 통과한 질문 목록은 1–16개다(`Chat.Interaction`), UTF-8 폭은 1–4바이트다(`Reasoning.Policy`). GHC가 이미 패턴 완전성을 검사하므로 LiquidHaskell의 전역성 검사가 오탐을 내는 모듈은 `--no-totality`로, 종료성을 증명하지 못한 `Reasoning.ProjectCheck.plain`은 `lazy`로 표시했다.
 
 ## 실행 방법
 
@@ -210,9 +237,10 @@ make run
 
 | 타깃 | 동작 |
 | --- | --- |
-| `make all` | `clean` → `format` → `lint` → `build` → `test` |
+| `make all` | `clean` → `format` → `lint` → `build` → `verify` → `test` |
 | `make install` | 패키지 색인 갱신과 의존성 빌드 |
 | `make build` | `cabal build all --enable-tests --enable-benchmarks` |
+| `make verify` | LiquidHaskell로 도메인 패키지의 정제 타입 검증 |
 | `make test` | `cabal test all --test-show-details=direct` |
 | `make run` | TUI 실행 |
 | `make format` | `fourmolu --mode inplace` |
@@ -229,7 +257,7 @@ make run
 scripts/release.sh
 ```
 
-`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `packages/main/haskell-agent.cabal`의 버전을 쓴다.
+`-O2`로 릴리스 바이너리를 빌드해 `dist/`에 `.tar.gz` 번들과 `SHA256SUMS`, 그리고 설치 파일을 만든다. `--target`으로 종류를 고른다: `auto`(기본), `macos`(.pkg), `deb`, `rpm`, `linux`(.deb + .rpm), `none`(번들만). `--version`으로 버전을 지정하고, 생략하면 `packages/main/haskell-agent.cabal`의 버전을 쓴다. `--skip-verify`는 LiquidHaskell 검증을 건너뛴다.
 
 ## 사용법
 
@@ -455,12 +483,13 @@ cabal **워크스페이스(모노레포)** 다. 바운디드 컨텍스트와 Cle
 .
 ├── cabal.project                워크스페이스 구성원, -Werror, 테스트 활성화
 ├── cabal.project.freeze         의존성 버전 고정
+├── cabal.project.liquid(.freeze) LiquidHaskell 검증용 구성과 버전 고정
 ├── Makefile
 ├── fourmolu.yaml · .hlint.yaml  포맷 · 린트 설정
 ├── docs/design.md               설계 문서
-├── scripts/                     run.sh · release.sh · common.sh(공용 함수)
+├── scripts/                     run.sh · run.ps1 · release.sh · common.sh(공용 함수)
 ├── bench/                       패키지 haskell-agent-bench: 성능 측정 (make bench)
-├── tests/architecture/          패키지 haskell-agent-architecture: 의존성 방향 · 순수성 · 주석 금지 규칙 검사
+├── tests/architecture/          패키지 haskell-agent-architecture: 의존성 방향 · 순수성 · 주석 금지(`{-@ @-}` 명세 제외) 규칙 검사
 └── packages/
     ├── kernel/                  haskell-agent-kernel          공유 커널: Provider, Error, Event, ToolActivity, VerificationActivity
     ├── identity/                haskell-agent-identity        "계정" 컨텍스트: AuthStatus, LoginPolicy, Model, SignIn
@@ -593,7 +622,7 @@ make test
 | application | 가짜 역할 구현으로 컨텍스트를 검증한다 |
 | infrastructure | 시나리오를 재생하는 가짜 런타임 실행 파일(`packages/infrastructure/fake/Main.hs`)로 통합 테스트한다 |
 | presentation | 명령 파싱, 편집기, `App.update`, `View.render` 순수 테스트. 줄바꿈 캐시는 QuickCheck 2,000건으로 검증한다 |
-| architecture | 워크스페이스 구성, 의존성 방향, 순수성, export 목록, 주석 금지 규칙 검사 |
+| architecture | 워크스페이스 구성, 의존성 방향, 순수성, export 목록, 주석 금지(`{-@ @-}` 명세 제외) 규칙 검사 |
 
 실제 계정을 쓰는 확인은 `make run`으로 TUI를 열어 `/login`과 메시지 전송을 직접 해 본다.
 
@@ -792,12 +821,13 @@ cabal **워크스페이스(모노레포)** 다. 바운디드 컨텍스트와 Cle
 .
 ├── cabal.project                워크스페이스 구성원, -Werror, 테스트 활성화
 ├── cabal.project.freeze         의존성 버전 고정
+├── cabal.project.liquid(.freeze) LiquidHaskell 검증용 구성과 버전 고정
 ├── Makefile
 ├── fourmolu.yaml · .hlint.yaml  포맷 · 린트 설정
 ├── docs/design.md               설계 문서
-├── scripts/                     run.sh · release.sh · common.sh(공용 함수)
+├── scripts/                     run.sh · run.ps1 · release.sh · common.sh(공용 함수)
 ├── bench/                       패키지 haskell-agent-bench: 성능 측정 (make bench)
-├── tests/architecture/          패키지 haskell-agent-architecture: 의존성 방향 · 순수성 · 주석 금지 규칙 검사
+├── tests/architecture/          패키지 haskell-agent-architecture: 의존성 방향 · 순수성 · 주석 금지(`{-@ @-}` 명세 제외) 규칙 검사
 └── packages/
     ├── kernel/                  haskell-agent-kernel          공유 커널: Provider, Error, Event, ToolActivity, VerificationActivity
     ├── identity/                haskell-agent-identity        "계정" 컨텍스트: AuthStatus, LoginPolicy, Model, SignIn
@@ -930,7 +960,7 @@ make test
 | application | 가짜 역할 구현으로 컨텍스트를 검증한다 |
 | infrastructure | 시나리오를 재생하는 가짜 런타임 실행 파일(`packages/infrastructure/fake/Main.hs`)로 통합 테스트한다 |
 | presentation | 명령 파싱, 편집기, `App.update`, `View.render` 순수 테스트. 줄바꿈 캐시는 QuickCheck 2,000건으로 검증한다 |
-| architecture | 워크스페이스 구성, 의존성 방향, 순수성, export 목록, 주석 금지 규칙 검사 |
+| architecture | 워크스페이스 구성, 의존성 방향, 순수성, export 목록, 주석 금지(`{-@ @-}` 명세 제외) 규칙 검사 |
 
 실제 계정을 쓰는 확인은 `make run`으로 TUI를 열어 `/login`과 메시지 전송을 직접 해 본다.
 

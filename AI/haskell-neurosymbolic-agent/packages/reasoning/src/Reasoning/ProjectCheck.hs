@@ -82,6 +82,7 @@ toText command = Text.unwords (command.executable : command.parameters)
 finalByte :: Char -> Bool
 finalByte character = character >= '@' && character <= '~'
 
+{-@ lazy plain @-}
 plain :: Text -> Text
 plain text = case Text.breakOn "\ESC" text of
   (before, rest)

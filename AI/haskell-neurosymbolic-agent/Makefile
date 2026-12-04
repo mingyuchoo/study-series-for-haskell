@@ -1,9 +1,11 @@
-.PHONY: all install clean format lint doc build test coverage bench repl run
+.PHONY: all install clean format lint doc build verify test coverage bench repl run
 
 EXECUTABLE := haskell-agent
 SOURCES := packages tests bench
+LIQUID := --project-file cabal.project.liquid --builddir dist-newstyle/liquid
+VERIFIED := lib:haskell-agent-kernel lib:haskell-agent-identity lib:haskell-agent-chat lib:haskell-agent-reasoning
 
-all: clean format lint build test
+all: clean format lint build verify test
 
 install:
 	cabal update
@@ -23,6 +25,9 @@ doc:
 
 build:
 	cabal build all --enable-tests --enable-benchmarks
+
+verify:
+	cabal build $(LIQUID) $(VERIFIED)
 
 test:
 	cabal test all --test-show-details=direct

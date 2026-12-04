@@ -1,3 +1,4 @@
+{-@ LIQUID "--no-totality" @-}
 module Identity.SignIn
   ( SignIn (..)
   , Signal (..)
@@ -54,6 +55,15 @@ settle status = either Failed SignedIn (accept status)
 offer :: Text -> Maybe Text -> (SignIn, [Event])
 offer url code = (LinkShown {url, code}, [Event.Authorization {url, code}])
 
+{-@ measure concluded :: SignIn -> Bool
+      concluded AwaitingLink = false
+      concluded (LinkShown shown offered) = false
+      concluded Verifying = false
+      concluded (SignedIn status) = true
+      concluded (Failed failure) = true
+  @-}
+
+{-@ step :: state:SignIn -> Signal -> ({v:SignIn | concluded state => v == state}, [Event]) @-}
 step :: SignIn -> Signal -> (SignIn, [Event])
 step state signal = case (state, signal) of
   (SignedIn _, _) -> (state, [])

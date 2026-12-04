@@ -18,9 +18,11 @@ import Data.Text.Read qualified as Read
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 
+{-@ newtype Limit = Limit {granted :: {v:Int | 1 <= v && v <= 5}} @-}
 newtype Limit = Limit Int
   deriving stock (Eq, Show)
 
+{-@ data Repair = Resting | Mending {mended :: {v:Int | 1 <= v}} @-}
 data Repair
   = Resting
   | Mending {attempt :: Int}
@@ -39,12 +41,18 @@ data Outcome
   | Unchanged {attempts :: Int}
   deriving stock (Eq, Show)
 
+{-@ data Move
+      = Ask {asked :: {v:Int | 1 <= v}, ceiling :: {v:Int | asked <= v}}
+      | Stop {reached :: Outcome}
+      | Wait
+  @-}
 data Move
   = Ask {attempt :: Int, limit :: Int}
   | Stop Outcome
   | Wait
   deriving stock (Eq, Show)
 
+{-@ maxAttempts :: {v:Int | v == 5} @-}
 maxAttempts :: Int
 maxAttempts = 5
 
@@ -60,6 +68,7 @@ admit text = case Read.decimal (Text.strip text) of
         Right (Limit (fromInteger count))
   _ -> Left refusal
 
+{-@ allowed :: Limit -> {v:Int | 1 <= v && v <= 5} @-}
 allowed :: Limit -> Int
 allowed (Limit count) = count
 
@@ -67,7 +76,7 @@ idle :: Repair
 idle = Resting
 
 step :: Limit -> Repair -> Signal -> (Repair, Move)
-step (Limit limit) state signal = case (state, signal) of
+step granted state signal = case (state, signal) of
   (_, Halted) -> (Resting, Wait)
   (Resting, Broke) -> (Mending {attempt = 1}, Ask {attempt = 1, limit})
   (Mending {attempt}, Broke)
@@ -76,6 +85,8 @@ step (Limit limit) state signal = case (state, signal) of
   (Mending {attempt}, Fixed) -> (Resting, Stop Repaired {attempts = attempt})
   (Mending {attempt}, Stalled) -> (Resting, Stop Unchanged {attempts = attempt})
   (Resting, _) -> (Resting, Wait)
+  where
+    limit = allowed granted
 
 request :: Int -> Int -> Text
 request attempt limit =

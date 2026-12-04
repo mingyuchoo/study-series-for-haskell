@@ -132,9 +132,11 @@ maxDefinitionsBytes = 16 * 1024
 maxProofBytes :: Int
 maxProofBytes = 64 * 1024
 
+{-@ formalizationAttempts :: {v:Int | v == 2} @-}
 formalizationAttempts :: Int
 formalizationAttempts = 2
 
+{-@ proofAttempts :: {v:Int | v == 3} @-}
 proofAttempts :: Int
 proofAttempts = 3
 
@@ -195,6 +197,7 @@ describe = \case
     "The Lean code block used text that is not allowed here: "
       <> Text.intercalate ", " found
 
+{-@ width :: Char -> {v:Int | 1 <= v && v <= 4} @-}
 width :: Char -> Int
 width character
   | code < 0x80 = 1
