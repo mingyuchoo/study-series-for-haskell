@@ -73,7 +73,7 @@ make run
 - 실행 중에는 `/cd DIRECTORY`로 바꾼다(상대 경로는 지금의 작업 디렉터리 기준). 런타임의 세션은 디렉터리에 묶여 있으므로 바꾸면 새 세션이 시작된다. `/cd`만 치면 지금의 작업 디렉터리를 보여 준다.
 - 지금의 작업 디렉터리는 화면 맨 위 헤더 끝에 항상 보인다(길면 앞부분을 `…`로 줄인다). `/cd pro`까지 치고 Tab을 누르면 디렉터리 이름이 완성된다. `.`으로 시작하는 숨은 디렉터리는 `.`을 쳤을 때만 후보에 나온다.
 - 런타임 프로세스, `/check` 명령, `/property` 테스트가 모두 이 디렉터리에서 실행되고, 질문 이력의 `cwd`에도 이 값이 남는다.
-- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`, `/mode`)이 정한다.
+- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission`, `/sandbox`, `/mode`)이 정한다.
 
 ### Make 타깃
 
@@ -114,7 +114,7 @@ scripts/release.sh
 | | `/cd [DIRECTORY]` | 작업 디렉터리 변경 (새 세션 시작). 경로가 없으면 지금의 작업 디렉터리 표시 |
 | | `/format markdown\|org` | 답변 문법과 구문 강조 방식 (새 세션 시작, 기본 `markdown`) |
 | Model | `/models`, `/model [ID]` | 모델 목록, 모델 지정 (ID가 없으면 기본 모델) |
-| Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
+| Permissions | `/permission default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
 | | `/mode default\|accept-edits\|auto\|plan` | Antigravity 전용: 묻지 않고 승인할 범위 (기본 `default`). `default`는 편집과 명령 전에 묻고, `accept-edits`는 작업 공간의 파일 편집을 묻지 않고, `auto`는 편집과 안전한 명령을 승인하고 되돌릴 수 없는 일만 묻고, `plan`은 실행 전에 계획부터 세운다 |
@@ -204,7 +204,7 @@ make run
 - 실행 중에는 `/cd DIRECTORY`로 바꾼다(상대 경로는 지금의 작업 디렉터리 기준). 런타임의 세션은 디렉터리에 묶여 있으므로 바꾸면 새 세션이 시작된다. `/cd`만 치면 지금의 작업 디렉터리를 보여 준다.
 - 지금의 작업 디렉터리는 화면 맨 위 헤더 끝에 항상 보인다(길면 앞부분을 `…`로 줄인다). `/cd pro`까지 치고 Tab을 누르면 디렉터리 이름이 완성된다. `.`으로 시작하는 숨은 디렉터리는 `.`을 쳤을 때만 후보에 나온다.
 - 런타임 프로세스, `/check` 명령, `/property` 테스트가 모두 이 디렉터리에서 실행되고, 질문 이력의 `cwd`에도 이 값이 남는다.
-- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`, `/mode`)이 정한다.
+- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission`, `/sandbox`, `/mode`)이 정한다.
 
 ### Make 타깃
 
@@ -245,7 +245,7 @@ scripts/release.sh
 | | `/cd [DIRECTORY]` | 작업 디렉터리 변경 (새 세션 시작). 경로가 없으면 지금의 작업 디렉터리 표시 |
 | | `/format markdown\|org` | 답변 문법과 구문 강조 방식 (새 세션 시작, 기본 `markdown`) |
 | Model | `/models`, `/model [ID]` | 모델 목록, 모델 지정 (ID가 없으면 기본 모델) |
-| Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
+| Permissions | `/permission default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
 | | `/mode default\|accept-edits\|auto\|plan` | Antigravity 전용: 묻지 않고 승인할 범위 (기본 `default`). `default`는 편집과 명령 전에 묻고, `accept-edits`는 작업 공간의 파일 편집을 묻지 않고, `auto`는 편집과 안전한 명령을 승인하고 되돌릴 수 없는 일만 묻고, `plan`은 실행 전에 계획부터 세운다 |
@@ -517,7 +517,8 @@ cabal test haskell-agent-reasoning
 | `Chat.Turn` | chat | 턴 상태 머신 (`Streaming` → `Completed \| Failed`) |
 | `Protocol.ClaudeTurn` / `CodexTurn` / `AntigravityTurn` | protocol | 제공자별 턴 상태 머신. 와이어 메시지를 도메인 신호로 번역한다 |
 | `Protocol.ClaudeProtocol` / `CodexProtocol` / `AntigravityProtocol` | protocol | JSON 인코딩 · 디코딩 |
-| `Application.Roles.*` | application | `AccountKeeper m`, `Agent m`, `Operator m`, `Authorizer m` 역할 레코드 |
+| `Application.Roles.*` | application | `AccountKeeper m`, `Agent m`, `Operator m`, `Authorizer m`, `Shell m`, `Navigator m`, `Chronicle m` 역할 레코드 |
+| `Application.Contexts.RunCommand` · `ChangeDirectory` · `KeepHistory` | application | `!명령` · `/shell`, `/cd`와 Tab 완성, 질문 이력을 각각 `Shell` · `Navigator` · `Chronicle` 역할로 수행한다. 이력을 남길지는 `Keeping`(`Kept` · `Forgotten`)이 정한다 |
 | `Application.Contexts.*` | application | 유스케이스: `SignIn.run`, `ManageAccount.{status,logout,models}`, `TakeTurn.run` |
 | `Application.Operation` | application | 작업 수명주기 (`Idle` → `Running` ⇄ `Asking`) |
 | `Application.Settings` | application | 명령줄 인자와 환경 변수를 실행 설정 값으로 해석(순수). 조합 루트는 읽어서 넘기기만 한다 |
@@ -532,7 +533,7 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Protocol.WorkPath` | protocol | 요청한 작업 디렉터리의 경로 계산(순수): `~`와 상대 경로를 푼다 |
-| `Infrastructure.WorkDirectory` | infrastructure | `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
+| `Infrastructure.WorkDirectory` | infrastructure | `Navigator IO` 구현: `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
 | `Infrastructure.Shell` | infrastructure | `!명령`을 `/bin/sh -c`로 실행해 출력 줄을 넘겨주고 종료 상태를 돌려준다. `/shell`용으로 사용자의 셸을 터미널에 직접 붙여 실행한다 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
@@ -545,6 +546,8 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 작업 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])`. 메시지를 아래 모듈로 나눠 보내는 진입점이고, 바깥에서는 이 모듈만 쓴다 |
 | `Presentation.Model` | presentation | UI 상태 머신의 타입(`Model`·`Message`·`Action`·`Phase`·`Dialog`)과 기본 연산(알림 추가, 작업 시작) |
+| `Presentation.Composer` | presentation | 입력 줄 상태(편집기 · 이력 · 이력 위치 · 마지막으로 지운 텍스트)와 그 전이 |
+| `Presentation.Inspection` | presentation | 검사 · 수리 상태(검사 명령, 이번 턴에 고친 파일, 검사 빚, 보고, 수리 루프)와 그 전이 |
 | `Presentation.Input` | presentation | 키·붙여넣기·휠 → 편집, 이력, 스크롤, 제출 |
 | `Presentation.Execute` | presentation | 명령 실행: 세션·제공자·권한 설정, 메시지 전송, 작업 디렉터리 변경 |
 | `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |
@@ -849,7 +852,8 @@ cabal test haskell-agent-reasoning
 | `Chat.Turn` | chat | 턴 상태 머신 (`Streaming` → `Completed \| Failed`) |
 | `Protocol.ClaudeTurn` / `CodexTurn` / `AntigravityTurn` | protocol | 제공자별 턴 상태 머신. 와이어 메시지를 도메인 신호로 번역한다 |
 | `Protocol.ClaudeProtocol` / `CodexProtocol` / `AntigravityProtocol` | protocol | JSON 인코딩 · 디코딩 |
-| `Application.Roles.*` | application | `AccountKeeper m`, `Agent m`, `Operator m`, `Authorizer m` 역할 레코드 |
+| `Application.Roles.*` | application | `AccountKeeper m`, `Agent m`, `Operator m`, `Authorizer m`, `Shell m`, `Navigator m`, `Chronicle m` 역할 레코드 |
+| `Application.Contexts.RunCommand` · `ChangeDirectory` · `KeepHistory` | application | `!명령` · `/shell`, `/cd`와 Tab 완성, 질문 이력을 각각 `Shell` · `Navigator` · `Chronicle` 역할로 수행한다. 이력을 남길지는 `Keeping`(`Kept` · `Forgotten`)이 정한다 |
 | `Application.Contexts.*` | application | 유스케이스: `SignIn.run`, `ManageAccount.{status,logout,models}`, `TakeTurn.run` |
 | `Application.Operation` | application | 작업 수명주기 (`Idle` → `Running` ⇄ `Asking`) |
 | `Application.Settings` | application | 명령줄 인자와 환경 변수를 실행 설정 값으로 해석(순수). 조합 루트는 읽어서 넘기기만 한다 |
@@ -864,7 +868,7 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Protocol.WorkPath` | protocol | 요청한 작업 디렉터리의 경로 계산(순수): `~`와 상대 경로를 푼다 |
-| `Infrastructure.WorkDirectory` | infrastructure | `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
+| `Infrastructure.WorkDirectory` | infrastructure | `Navigator IO` 구현: `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
 | `Infrastructure.Shell` | infrastructure | `!명령`을 `/bin/sh -c`로 실행해 출력 줄을 넘겨주고 종료 상태를 돌려준다. `/shell`용으로 사용자의 셸을 터미널에 직접 붙여 실행한다 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
@@ -877,6 +881,8 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 작업 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])`. 메시지를 아래 모듈로 나눠 보내는 진입점이고, 바깥에서는 이 모듈만 쓴다 |
 | `Presentation.Model` | presentation | UI 상태 머신의 타입(`Model`·`Message`·`Action`·`Phase`·`Dialog`)과 기본 연산(알림 추가, 작업 시작) |
+| `Presentation.Composer` | presentation | 입력 줄 상태(편집기 · 이력 · 이력 위치 · 마지막으로 지운 텍스트)와 그 전이 |
+| `Presentation.Inspection` | presentation | 검사 · 수리 상태(검사 명령, 이번 턴에 고친 파일, 검사 빚, 보고, 수리 루프)와 그 전이 |
 | `Presentation.Input` | presentation | 키·붙여넣기·휠 → 편집, 이력, 스크롤, 제출 |
 | `Presentation.Execute` | presentation | 명령 실행: 세션·제공자·권한 설정, 메시지 전송, 작업 디렉터리 변경 |
 | `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |

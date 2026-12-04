@@ -4,9 +4,12 @@ module Presentation.Pane
   , Run (..)
   , Pane (..)
   , Split (..)
+  , Visibility (..)
+  , Opening (..)
   , start
   , begin
   , reveal
+  , hide
   , append
   , finish
   , feed
@@ -70,8 +73,18 @@ data Run = Run
 data Pane = Pane
   { runs :: [Run]
   , offset :: Int
-  , shown :: Bool
+  , visibility :: Visibility
   }
+  deriving stock (Eq, Show)
+
+data Visibility
+  = Hidden
+  | Shown
+  deriving stock (Eq, Show)
+
+data Opening
+  = Manual
+  | Automatic
   deriving stock (Eq, Show)
 
 data Split
@@ -109,11 +122,14 @@ begin origin command earlier =
   Pane
     { runs = take maxRuns (fresh origin command : maybe [] (.runs) earlier)
     , offset = 0
-    , shown = maybe False (.shown) earlier
+    , visibility = maybe Hidden (.visibility) earlier
     }
 
 reveal :: Pane -> Pane
-reveal pane = pane {shown = True}
+reveal pane = pane {visibility = Shown}
+
+hide :: Pane -> Pane
+hide pane = pane {visibility = Hidden}
 
 start :: Text -> Maybe Pane -> Pane
 start command = reveal . begin User command
@@ -198,7 +214,9 @@ record key status whole = onAgent key finished
       Nothing -> (settled run) {status}
 
 toggle :: Pane -> Pane
-toggle pane = pane {shown = not pane.shown}
+toggle pane = case pane.visibility of
+  Shown -> hide pane
+  Hidden -> reveal pane
 
 state :: Status -> Text
 state = \case
@@ -294,8 +312,8 @@ report run = case (run.origin, run.status) of
 split :: (Int, Int) -> Maybe Pane -> Split
 split (columns, rows) = \case
   Just pane
-    | pane.shown && columns >= minSideColumns -> Side (columns * 2 `div` 5)
-    | pane.shown -> Below (max 3 ((rows - 3) `div` 3))
+    | pane.visibility == Shown && columns >= minSideColumns -> Side (columns * 2 `div` 5)
+    | pane.visibility == Shown -> Below (max 3 ((rows - 3) `div` 3))
   _ -> Whole
 
 beside :: Int -> Int -> Int

@@ -98,10 +98,13 @@ tests =
       let agent = Pane.begin (Pane.Agent "a") "ls" Nothing
           user = Pane.start "make" (Just agent)
           later = Pane.begin (Pane.Agent "b") "pwd" (Just (Pane.toggle user))
-      assertEqual "agent" False agent.shown
-      assertEqual "user" True user.shown
-      assertEqual "kept hidden" False later.shown
-      assertEqual "kept shown" True (Pane.begin (Pane.Agent "b") "pwd" (Just user)).shown
+      assertEqual "agent" Pane.Hidden agent.visibility
+      assertEqual "user" Pane.Shown user.visibility
+      assertEqual "kept hidden" Pane.Hidden later.visibility
+      assertEqual
+        "kept shown"
+        Pane.Shown
+        (Pane.begin (Pane.Agent "b") "pwd" (Just user)).visibility
   , testCase "only a failed command of the user is reported to the agent" $ do
       let pane = filled (["----", "src/Main.hs:3: error"] <> numbered 30)
           reportOf status = Pane.current (Pane.finish status pane) >>= Pane.report

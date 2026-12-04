@@ -7,8 +7,11 @@ module Presentation.App
   , Reply (..)
   , Focus (..)
   , Chord (..)
+  , remembered
   , area
   , Model (..)
+  , Composer (..)
+  , Inspection (..)
   , Message (..)
   , Action (..)
   , start
@@ -26,8 +29,6 @@ import Chat.Completion qualified as Completion
 import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
 import Chat.Prompt qualified as Prompt
-import Data.List (nub)
-import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Identity.AuthStatus (AuthStatus)
@@ -41,18 +42,20 @@ import Kernel.Provider qualified as Provider
 import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.Checks qualified as Checks
-import Presentation.Command qualified as Command
+import Presentation.Composer qualified as Composer
 import Presentation.Console qualified as Console
 import Presentation.Dialog (dialogView)
 import Presentation.Dialog qualified as Dialog
-import Presentation.Editor qualified as Editor
 import Presentation.Execute qualified as Execute
 import Presentation.Input qualified as Input
+import Presentation.Inspection qualified as Inspection
 import Presentation.Layout qualified as Layout
 import Presentation.Model
+import Presentation.Pane qualified as Pane
 import Presentation.Render qualified as Render
 import Presentation.ToolNames qualified as ToolNames
 import Presentation.Transcript qualified as Transcript
+import Reasoning.Claim qualified as Claim
 import Reasoning.Repair qualified as Repair
 
 start :: Provider -> Text -> Layout.Map -> (Int, Int) -> (Model, [Action])
@@ -69,26 +72,13 @@ start provider directory layoutMap size =
             [Transcript.Notice greeting, Transcript.Notice (workingIn directory)]
       , layoutMap
       , pane = Nothing
-      , paneAuto = True
+      , opening = Pane.Automatic
       , focus = OnInput
       , chord = NoChord
-      , killed = Text.empty
       , reply = Silent
       , names = ToolNames.empty
-      , editor = Editor.empty
-      , history = []
-      , recall = Nothing
-      , proved = Nothing
-      , checking = Command.CheckStated
-      , check = Nothing
-      , runner = Nothing
-      , touched = False
-      , changed = []
-      , owed = False
-      , briefing = Nothing
-      , mending = Nothing
-      , repair = Repair.idle
-      , mend = Nothing
+      , composer = Composer.initial
+      , inspection = Inspection.initial
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -120,17 +110,17 @@ showTool model reported = case Layout.replaceTool closed.transcript resolved.id 
     line = Render.tool resolved
     ran = resolved {ToolActivity.output = reported.output}
     closed =
-      model
+      (inspected model (Inspection.noted altering edited))
         { names
         , reply = closeReply model.reply
-        , touched = model.touched || altering
-        , changed
         }
     finished = reported.status == ToolActivity.Completed
-    altering = finished && ToolActivity.alters resolved
-    changed
-      | finished = nub (model.changed <> ToolActivity.edited resolved)
-      | otherwise = model.changed
+    altering
+      | finished && ToolActivity.alters resolved = Inspection.Altered
+      | otherwise = Inspection.Unaltered
+    edited
+      | finished = ToolActivity.edited resolved
+      | otherwise = []
 
 agentEvent :: Model -> Event -> Model
 agentEvent model = \case
@@ -158,29 +148,25 @@ authResult model provider = \case
 turnFinished :: Model -> Either Error (Conversation, Completion) -> Model
 turnFinished model = \case
   Right (conversation, completion)
-    | owed -> listed shown
+    | Inspection.owes model.inspection == Inspection.CheckDue -> listed shown
     | otherwise -> Checks.repaired shown Repair.Stalled
     where
       streamed = model.reply /= Silent
-      owed = model.touched && isJust model.check
       answered =
-        model
+        (inspected model Inspection.answered)
           { conversation
           , reply = closeReply model.reply
-          , owed
-          , touched = False
-          , changed = []
           }
       shown
         | streamed || Text.null completion.text = answered
         | otherwise =
             push answered (Transcript.Assistant (options model).replyFormat completion.text)
-      listed current = case model.changed of
+      listed current = case model.inspection.changed of
         [] -> current
         paths -> notice current ("Files changed in this turn: " <> Render.files paths)
   Left reason ->
     reportError
-      (halted model) {reply = closeReply model.reply, touched = False, changed = []}
+      (inspected (halted model) Inspection.rested) {reply = closeReply model.reply}
       reason
 
 resized :: Model -> (Int, Int) -> Model
@@ -192,7 +178,7 @@ update model = \case
   Pasted text -> (Input.pasted model text, [])
   Wheel rows place -> (Input.wheel model rows place, [])
   HistoryLoaded provider items
-    | provider == model.provider -> (model {history = items, recall = Nothing}, [])
+    | provider == model.provider -> (composed model (Composer.loaded items), [])
     | otherwise -> (model, [])
   HistoryFailed reason -> (failure model reason, [])
   Resized columns rows -> (resized model (columns, rows), [])
@@ -220,11 +206,21 @@ update model = \case
   ShellOutput line -> (Console.output model line, [])
   ShellFinished result -> (Console.finished model result, [])
   ShellClosed result -> (Console.closed model result, [])
-  Finished -> case (model.owed, model.check, model.mend) of
-    (True, Just command, _) ->
-      begin settled {owed = False} "Running the project check" [RunCheck command]
+  Finished -> case (model.inspection.due, model.inspection.check, model.inspection.mend) of
+    (Inspection.CheckDue, Just command, _) ->
+      begin
+        (inspected settled Inspection.settled)
+        "Running the project check"
+        [RunCheck command]
     (_, Just command, Just (attempt, limit)) -> Checks.mended settled command attempt limit
-    _ -> ((halted settled) {phase = Idle, owed = False}, [])
+    _ -> ((inspected (halted settled) Inspection.settled) {phase = Idle}, [])
     where
       closed = Dialog.closeDialog model
       settled = closed {reply = closeReply closed.reply}
+
+remembered :: Action -> Maybe (Conversation, Text)
+remembered = \case
+  SendTurn conversation text _ _ -> Just (conversation, text)
+  TestProperty conversation _ claim -> Just (conversation, "/property " <> Claim.toText claim)
+  VerifyClaim conversation claim -> Just (conversation, "/prove " <> Claim.toText claim)
+  _ -> Nothing

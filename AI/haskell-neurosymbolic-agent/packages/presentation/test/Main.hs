@@ -4,7 +4,9 @@ import AnsiTest qualified
 import AppTest qualified
 import ApprovalTest qualified
 import CommandTest qualified
+import ComposerTest qualified
 import EditorTest qualified
+import InspectionTest qualified
 import LayoutTest qualified
 import MarkdownTest qualified
 import OrgTest qualified
@@ -27,6 +29,8 @@ main =
       , testGroup "approval" ApprovalTest.tests
       , testGroup "command" CommandTest.tests
       , testGroup "editor" EditorTest.tests
+      , testGroup "composer" ComposerTest.tests
+      , testGroup "inspection" InspectionTest.tests
       , testGroup "path completion" PathCompletionTest.tests
       , testGroup "pane" PaneTest.tests
       , testGroup "ansi" AnsiTest.tests

@@ -17,6 +17,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Graphics.Vty.Input.Events (Key (..), Modifier)
 import Presentation.Approval qualified as Approval
+import Presentation.Composer qualified as Composer
 import Presentation.Editor qualified as Editor
 import Presentation.Model
 import Presentation.Transcript qualified as Transcript
@@ -70,7 +71,9 @@ dialogView model = shown <$> pendingOf model
 closeDialog :: Model -> Model
 closeDialog model = case model.phase of
   Working {activity = current, pending = Just waiting} ->
-    model {phase = Working {activity = current, pending = Nothing}, editor = waiting.draft}
+    (composed model (Composer.put waiting.draft))
+      { phase = Working {activity = current, pending = Nothing}
+      }
   _ -> model
 
 withPending :: Model -> Pending -> Model
@@ -109,11 +112,14 @@ answerQuestion model remaining answers = case remaining of
     [] ->
       respond model (Interaction.Answers (reverse collected)) "Answered the agent's questions"
     _ ->
-      ( withDialog model {editor = Editor.empty} Questions {remaining = rest, answers = collected}
+      ( withDialog
+          (composed model (Composer.put Editor.empty))
+          Questions {remaining = rest, answers = collected}
       , []
       )
     where
-      collected = (question.id, Approval.choice question (Editor.contents model.editor)) : answers
+      collected =
+        (question.id, Approval.choice question (Editor.contents model.composer.editor)) : answers
 
 scrollDialog :: Model -> Pending -> Int -> Model
 scrollDialog model pending pages = scrollDialogLines model pending (pages * dialogCapacity model)
@@ -143,9 +149,8 @@ dialogOf = \case
 
 asked :: Model -> Interaction.Request -> (Model, [Action])
 asked model request =
-  ( model
-      { editor = Editor.empty
-      , asks = serial
+  ( (composed model (Composer.put Editor.empty))
+      { asks = serial
       , phase =
           Working
             { activity = fromMaybe "Answering the agent" (activity model)
@@ -153,7 +158,7 @@ asked model request =
                 Just
                   Pending
                     { dialog = dialogOf request
-                    , draft = model.editor
+                    , draft = model.composer.editor
                     , serial
                     , armed = False
                     , offset = 0

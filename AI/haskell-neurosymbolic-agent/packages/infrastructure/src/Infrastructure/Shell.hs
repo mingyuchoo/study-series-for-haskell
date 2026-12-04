@@ -1,8 +1,12 @@
 module Infrastructure.Shell
-  ( run
+  ( Settings (..)
+  , make
+  , run
   , interactive
   ) where
 
+import Application.Roles.Shell (Shell (Shell))
+import Application.Roles.Shell qualified as Shell
 import Control.Exception (IOException, try)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (ExceptT), runExceptT)
@@ -23,6 +27,20 @@ import System.Process
   , waitForProcess
   , withCreateProcess
   )
+
+data Settings = Settings
+  { cwd :: FilePath
+  , timeout :: Double
+  , program :: FilePath
+  }
+  deriving stock (Eq, Show)
+
+make :: Settings -> Shell IO
+make settings =
+  Shell
+    { run = run settings.cwd settings.timeout
+    , interact = interactive settings.program settings.cwd
+    }
 
 interpreter :: FilePath
 interpreter = "/bin/sh"

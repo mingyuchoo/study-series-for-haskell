@@ -1,5 +1,6 @@
 module SettingsTest (tests) where
 
+import Application.Contexts.KeepHistory qualified as KeepHistory
 import Application.Settings (Settings)
 import Application.Settings qualified as Settings
 import Data.Either (isLeft)
@@ -27,7 +28,7 @@ tests =
       assertEqual "antigravity" "agy" (Settings.executable settings Provider.Antigravity)
       assertEqual "workers" Nothing settings.workers
       assertEqual "check timeout" Nothing settings.checkTimeout
-      assertBool "history" settings.history
+      assertEqual "history" KeepHistory.Kept settings.history
       assertEqual "lean" "lean" settings.leanExecutable
       assertEqual "shell" "/bin/sh" settings.shell
       assertEqual "project" (Right Nothing) settings.leanProject
@@ -75,8 +76,8 @@ tests =
   , testCase "history is only turned off by off" $ do
       off <- parsed [] [("HASKELL_AGENT_HISTORY", "off")]
       other <- parsed [] [("HASKELL_AGENT_HISTORY", "no")]
-      assertBool "off" (not off.history)
-      assertBool "other" other.history
+      assertEqual "off" KeepHistory.Forgotten off.history
+      assertEqual "other" KeepHistory.Kept other.history
   , testCase "a Lean project imports Mathlib unless told otherwise" $ do
       standard <- parsed [] [("HASKELL_AGENT_LEAN_PROJECT", "/lake")]
       chosen <-

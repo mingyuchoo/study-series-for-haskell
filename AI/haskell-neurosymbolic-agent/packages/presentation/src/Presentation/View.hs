@@ -146,8 +146,8 @@ inputLine model width =
   , cursor
   )
   where
-    before = Editor.beforeCursor model.editor
-    after = Text.drop (Text.length before) (Editor.contents model.editor)
+    before = Editor.beforeCursor model.composer.editor
+    after = Text.drop (Text.length before) (Editor.contents model.composer.editor)
     room = max 1 (width - Transcript.textWidth prompt - 1)
     visibleBefore = Transcript.fitLeft before room
     cursor = Transcript.textWidth prompt + Transcript.textWidth visibleBefore

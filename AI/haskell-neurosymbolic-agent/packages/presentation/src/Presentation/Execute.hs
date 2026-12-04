@@ -22,6 +22,7 @@ import Presentation.Checks qualified as Checks
 import Presentation.Command (Command)
 import Presentation.Command qualified as Command
 import Presentation.Console qualified as Console
+import Presentation.Inspection qualified as Inspection
 import Presentation.Model
 import Presentation.Render qualified as Render
 import Presentation.ToolNames qualified as ToolNames
@@ -41,7 +42,7 @@ setPermissionMode model mode =
   providerOnly
     model
     Provider.Claude
-    "/permission-mode"
+    "/permission"
     ( notice
         (withOptions model (options model) {Prompt.claudePermissionMode = mode})
         ("Permission mode: " <> ClaudePermissionMode.toText mode)
@@ -102,7 +103,7 @@ runsOperation = \case
   Command.ShowHelp -> False
   Command.ChangeDirectory Nothing -> False
   Command.TogglePane -> False
-  Command.SetPaneAuto _ -> False
+  Command.SetPaneOpening _ -> False
   Command.ShowProof -> False
   Command.SetChecking _ -> False
   Command.SetCheck _ -> False
@@ -148,7 +149,7 @@ execute model command
       Command.Shell line -> Console.run model line
       Command.OpenShell -> Console.openShell model
       Command.TogglePane -> (Console.toggle model, [])
-      Command.SetPaneAuto enabled -> (Console.setAuto model enabled, [])
+      Command.SetPaneOpening chosen -> (Console.setOpening model chosen, [])
       Command.ChangeDirectory (Just path) ->
         begin model "Changing the working directory" [ChangeDirectory path]
       Command.Resume session ->
@@ -182,17 +183,18 @@ execute model command
 send :: Model -> Text -> (Model, [Action])
 send model text =
   begin
-    (informed (push (halted model) (Transcript.User text)))
+    ( inspected
+        (informed (push (halted model) (Transcript.User text)))
+        (Inspection.briefed Nothing . Inspection.rested)
+    )
       { reply = Silent
-      , touched = False
-      , changed = []
-      , briefing = Nothing
       }
     ("Waiting for " <> Provider.displayName model.provider)
-    [SendTurn model.conversation text model.briefing model.checking]
+    [SendTurn model.conversation text model.inspection.briefing model.inspection.checking]
   where
     informed shown
-      | isJust model.briefing = notice shown "Sent with the result the harness last reported."
+      | isJust model.inspection.briefing =
+          notice shown "Sent with the result the harness last reported."
       | otherwise = shown
 
 directoryChanged :: Model -> Either Error Text -> Model
@@ -202,13 +204,12 @@ directoryChanged model = \case
     | directory == model.directory -> notice model ("Already working in " <> directory)
     | otherwise ->
         notice
-          (halted model)
+          ( inspected
+              (halted model)
+              (Inspection.settled . Inspection.briefed Nothing . Inspection.rested)
+          )
             { directory
             , conversation = Conversation.reset model.conversation
             , names = ToolNames.empty
-            , touched = False
-            , changed = []
-            , owed = False
-            , briefing = Nothing
             }
           (workingIn directory <> "; started a new session.")

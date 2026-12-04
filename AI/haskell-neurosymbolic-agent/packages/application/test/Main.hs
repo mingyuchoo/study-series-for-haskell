@@ -9,6 +9,7 @@ import PropertyTest qualified
 import SettingsTest qualified
 import Test.Tasty (defaultMain, testGroup)
 import VerificationTest qualified
+import WorkspaceTest qualified
 
 main :: IO ()
 main =
@@ -23,4 +24,5 @@ main =
       , testGroup "project check" CheckProjectTest.tests
       , testGroup "property test" PropertyTest.tests
       , testGroup "settings" SettingsTest.tests
+      , testGroup "workspace" WorkspaceTest.tests
       ]

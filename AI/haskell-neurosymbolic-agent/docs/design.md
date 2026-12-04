@@ -70,8 +70,8 @@ haskell-agent/
     │                            AntigravityProtocol AntigravityTurn
     │                            ExecutablePath HistoryLog SystemPromptFile WorkPath(파일·경로의 순수 계산)
     ├── application/             ; DCI: 역할과 컨텍스트. 의존성: kernel identity chat
-    │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer}
-    │                            Contexts/{SignIn,ManageAccount,TakeTurn}
+    │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer,Shell,Navigator,Chronicle}
+    │                            Contexts/{SignIn,ManageAccount,TakeTurn,RunCommand,ChangeDirectory,KeepHistory}
     │                            Operation(작업 수명주기 상태 머신)
     │                            Settings(인자·환경 변수 → 실행 설정, 순수)
     ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
@@ -281,7 +281,24 @@ data Agent m = Agent
   }
 
 newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
+
+data Shell m = Shell
+  { run :: Text -> (Text -> m ()) -> m (Either Error Int)
+  , interact :: m (Either Error Int)
+  }
+
+data Navigator m = Navigator
+  { resolve :: Text -> m (Either Error Text)
+  , subdirectories :: Text -> m [Text]
+  }
+
+data Chronicle m = Chronicle
+  { append :: Maybe Text -> Text -> m (Either Error ())
+  , recent :: m (Either Error [Text])
+  }
 ```
+
+- 셸 · 작업 디렉터리 · 질문 이력도 역할과 컨텍스트를 거친다. `RunCommand`(`Shell`)는 빈 명령을 셸에 넘기지 않고, `ChangeDirectory`(`Navigator`)는 경로 확인과 완성 후보를, `KeepHistory`(`Chronicle`)는 `Keeping = Kept | Forgotten`에 따라 이력을 읽고 쓸지를 정한다. `Settings.history`가 이 `Keeping` 값이다. 조합 루트는 `Infrastructure.Shell.make` · `WorkDirectory.make` · `History.make`로 연기자를 만들어 컨텍스트에 넘길 뿐, 어댑터 함수를 직접 부르지 않는다.
 
 - `Operator.respond`는 **블로킹**이다. 작업 스레드에서 호출되며, 그동안 런타임의 stdout 리더 스레드는 계속 줄을 큐에 넣는다.
 - 어떤 연기자를 쓸지는 조합 루트(`packages/main/app/Main.hs`)만 안다.
@@ -421,7 +438,8 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - 답변 형식은 `Prompt.Options.replyFormat`(`Chat.ReplyFormat`)에 있다. `Prompt.instructions`가 `system-prompt.md` 내용 뒤에 형식 지시문을 이어 붙이고, 세 프로토콜은 `systemPrompt` 대신 이 값을 런타임에 넘긴다. Claude와 Antigravity는 지시문을 대화 첫 요청에만 반영하므로 `/format`은 세션을 새로 시작한다.
 - 4 KiB(`maxHighlightBytes`)를 넘는 줄은 상태를 바꾸지 않고 기본 스타일 한 가지로 그린다. 스트리밍 중 마지막 논리 줄은 매 델타마다 처음부터 다시 강조하므로(닫는 기호가 나중에 오면 앞부분 색이 바뀜) 비용이 줄 길이에 비례하는데, 이 상한 덕분에 긴 한 줄은 예전처럼 마지막 행만 다시 감싼다.
 - `Transcript.Line`은 `[Segment {attr, text}]`이다. 줄바꿈은 바이트 범위(`wrapRanges`)를 계산해 구간을 범위별로 자르므로 색이 행 경계를 넘어 이어진다. 사용자·도구·알림·오류 항목은 구간 하나로 기존 색을 그대로 쓴다.
-- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. 항목 인코딩과 최근 항목 추리기는 순수 `Protocol.HistoryLog`에 있고 `History`는 파일을 열고 읽고 쓰기만 한다. UTC 시각 문자열은 `epochTime` 값을 `HistoryLog.timestamp`가 `time`의 `iso8601Show`로 만든다.
+- `Model`은 응집된 하위 상태 둘을 따로 둔다. `Presentation.Composer`(`editor` · `history` · `recall` · `killed`)는 입력 줄이고, `edit` · `cut` · `sent` · `recalled` · `loaded` · `put`이 그 전이다. `Presentation.Inspection`(`checking` · `check` · `runner` · `alteration` · `changed` · `due` · `briefing` · `mending` · `repair` · `mend` · `proved`)은 검사 · 수리 상태이고, `noted`(도구가 파일을 바꿨음) · `answered`(턴이 끝남: 고친 흔적을 지우고 검사 빚을 정함) · `settled`(검사 빚 청산) · `rested` · `briefed` · `halted`가 그 전이다. 다른 모듈은 `inspected :: Model -> (Inspection -> Inspection) -> Model`과 `composed`로만 고친다. 참 · 거짓 플래그는 뜻이 드러나는 합 타입으로 바꿨다: `Alteration = Unaltered | Altered`(이전 `touched`), `Due = Settled | CheckDue`(이전 `owed`), `Pane.Visibility = Hidden | Shown`(이전 `Pane.shown`), `Pane.Opening = Manual | Automatic`(이전 `paneAuto`, 명령은 `SetPaneOpening`). 조합 루트의 `perform`도 계속 여부를 `Step = Continue | Stop`으로 돌려준다.
+- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `KeepHistory.recall`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `Composer.history`를 바꾼다. 무엇을 이력에 남길지는 순수 함수 `App.remembered :: Action -> Maybe (Conversation, Text)`가 정한다(`SendTurn`은 입력 그대로, `VerifyClaim` · `TestProperty`는 `/prove …` · `/property …`). 조합 루트는 액션을 실행하기 전에 이 값을 `KeepHistory.record`에 넘긴다. 파일 쓰기는 `History.append`가 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. 항목 인코딩과 최근 항목 추리기는 순수 `Protocol.HistoryLog`에 있고 `History`는 파일을 열고 읽고 쓰기만 한다. UTC 시각 문자열은 `epochTime` 값을 `HistoryLog.timestamp`가 `time`의 `iso8601Show`로 만든다.
 - `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
 - `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.
@@ -443,7 +461,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - Emacs 키와 포커스: `Model.focus`(`OnInput` · `OnConversation` · `OnPane`)가 어느 영역이 키를 받는지, `Model.chord`(`NoChord` · `ControlX` · `MetaNext`)가 누르다 만 접두 키를 나타낸다. `Input.key`는 먼저 `chord`를 본다. `ControlX`면 `afterControlX`가 `o`(다음 영역) · `1`/`0`(Pane 닫기) · `C-c`(종료)를 처리하고 그 밖의 키는 접두만 버린다. `MetaNext`면 다음 키에 `MMeta`를 붙여 `dispatch`에 넘기므로 `ESC v`와 `M-v`가 같은 경로를 탄다. 대화상자가 있을 때는 Esc가 종전대로 거절 · 취소다. 실제 포커스는 `Model.area`로 읽는다. 대화상자가 있거나 Pane이 닫혔는데 `OnPane`이면 `OnInput`으로 본다. 그래서 Pane이 닫히는 모든 경로에서 `focus`를 따로 고치지 않아도 된다. 스크롤 키(`C-v` · `M-v` · `M-<` · `M->` · PgUp/PgDn)는 포커스 영역을 대상으로 하되 입력 줄에서는 대화 기록을 대상으로 한다. `C-n` · `C-p`는 입력 줄에서는 이력, 읽는 중에는 한 줄 스크롤이다. 읽는 중에 글자 키나 Enter를 누르면 입력 줄로 돌아간다(글자는 입력되고 Enter는 보내지 않는다). 지운 텍스트는 `Model.killed` 하나에 남아 `C-y`로 붙인다(kill ring은 없다). `C-u` · `C-w`는 Emacs의 universal-argument · kill-region이 아니라 readline 방식이고, `C-c`는 기존 단계별 취소를 유지한다. `C-s` 검색은 넣지 않았다.
 - 명령 실행 Pane(`!명령`, `/pane`)과 셸(`/shell`):
   - Pane의 상태는 순수 `Presentation.Pane`(`Pane {runs :: [Run], offset, shown}`, `Run {origin, command, rows, status}`, `Origin = User | Agent 도구ID`, `Status = Running | Exited Int | Stopped Text | Done | Failed`)이고 `Model.pane :: Maybe Pane`에 든다. 화면을 어떻게 나눌지도 순수 함수 `Pane.split :: (Int, Int) -> Maybe Pane -> Split`(`Whole` · `Side 폭` · `Below 높이`)이 정하며, `View`와 줄바꿈 폭 계산(`Model.transcriptWidth`)이 같은 함수를 쓴다. Pane이 열리거나 숨겨지면 `reflow`로 대화 기록을 새 폭에 다시 맞춘다.
-  - `!명령`은 다른 작업과 같은 경로를 탄다. `Console.run`이 Pane을 열고 `RunShell` 액션을 내면, 조합 루트가 `runOperation` 안에서 `Infrastructure.Shell.run`을 돌려 줄마다 `ShellOutput`, 끝나면 `ShellFinished (Either Error Int)`를 보낸다. 그래서 취소(Ctrl-C), 제한 시간(1800초), 프로세스 그룹 정리, "작업 중에는 다른 명령 거절"이 그대로 적용된다. `Shell.run`은 `Process` · `LineChannel`을 재사용하고 표준 입력을 닫는다.
+  - `!명령`은 다른 작업과 같은 경로를 탄다. `Console.run`이 Pane을 열고 `RunShell` 액션을 내면, 조합 루트가 `runOperation` 안에서 `RunCommand.run`(연기자는 `Infrastructure.Shell`)을 돌려 줄마다 `ShellOutput`, 끝나면 `ShellFinished (Either Error Int)`를 보낸다. 그래서 취소(Ctrl-C), 제한 시간(1800초), 프로세스 그룹 정리, "작업 중에는 다른 명령 거절"이 그대로 적용된다. `Shell.run`은 `Process` · `LineChannel`을 재사용하고 표준 입력을 닫는다.
   - 출력 줄은 색 조각(`[Segment]`)으로 보관한다(실행마다 최근 2000줄). `Presentation.Ansi.line :: Paint -> Text -> (Paint, [Segment])`이 SGR만 해석하고 그 밖의 제어 문자열(CSI · OSC)과 `\r` 앞부분은 지운다. 색 상태 `Paint`는 `Run.paint`에 두어 줄을 넘어 이어진다. 프로그램이 색을 전혀 쓰지 않은 줄에만 `Presentation.ShellSyntax.output`의 규칙(심각도 낱말, `파일:줄:열:` 위치, diff)을 적용한다. diff의 `+` · `-`는 `@@ ` 줄을 본 뒤에만(`Run.mark = Changes`) 색을 입혀 목록 기호 같은 줄을 잘못 칠하지 않는다. 머리줄은 `ShellSyntax.command`가 낱말 단위로 나눈다(따옴표, 연산자, 연산자 뒤의 프로그램 이름). 에이전트에게 넘기는 실패 보고문은 색을 뺀 글자만 쓴다. `Infrastructure.Shell.run`은 `NO_COLOR`가 없을 때 `FORCE_COLOR` · `CLICOLOR_FORCE`를 자식 환경에 넣는다. pty를 붙이지 않으므로 이 변수를 따르지 않는 프로그램은 색을 내지 않는다. 터미널 에뮬레이터를 만들지 않고 줄 로그로 다루는 것이 의도된 범위다.
   - 에이전트가 실행한 셸 명령도 같은 Pane에 기록한다. `Kernel.ToolActivity`에 `command`(셸 명령 전문), `output`(`Piece 조각 | Whole 전체`), `exit`(종료 상태)를 두고 세 코덱이 채운다. Claude는 `Bash` 도구의 `input.command`와 `tool_result`의 `content`(문자열 또는 `text` 블록 목록)에서, Codex는 `commandExecution` 항목의 `command` · `aggregatedOutput` · `exitCode`와 `item/commandExecution/outputDelta` 알림의 `delta`(→ `Piece`)에서, Antigravity는 `kind`가 `execute`인 도구 호출의 `rawInput.CommandLine`과 `rawOutput.output` · `rawOutput.exit_code`에서 읽는다(`output` 앞의 `Created At…Command output:` 머리말은 떼어 낸다). Codex의 형식은 `codex app-server generate-json-schema`(0.173.0)로, Antigravity의 형식은 `agy acp`(1.5.23)의 실제 턴으로 확인했다. `App.showTool`이 `ToolNames`로 id별 명령을 기억해 둔 뒤 `Console.agentRan`에 넘기면, 처음 본 id는 `Pane.begin (Agent id)`로 실행을 만들고 실행 중의 `Piece`는 `Pane.feed`가 줄로 이어 붙이고(줄이 끝나지 않은 부분은 `Run.partial`에 둔다), 완료·실패는 `Pane.record`가 **id로** 그 실행을 찾아 상태를 채운다. `Whole`이 오면 그때까지 받은 조각을 그것으로 바꾸고, 오지 않으면 받은 조각을 그대로 둔다. 그래서 나란히 실행된 명령의 결과가 뒤섞이지 않는다. 종료 상태를 아는 제공자는 `Exited N`으로, 모르는 Claude는 `Done` · `Failed`로 끝난다. Antigravity는 명령이 실패해도 도구 상태를 `completed`로 알리므로 종료 상태가 있어야 실패가 보인다. `Model.paneAuto`(기본 켜짐)이면 에이전트의 새 실행이 Pane을 열고(`Pane.reveal`), 화면 분할이 달라졌을 때만 대화 기록을 다시 맞춘다. `/pane off`로 끄면 열지 않고 처음 한 번만 안내를 남긴다.
   - 0이 아닌 종료 상태면 `Pane.report`가 만든 보고문을 `Model.briefing`에 넣는다. `/check`의 실패 보고와 같은 통로이므로 다음 턴에 함께 전송된다. 에이전트가 실행한 명령은 에이전트가 이미 결과를 알고 있으므로 보고하지 않는다.
@@ -1046,7 +1064,7 @@ VerifyClaim.run
 | `Application.Contexts.CheckProject` | 진행 알림 → 실행 → 판정 이벤트. 실행하지 못한 경우(프로그램 없음 등)는 판정이 아니라 오류다 |
 | `Infrastructure.ProjectCheck` | 작업 디렉터리에서 프로세스를 띄워 표준 출력과 표준 오류를 줄 단위로 모으고(최근 80줄만 보관) 종료 상태와 걸린 시간을 돌려준다. 제한 시간을 넘기거나 취소하면 프로세스 그룹을 정리한다 |
 | `Presentation.Command` | `/check 명령`(설정), `/check`(지금 실행), `/check off`(해제) |
-| `Presentation.App` | 모델에 `check`·`touched`·`owed`·`briefing`. 액션 `RunCheck`, 메시지 `CheckFinished`. `SendTurn`이 붙일 보고를 따로 싣고 `Main`이 `attach`로 합친다 |
+| `Presentation.App` | 모델에 `check`·`touched`·`owed`·`briefing`(지금은 `Model.inspection`의 `check`·`alteration`·`due`·`briefing`, 8장 참고). 액션 `RunCheck`, 메시지 `CheckFinished`. `SendTurn`이 붙일 보고를 따로 싣고 `Main`이 `attach`로 합친다 |
 
 화면 표시:
 

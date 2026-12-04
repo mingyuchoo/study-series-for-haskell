@@ -19,6 +19,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
+import Presentation.Pane qualified as Pane
 
 data Checking = NoChecking | CheckStated | CheckAsked
   deriving stock (Eq, Show)
@@ -35,7 +36,7 @@ data Command
   | Shell Text
   | OpenShell
   | TogglePane
-  | SetPaneAuto Bool
+  | SetPaneOpening Pane.Opening
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
@@ -126,7 +127,7 @@ permissionMode :: Entry
 permissionMode =
   Entry
     { syntax =
-        "/permission-mode " <> alternatives ClaudePermissionMode.toText ClaudePermissionMode.all
+        "/permission " <> alternatives ClaudePermissionMode.toText ClaudePermissionMode.all
     , summary = "Claude only: how tool use is approved"
     }
 
@@ -273,8 +274,8 @@ parseCommand = \case
   ["/shell"] -> OpenShell
   "/shell" : _ -> usage openShell
   ["/pane"] -> TogglePane
-  ["/pane", "auto"] -> SetPaneAuto True
-  ["/pane", "off"] -> SetPaneAuto False
+  ["/pane", "auto"] -> SetPaneOpening Pane.Automatic
+  ["/pane", "off"] -> SetPaneOpening Pane.Manual
   "/pane" : _ -> usage pane
   ["/cd"] -> ChangeDirectory Nothing
   "/cd" : path -> ChangeDirectory (Just (Text.unwords path))
@@ -289,7 +290,7 @@ parseCommand = \case
   ["/provider", name] ->
     pick "provider" Provider.ofText Provider.name Provider.all SwitchProvider name
   "/provider" : _ -> usage provider
-  ["/permission-mode", mode] ->
+  ["/permission", mode] ->
     pick
       "permission mode"
       ClaudePermissionMode.ofText
@@ -297,7 +298,7 @@ parseCommand = \case
       ClaudePermissionMode.all
       SetPermissionMode
       mode
-  "/permission-mode" : _ -> usage permissionMode
+  "/permission" : _ -> usage permissionMode
   ["/mode", name] ->
     pick "mode" AntigravityMode.ofText AntigravityMode.toText AntigravityMode.all SetMode name
   "/mode" : _ -> usage agentMode

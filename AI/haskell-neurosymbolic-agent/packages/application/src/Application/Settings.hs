@@ -6,6 +6,7 @@ module Application.Settings
   , executableVariable
   ) where
 
+import Application.Contexts.KeepHistory (Keeping (Forgotten, Kept))
 import Data.Bifunctor (bimap)
 import Data.Char (toUpper)
 import Data.List (isPrefixOf)
@@ -31,7 +32,7 @@ data Settings = Settings
   , executables :: [(Provider, String)]
   , workers :: Maybe Int
   , checkTimeout :: Maybe Double
-  , history :: Bool
+  , history :: Keeping
   , shell :: String
   , leanExecutable :: String
   , leanProject :: Either Error (Maybe LeanProject)
@@ -95,8 +96,13 @@ parse arguments environment = configured <$> requested arguments (setting "WORKD
         , checkTimeout = case number "CHECK_TIMEOUT" of
             Just seconds | seconds > 0 -> Just seconds
             _ -> Nothing
-        , history = environment (variable "HISTORY") /= Just "off"
+        , history = keeping (environment (variable "HISTORY"))
         , shell = fromMaybe "/bin/sh" (nonEmpty (environment "SHELL"))
         , leanExecutable = fromMaybe "lean" (setting "LEAN_EXECUTABLE")
         , leanProject = leanProject (setting "LEAN_PROJECT") (setting "LEAN_IMPORTS")
         }
+
+keeping :: Maybe String -> Keeping
+keeping chosen
+  | chosen == Just "off" = Forgotten
+  | otherwise = Kept

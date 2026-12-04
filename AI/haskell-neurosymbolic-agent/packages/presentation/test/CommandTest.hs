@@ -9,6 +9,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernel.Provider qualified as Provider
 import Presentation.Command qualified as Command
+import Presentation.Pane qualified as Pane
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
@@ -92,8 +93,8 @@ tests =
         , ("!  ls -la /tmp ", Command.Shell "ls -la /tmp")
         , ("/shell", Command.OpenShell)
         , ("/pane", Command.TogglePane)
-        , ("/pane auto", Command.SetPaneAuto True)
-        , ("/pane off", Command.SetPaneAuto False)
+        , ("/pane auto", Command.SetPaneOpening Pane.Automatic)
+        , ("/pane off", Command.SetPaneOpening Pane.Manual)
         , ("/cd  ../my project ", Command.ChangeDirectory (Just "../my project"))
         , ("/resume abc", Command.Resume "abc")
         , ("/model", Command.SetModel Nothing)
@@ -101,7 +102,7 @@ tests =
         , ("/provider chatgpt", Command.SwitchProvider Provider.Codex)
         , ("/provider antigravity", Command.SwitchProvider Provider.Antigravity)
         , ("/format org", Command.SetFormat ReplyFormat.Org)
-        , ("/permission-mode plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
+        , ("/permission plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
         , ("/mode accept-edits", Command.SetMode AntigravityMode.AcceptEdits)
         , ("/mode default", Command.SetMode AntigravityMode.Default)
         , ("/approval never", Command.SetApproval CodexPolicy.Never)

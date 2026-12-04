@@ -12,6 +12,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Graphics.Vty.Input.Events (Key (..), Modifier (MAlt, MCtrl, MMeta, MShift))
 import Presentation.Command qualified as Command
+import Presentation.Composer qualified as Composer
 import Presentation.Console qualified as Console
 import Presentation.Dialog qualified as Dialog
 import Presentation.Editor (Editor)
@@ -23,42 +24,14 @@ import Presentation.Pane qualified as Pane
 import Presentation.PathCompletion qualified as PathCompletion
 import Prelude hiding (lines)
 
-remember :: [Text] -> Text -> [Text]
-remember history text = case history of
-  latest : _ | latest == text -> history
-  _ -> text : history
-
 submit :: Model -> (Model, [Action])
 submit model =
   Execute.execute
-    model
-      { editor = Editor.empty
-      , recall = Nothing
-      , scroll = 0
-      , focus = OnInput
-      , history
-      }
-    (Command.parse text)
-  where
-    text = Editor.contents model.editor
-    history
-      | Text.null (Text.strip text) = model.history
-      | otherwise = remember model.history text
+    (composed model Composer.sent) {scroll = 0, focus = OnInput}
+    (Command.parse (Editor.contents model.composer.editor))
 
 recall :: Model -> Int -> Model
-recall model step = case target of
-  Just index
-    | Just text <- lookup index (zip [0 ..] model.history) ->
-        model {recall = Just index, editor = Editor.ofText text}
-  _ -> model {recall = Nothing, editor = Editor.empty}
-  where
-    target = case model.recall of
-      Nothing
-        | step > 0 -> Just 0
-        | otherwise -> Nothing
-      Just index
-        | index + step < 0 -> Nothing
-        | otherwise -> Just (min (index + step) (length model.history - 1))
+recall model step = composed model (Composer.recalled step)
 
 transcriptHeight :: Model -> Int
 transcriptHeight model = case Pane.split model.size model.pane of
@@ -74,18 +47,13 @@ isCtrl :: [Modifier] -> Bool
 isCtrl = elem MCtrl
 
 change :: Model -> (Editor -> Editor) -> Model
-change model apply = model {editor = apply model.editor, recall = Nothing}
+change model apply = composed model (Composer.edit apply)
 
 insert :: Char -> Editor -> Editor
 insert character current = Editor.insert current character
 
 kill :: Model -> (Editor -> Editor) -> Model
-kill model apply
-  | Text.null cut = changed
-  | otherwise = changed {killed = cut}
-  where
-    changed = change model apply
-    cut = Editor.removed model.editor changed.editor
+kill model apply = composed model (Composer.cut apply)
 
 isMeta :: [Modifier] -> Bool
 isMeta = any (`elem` [MAlt, MMeta])
@@ -117,7 +85,7 @@ edit model pressed modifiers = case pressed of
   KChar 'w' | isCtrl modifiers -> kill model Editor.killWord
   KChar 'd' | isCtrl modifiers -> change model Editor.delete
   KChar 't' | isCtrl modifiers -> change model Editor.transpose
-  KChar 'y' | isCtrl modifiers -> change model (Editor.yank model.killed)
+  KChar 'y' | isCtrl modifiers -> change model (Editor.yank model.composer.killed)
   KChar '\t' -> change model (insert ' ')
   KChar character | null modifiers -> change model (insert character)
   _ -> model
@@ -140,8 +108,8 @@ interrupt model = case dialog model of
   Just current -> Dialog.cancelDialog model current
   Nothing
     | busy model -> (notice model "Cancelling…", [Cancel])
-    | not (Editor.isEmpty model.editor) ->
-        (model {editor = Editor.empty, recall = Nothing}, [])
+    | not (Editor.isEmpty model.composer.editor) ->
+        (change model (const Editor.empty), [])
     | otherwise -> (model, [Quit])
 
 page :: Model -> Int
@@ -224,13 +192,13 @@ afterControlX model pressed modifiers = case pressed of
 
 completed :: Model -> Text -> [Text] -> Model
 completed model partial names
-  | PathCompletion.typed (Editor.contents model.editor) /= Just partial = model
+  | PathCompletion.typed (Editor.contents model.composer.editor) /= Just partial = model
   | otherwise = case PathCompletion.apply partial names of
       PathCompletion.NoMatch -> notice model "No matching directory."
       PathCompletion.Filled path -> filled path
       PathCompletion.Narrowed path found -> notice (filled path) (PathCompletion.listing found)
   where
-    filled path = model {editor = Editor.ofText (PathCompletion.line path), recall = Nothing}
+    filled path = change model (const (Editor.ofText (PathCompletion.line path)))
 
 key :: Model -> Key -> [Modifier] -> (Model, [Action])
 key model pressed modifiers = case model.chord of
@@ -252,7 +220,7 @@ dispatch model pressed modifiers = case (pressed, dialog model) of
   (KChar 'g', _) | isCtrl modifiers -> quit model
   (KChar 'c', _) | isCtrl modifiers -> interrupt model
   (KChar 'd', Nothing)
-    | isCtrl modifiers && typing && Editor.isEmpty model.editor && not (busy model) ->
+    | isCtrl modifiers && typing && Editor.isEmpty model.composer.editor && not (busy model) ->
         (model, [Quit])
   (KPageUp, _) | Just pending <- overflowing -> (Dialog.scrollDialog model pending (-1), [])
   (KPageDown, _) | Just pending <- overflowing -> (Dialog.scrollDialog model pending 1, [])
@@ -291,7 +259,7 @@ dispatch model pressed modifiers = case (pressed, dialog model) of
     | otherwise -> (model {focus = OnInput}, [])
   (KChar '\t', Nothing)
     | null modifiers
-    , Just partial <- PathCompletion.typed (Editor.contents model.editor) ->
+    , Just partial <- PathCompletion.typed (Editor.contents model.composer.editor) ->
         (model, [CompleteDirectory partial])
   _
     | typing -> (edit model pressed modifiers, [])
@@ -300,7 +268,7 @@ dispatch model pressed modifiers = case (pressed, dialog model) of
   where
     overflowing = find (Dialog.dialogOverflows model) (pendingOf model)
     typing = area model == OnInput
-    resting = not typing || Editor.isEmpty model.editor
+    resting = not typing || Editor.isEmpty model.composer.editor
     upward
       | typing = recall model 1
       | otherwise = lines (shown model) model 1

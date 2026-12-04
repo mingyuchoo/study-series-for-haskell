@@ -43,8 +43,11 @@ library
   import: shared
   hs-source-dirs: src
   exposed-modules:
+    Application.Contexts.ChangeDirectory
     Application.Contexts.CheckProject
+    Application.Contexts.KeepHistory
     Application.Contexts.ManageAccount
+    Application.Contexts.RunCommand
     Application.Contexts.SignIn
     Application.Contexts.TakeCheckedTurn
     Application.Contexts.TakeTurn
@@ -55,8 +58,11 @@ library
     Application.Roles.Agent
     Application.Roles.Authorizer
     Application.Roles.Checker
+    Application.Roles.Chronicle
+    Application.Roles.Navigator
     Application.Roles.Operator
     Application.Roles.Prober
+    Application.Roles.Shell
     Application.Roles.Verifier
     Application.Settings
 
@@ -81,6 +87,7 @@ test-suite application-test
     PropertyTest
     SettingsTest
     VerificationTest
+    WorkspaceTest
 
   build-depends:
     haskell-agent-application,

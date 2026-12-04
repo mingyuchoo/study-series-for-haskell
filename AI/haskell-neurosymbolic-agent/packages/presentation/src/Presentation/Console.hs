@@ -3,7 +3,7 @@ module Presentation.Console
   , output
   , finished
   , toggle
-  , setAuto
+  , setOpening
   , scrolled
   , scrolledLines
   , followed
@@ -19,6 +19,7 @@ import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
+import Presentation.Inspection qualified as Inspection
 import Presentation.Model
 import Presentation.Pane (Pane)
 import Presentation.Pane qualified as Pane
@@ -48,7 +49,7 @@ finished model = \case
   Right 0 -> notice (ended model (Pane.Exited 0)) (label model "exit 0")
   Right code ->
     push
-      failed {briefing = failed.pane >>= Pane.current >>= Pane.report}
+      (inspected failed (Inspection.briefed (failed.pane >>= Pane.current >>= Pane.report)))
       ( Transcript.Failure
           ( label model ("exit " <> Text.pack (show code))
               <> " · the end of its output goes with your next message"
@@ -73,15 +74,13 @@ fitted before after
   | Pane.split before.size before.pane == Pane.split after.size after.pane = after
   | otherwise = reflow after
 
-setAuto :: Model -> Bool -> Model
-setAuto model enabled
-  | enabled = notice model {paneAuto = True} "Pane: opens when a command runs."
-  | otherwise =
-      notice
-        (fitted model model {paneAuto = False, pane = hidden <$> model.pane})
-        "Pane: stays closed until you open it with /pane or run !COMMAND."
-  where
-    hidden pane = pane {Pane.shown = False}
+setOpening :: Model -> Pane.Opening -> Model
+setOpening model = \case
+  Pane.Automatic -> notice model {opening = Pane.Automatic} "Pane: opens when a command runs."
+  Pane.Manual ->
+    notice
+      (fitted model model {opening = Pane.Manual, pane = Pane.hide <$> model.pane})
+      "Pane: stays closed until you open it with /pane or run !COMMAND."
 
 scrolled :: Model -> Int -> Model
 scrolled model pages = withPane model (Pane.bounded (paneRows model) . Pane.scroll (pages * step))
@@ -92,7 +91,7 @@ agentRan :: Model -> ToolActivity -> Model
 agentRan model tool = case tool.command of
   Nothing -> model
   Just command
-    | isNothing model.pane && not model.paneAuto ->
+    | isNothing model.pane && model.opening == Pane.Manual ->
         notice recorded "Commands the agent runs are kept in the terminal pane; /pane shows it."
     | otherwise -> recorded
     where
@@ -103,9 +102,9 @@ agentRan model tool = case tool.command of
     known command = case model.pane of
       Just pane | started -> pane
       _ -> opened (Pane.begin (Pane.Agent key) command model.pane)
-    opened
-      | model.paneAuto = Pane.reveal
-      | otherwise = Prelude.id
+    opened = case model.opening of
+      Pane.Automatic -> Pane.reveal
+      Pane.Manual -> Prelude.id
     whole = case tool.output of
       Just (ToolActivity.Whole printed) -> Just (Text.lines printed)
       _ -> Nothing

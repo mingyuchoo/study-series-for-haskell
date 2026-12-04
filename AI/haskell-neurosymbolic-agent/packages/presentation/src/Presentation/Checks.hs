@@ -26,6 +26,7 @@ import Kernel.VerificationActivity (VerificationActivity)
 import Kernel.VerificationActivity qualified as VerificationActivity
 import Presentation.Command (Checking)
 import Presentation.Command qualified as Command
+import Presentation.Inspection qualified as Inspection
 import Presentation.Model
 import Presentation.Render qualified as Render
 import Presentation.Transcript qualified as Transcript
@@ -41,17 +42,20 @@ import Reasoning.Verification (Outcome)
 import Reasoning.Verification qualified as Verification
 
 signalled :: Model -> Repair.Signal -> (Model, Repair.Move)
-signalled model signal = case model.mending of
+signalled model signal = case model.inspection.mending of
   Nothing -> (halted model, Repair.Wait)
-  Just limit -> (model {repair = next}, move)
+  Just limit -> (inspected model (\current -> current {repair = next}), move)
     where
-      (next, move) = Repair.step limit model.repair signal
+      (next, move) = Repair.step limit model.inspection.repair signal
 
 repaired :: Model -> Repair.Signal -> Model
 repaired model signal = case signalled model signal of
-  (next, Repair.Ask {attempt, limit}) -> next {mend = Just (attempt, limit)}
-  (next, Repair.Stop outcome) -> concluded next {mend = Nothing} outcome
-  (next, Repair.Wait) -> next {mend = Nothing}
+  (next, Repair.Ask {attempt, limit}) -> asking next (Just (attempt, limit))
+  (next, Repair.Stop outcome) -> concluded (asking next Nothing) outcome
+  (next, Repair.Wait) -> asking next Nothing
+
+asking :: Model -> Maybe (Int, Int) -> Model
+asking model mend = inspected model (\current -> current {mend})
 
 concluded :: Model -> Repair.Outcome -> Model
 concluded model outcome = push model (entry label)
@@ -63,7 +67,7 @@ concluded model outcome = push model (entry label)
       Repair.Unchanged {} -> Transcript.Failure
 
 repairSetting :: Model -> Text
-repairSetting model = case model.mending of
+repairSetting model = case model.inspection.mending of
   Nothing -> "Automatic repair is off; use /repair N to turn it on."
   Just limit ->
     "Automatic repair: when the project check fails, "
@@ -74,32 +78,35 @@ repairSetting model = case model.mending of
       <> unset
   where
     unset
-      | isJust model.check = ""
+      | isJust model.inspection.check = ""
       | otherwise = " No project check is set yet; use /check COMMAND."
 
 setRepair :: Model -> Maybe Text -> Model
 setRepair model = \case
-  Nothing -> notice (halted model) {mending = Nothing} "Automatic repair is off."
+  Nothing ->
+    notice
+      (inspected (halted model) (\current -> current {mending = Nothing}))
+      "Automatic repair is off."
   Just text -> case Repair.admit text of
     Left reason -> failure model reason
     Right limit -> notice chosen (repairSetting chosen)
       where
-        chosen = model {mending = Just limit}
+        chosen = inspected model (\current -> current {mending = Just limit})
 
 mended :: Model -> ProjectCheck.Command -> Int -> Int -> (Model, [Action])
 mended model command attempt limit =
   begin
-    (notice model {mend = Nothing} label)
+    ( inspected
+        (notice (asking model Nothing) label)
+        (Inspection.briefed Nothing . Inspection.rested)
+    )
       { reply = Silent
-      , touched = False
-      , changed = []
-      , briefing = Nothing
       }
     ("Waiting for " <> agent <> " to repair (attempt " <> count <> ")")
     [ SendRepair
         model.conversation
         (ProjectCheck.attach (Just report) (Repair.request attempt limit))
-        model.checking
+        model.inspection.checking
     ]
   where
     agent = Provider.displayName model.provider
@@ -108,16 +115,19 @@ mended model command attempt limit =
     report =
       fromMaybe
         ("The project check `" <> ProjectCheck.toText command <> "` failed.")
-        model.briefing
+        model.inspection.briefing
 
 setCheck :: Model -> Maybe Text -> Model
 setCheck model = \case
-  Nothing -> notice (halted model) {check = Nothing, owed = False} "The project check is off."
+  Nothing ->
+    notice
+      (inspected (halted model) (\current -> (Inspection.settled current) {check = Nothing}))
+      "The project check is off."
   Just text -> case ProjectCheck.admit text of
     Left reason -> failure model reason
     Right command ->
       notice
-        model {check = Just command}
+        (inspected model (\current -> current {check = Just command}))
         ( "Project check: "
             <> ProjectCheck.toText command
             <> " · runs after a turn in which the agent may have changed files, and on /check."
@@ -125,25 +135,28 @@ setCheck model = \case
         )
 
 runCheck :: Model -> (Model, [Action])
-runCheck model = case model.check of
+runCheck model = case model.inspection.check of
   Nothing -> (push model (Transcript.Failure "No project check is set; use /check COMMAND."), [])
   Just command -> begin model "Running the project check" [RunCheck command]
 
 setRunner :: Model -> Maybe Text -> Model
 setRunner model = \case
-  Nothing -> notice model {runner = Nothing} "The property runner is off."
+  Nothing ->
+    notice
+      (inspected model (\current -> current {runner = Nothing}))
+      "The property runner is off."
   Just text -> case PropertyTest.admitRunner text of
     Left reason -> failure model reason
     Right chosen ->
       notice
-        model {runner = Just chosen}
+        (inspected model (\current -> current {runner = Just chosen}))
         ( "Property tests run as: "
             <> PropertyTest.runnerText chosen
             <> " · in the working directory, as you, without a sandbox, after you confirm each one."
         )
 
 probe :: Model -> Text -> (Model, [Action])
-probe model text = case (model.runner, Claim.validate text) of
+probe model text = case (model.inspection.runner, Claim.validate text) of
   (Nothing, _) ->
     ( push
         model
@@ -170,14 +183,14 @@ prove model text = case Claim.validate text of
 
 setChecking :: Model -> Checking -> Model
 setChecking model chosen =
-  notice model {checking = chosen} $ case chosen of
+  notice (inspected model (\current -> current {checking = chosen})) $ case chosen of
     Command.CheckAsked ->
       "Lean claims in answers are checked; an answer without any is asked for them."
     Command.CheckStated -> "Lean claims in answers are checked."
     Command.NoChecking -> "Lean claims in answers are no longer checked."
 
 showProof :: Model -> Model
-showProof model = case model.proved of
+showProof model = case model.inspection.proved of
   Nothing -> notice model "Nothing has been verified yet; use /prove CLAIM."
   Just (statement, body) ->
     push model (Transcript.Assistant ReplyFormat.Markdown (Render.proof statement body))
@@ -205,18 +218,19 @@ verificationEvent model reported = case reported of
   VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
   VerificationActivity.Abandoned {} -> notice model label
   VerificationActivity.Passed {} ->
-    repaired (push model {briefing = Nothing} (Transcript.Verified label)) Repair.Fixed
+    repaired (push (briefedWith Nothing) (Transcript.Verified label)) Repair.Fixed
   VerificationActivity.Broken {} ->
-    repaired (push model {briefing} (Transcript.Failure label)) Repair.Broke
+    repaired (push (briefedWith briefing) (Transcript.Failure label)) Repair.Broke
   VerificationActivity.Overran {} ->
-    repaired (push model {briefing} (Transcript.Failure label)) Repair.Halted
+    repaired (push (briefedWith briefing) (Transcript.Failure label)) Repair.Halted
   VerificationActivity.Unrefuted {} -> push model (Transcript.Verified label)
   VerificationActivity.Countered {} ->
-    push model {briefing = PropertyTest.briefing reported} (Transcript.Refuted label)
+    push (briefedWith (PropertyTest.briefing reported)) (Transcript.Refuted label)
   VerificationActivity.Untested {} -> push model (Transcript.Failure label)
   where
     label = Render.verification reported
     briefing = ProjectCheck.briefing reported
+    briefedWith report = inspected model (Inspection.briefed report)
 
 given :: Statement -> Text
 given = maybe "" ((<> "\n\n") . Definitions.toText) . Statement.definitions
@@ -226,22 +240,15 @@ verificationFinished model = \case
   Left reason -> reportError settled reason
   Right (conversation, outcome) -> case outcome of
     Verification.Proved {statement, proof} ->
-      continued
-        { proved = Just (given statement <> Statement.toText statement, Proof.toText proof)
-        }
+      shown (given statement <> Statement.toText statement, Proof.toText proof)
     Verification.Refuted {statement, proof} ->
-      continued
-        { proved =
-            Just
-              ( given statement <> "¬ (" <> Statement.toText statement <> ")"
-              , Proof.toText proof
-              )
-        }
+      shown (given statement <> "¬ (" <> Statement.toText statement <> ")", Proof.toText proof)
     Verification.Failed reason -> reportError continued reason
     Verification.Unverified {} -> continued
     Verification.Abandoned _ -> continued
     where
       continued = settled {conversation}
+      shown found = inspected continued (\current -> current {proved = Just found})
   where
     settled = model {reply = closeReply model.reply}
 
@@ -250,4 +257,4 @@ propertyFinished model = \case
   Left reason -> reportError settled reason
   Right conversation -> settled {conversation}
   where
-    settled = model {reply = closeReply model.reply, touched = False, changed = []}
+    settled = (inspected model Inspection.rested) {reply = closeReply model.reply}

@@ -184,7 +184,7 @@ statementRequest =
     }
 
 checkOf :: App.Model -> Maybe Text
-checkOf model = ProjectCheck.toText <$> model.check
+checkOf model = ProjectCheck.toText <$> model.inspection.check
 
 checksOf :: [App.Action] -> [Text]
 checksOf actions = [ProjectCheck.toText command | App.RunCheck command <- actions]
@@ -246,7 +246,7 @@ tests =
       assertEqual "sent" (Just "hi there") (sentText actions)
       assertEqual "echoed" (Just (Transcript.User "hi there")) (newest model)
       assertBool "busy" (App.busy model)
-      assertBool "editor cleared" (Editor.isEmpty model.editor)
+      assertBool "editor cleared" (Editor.isEmpty model.composer.editor)
   , testCase "busy blocks new operations" $ do
       let (model, actions) = submit (fst initial) "hi"
       assertEqual "no actions" [] actions
@@ -352,7 +352,7 @@ tests =
       assertEqual "allow works at the end" [Interaction.Allow] (responses lateActions)
   , testCase "stored history is recalled and follows the provider" $ do
       let up = App.Key KUp []
-          contents model = Editor.contents model.editor
+          contents model = Editor.contents model.composer.editor
           (loaded, _) = apply idle [App.HistoryLoaded Provider.Claude ["newest", "older"]]
           (recalled, _) = apply loaded [up, up]
           (asked, _) = submit loaded "fresh"
@@ -408,7 +408,7 @@ tests =
   , testCase "pasted line breaks become spaces" $ do
       let (model, actions) = apply idle [App.Pasted "one\ntwo\tthree\ESC"]
       assertEqual "no actions" [] actions
-      assertEqual "editor" "one two three" (Editor.contents model.editor)
+      assertEqual "editor" "one two three" (Editor.contents model.composer.editor)
   , testCase "questions are answered in turn" $ do
       let (sent, _) = submit idle "hi"
           (asked, _) =
@@ -429,7 +429,7 @@ tests =
           (_, quitActions) = apply cleared [ctrl 'c']
       assertEqual "cancel" [App.Cancel] cancelActions
       assertEqual "clears input" [] clearActions
-      assertBool "input cleared" (Editor.isEmpty cleared.editor)
+      assertBool "input cleared" (Editor.isEmpty cleared.composer.editor)
       assertEqual "quit" [App.Quit] quitActions
   , testCase "settings follow the provider" $ do
       let (rejected, _) = submit idle "/sandbox workspace-write"
@@ -477,31 +477,31 @@ tests =
       let (asking, actions) = apply idle (typed "/cd pro" <> [App.Key (KChar '\t') []])
           (spaced, none) = apply idle (typed "hi" <> [App.Key (KChar '\t') []])
       assertEqual "asked" [App.CompleteDirectory "pro"] actions
-      assertEqual "untouched" "/cd pro" (Editor.contents asking.editor)
+      assertEqual "untouched" "/cd pro" (Editor.contents asking.composer.editor)
       assertEqual "no action elsewhere" [] none
-      assertEqual "a space elsewhere" "hi " (Editor.contents spaced.editor)
+      assertEqual "a space elsewhere" "hi " (Editor.contents spaced.composer.editor)
   , testCase "a completed directory is filled into the input" $ do
       let (asking, _) = apply idle (typed "/cd pro")
           (one, _) = apply asking [App.DirectoryCompleted "pro" ["projects"]]
           (many, _) = apply asking [App.DirectoryCompleted "pro" ["projects", "protocol"]]
           (none, _) = apply asking [App.DirectoryCompleted "pro" []]
           (stale, _) = apply asking [App.DirectoryCompleted "pr" ["projects"]]
-      assertEqual "single" "/cd projects/" (Editor.contents one.editor)
-      assertEqual "shared" "/cd pro" (Editor.contents many.editor)
+      assertEqual "single" "/cd projects/" (Editor.contents one.composer.editor)
+      assertEqual "shared" "/cd pro" (Editor.contents many.composer.editor)
       assertEqual
         "listed"
         (Just (Transcript.Notice "Directories: projects/  protocol/"))
         (newest many)
-      assertEqual "kept" "/cd pro" (Editor.contents none.editor)
+      assertEqual "kept" "/cd pro" (Editor.contents none.composer.editor)
       assertBool "explained" (isNotice (newest none))
       assertEqual "stale answer ignored" (App.entries asking) (App.entries stale)
-      assertEqual "stale input kept" "/cd pro" (Editor.contents stale.editor)
+      assertEqual "stale input kept" "/cd pro" (Editor.contents stale.composer.editor)
   , testCase "history is recalled" $ do
       let (sent, _) = submit idle "/new"
           (recalled, _) = apply sent [App.Key KUp []]
           (back, _) = apply recalled [App.Key KDown []]
-      assertEqual "recalled" "/new" (Editor.contents recalled.editor)
-      assertBool "back to empty" (Editor.isEmpty back.editor)
+      assertEqual "recalled" "/new" (Editor.contents recalled.composer.editor)
+      assertBool "back to empty" (Editor.isEmpty back.composer.editor)
   , testCase "sign-in results update auth" $ do
       let (signing, actions) = submit idle "/login"
           status = AuthStatus {authenticated = True, account = Just "me", authMethod = Nothing}
@@ -739,7 +739,7 @@ tests =
         | App.TestProperty _ runner claim <- actions
         ]
       assertBool "busy" (App.busy testing)
-      assertBool "cleared" (isNothing cleared.runner)
+      assertBool "cleared" (isNothing cleared.inspection.runner)
   , testCase "a counterexample is shown and sent with the next message" $ do
       let countered =
             Activity.Countered
@@ -839,9 +839,9 @@ tests =
       assertBool "idle" (not (App.busy failed))
       assertBool "says off" (isNotice (newest shown))
       assertBool "refused" (isFailure (newest refused))
-      assertBool "nothing chosen" (isNothing refused.mending)
-      assertBool "chosen" (isJust chosen.mending)
-      assertBool "off" (isNothing off.mending)
+      assertBool "nothing chosen" (isNothing refused.inspection.mending)
+      assertBool "chosen" (isJust chosen.inspection.mending)
+      assertBool "off" (isNothing off.inspection.mending)
   , testCase "a failed check starts a repair turn that carries the report" $ do
       let (asking, actions) = failedCheck mending
           (_, typed') = submit mending "/check"
@@ -857,7 +857,7 @@ tests =
         "notice"
         (Just (Transcript.Notice "Repair attempt 1/2: asking Claude to fix the failed check."))
         (newest asking)
-      assertBool "the report is used up" (isNothing asking.briefing)
+      assertBool "the report is used up" (isNothing asking.inspection.briefing)
   , testCase "a repair that makes the check pass is reported and ends" $ do
       let (asking, _) = failedCheck mending
           (checking, actions) = repairTurn asking
@@ -963,7 +963,7 @@ tests =
           (overran, _) = apply running [App.ShellFinished (Left Error.TimedOut), App.Finished]
       assertEqual "cancelled" (Just (Pane.Stopped "cancelled")) (statusOf cancelled)
       assertEqual "timed out" (Just (Pane.Stopped "timed out")) (statusOf overran)
-      assertEqual "nothing handed over" Nothing cancelled.briefing
+      assertEqual "nothing handed over" Nothing cancelled.inspection.briefing
   , testCase "a second command waits for the first" $ do
       let (running, _) = submit idle "!make test"
           (refused, actions) = submit running "!ls"
@@ -978,8 +978,8 @@ tests =
           (back, _) = apply done [App.Key KPageUp [MMeta]]
           (forward, _) = apply back [App.Key KPageDown [MMeta]]
           (nothing, _) = submit idle "/pane"
-      assertEqual "hidden" (Just False) ((.shown) <$> hidden.pane)
-      assertEqual "shown" (Just True) ((.shown) <$> shown.pane)
+      assertEqual "hidden" (Just Pane.Hidden) ((.visibility) <$> hidden.pane)
+      assertEqual "shown" (Just Pane.Shown) ((.visibility) <$> shown.pane)
       assertBool "scrolled back" (maybe False ((> 0) . (.offset)) back.pane)
       assertEqual "scrolled forward" (Just 0) ((.offset) <$> forward.pane)
       assertEqual "no pane" Nothing nothing.pane
@@ -999,13 +999,13 @@ tests =
             apply started [bash "t1" ToolActivity.Completed Nothing (Just "1 test\nAll passed")]
           runs = maybe [] (.runs) ended.pane
       assertEqual "running" (Just Pane.Running) (statusOf started)
-      assertEqual "opened" (Just True) ((.shown) <$> started.pane)
+      assertEqual "opened" (Just Pane.Shown) ((.visibility) <$> started.pane)
       assertEqual "one run" 1 (length runs)
       assertEqual "origin" [Pane.Agent "t1"] (map (.origin) runs)
       assertEqual "command" (Just "cabal test") (commandOf ended)
       assertEqual "status" (Just Pane.Done) (statusOf ended)
       assertEqual "rows" [["All passed", "1 test"]] (map Pane.printed runs)
-      assertEqual "nothing handed over" Nothing ended.briefing
+      assertEqual "nothing handed over" Nothing ended.inspection.briefing
   , testCase "the agent's failed command and commands run side by side keep their own output" $ do
       let (sent, _) = submit idle "look around"
           (ended, _) =
@@ -1030,7 +1030,7 @@ tests =
             hints model =
               length [() | Transcript.Notice text <- App.entries model, "/pane" `Text.isInfixOf` text]
         assertEqual "no pane" Nothing read_.pane
-        assertEqual "opened" (Just True) ((.shown) <$> first.pane)
+        assertEqual "opened" (Just Pane.Shown) ((.visibility) <$> first.pane)
         assertEqual "nothing to point out" 0 (hints first)
   , testCase
       "a pane closed by hand opens again for the next command unless that is turned off"
@@ -1044,13 +1044,13 @@ tests =
             (asked, _) = submit quiet "!make"
             (auto, _) = submit off "/pane auto"
             (reopened, _) = apply auto [bash "c" ToolActivity.Running (Just "id") Nothing]
-        assertEqual "closed" (Just False) ((.shown) <$> closed.pane)
-        assertEqual "opened again" (Just True) ((.shown) <$> again.pane)
-        assertEqual "turned off closes it" (Just False) ((.shown) <$> off.pane)
-        assertEqual "stays closed" (Just False) ((.shown) <$> quiet.pane)
+        assertEqual "closed" (Just Pane.Hidden) ((.visibility) <$> closed.pane)
+        assertEqual "opened again" (Just Pane.Shown) ((.visibility) <$> again.pane)
+        assertEqual "turned off closes it" (Just Pane.Hidden) ((.visibility) <$> off.pane)
+        assertEqual "stays closed" (Just Pane.Hidden) ((.visibility) <$> quiet.pane)
         assertEqual "still recorded" (Just 2) (length . (.runs) <$> quiet.pane)
-        assertEqual "my own command opens it" (Just True) ((.shown) <$> asked.pane)
-        assertEqual "auto again" (Just True) ((.shown) <$> reopened.pane)
+        assertEqual "my own command opens it" (Just Pane.Shown) ((.visibility) <$> asked.pane)
+        assertEqual "auto again" (Just Pane.Shown) ((.visibility) <$> reopened.pane)
   , testCase "with the pane turned off the agent's first command points it out once" $ do
       let (off, _) = submit idle "/pane off"
           (sent, _) = submit off "go"
@@ -1059,7 +1059,7 @@ tests =
           hints model =
             length
               [() | Transcript.Notice text <- App.entries model, "/pane shows it" `Text.isInfixOf` text]
-      assertEqual "hidden" (Just False) ((.shown) <$> first.pane)
+      assertEqual "hidden" (Just Pane.Hidden) ((.visibility) <$> first.pane)
       assertEqual "hinted" 1 (hints first)
       assertEqual "hinted once" 1 (hints second)
   , testCase "the user's and the agent's commands share the pane" $ do
@@ -1072,7 +1072,7 @@ tests =
               [ bash "a" ToolActivity.Running (Just "ls") Nothing
               , bash "a" ToolActivity.Completed Nothing (Just "x")
               ]
-      assertEqual "shown" (Just True) ((.shown) <$> ended.pane)
+      assertEqual "shown" (Just Pane.Shown) ((.visibility) <$> ended.pane)
       assertEqual
         "origins"
         (Just [Pane.Agent "a", Pane.User])
@@ -1192,7 +1192,7 @@ tests =
       assertEqual "newest" 0 down.scroll
       assertEqual "pane newest" (Just 0) ((.offset) <$> down.pane)
       assertEqual "typing keeps the view" up.scroll typing.scroll
-      assertEqual "and edits the line" "ab" (Editor.contents typing.editor)
+      assertEqual "and edits the line" "ab" (Editor.contents typing.composer.editor)
   , testCase "C-x o moves between the input, the conversation and the pane" $ do
       let (reading, _) = apply scrollable otherWindow
           (onPane, _) = apply reading otherWindow
@@ -1208,10 +1208,10 @@ tests =
       assertEqual "pane" App.OnPane (App.area onPane)
       assertEqual "back to the input" App.OnInput (App.area around)
       assertEqual "two areas without a pane" App.OnInput (App.area bare)
-      assertEqual "pane closed" (Just False) ((.shown) <$> closed.pane)
+      assertEqual "pane closed" (Just Pane.Hidden) ((.visibility) <$> closed.pane)
       assertEqual "focus returns" App.OnInput (App.area closed)
       assertEqual "C-x C-c quits" [App.Quit] leaving
-      assertEqual "C-g drops the prefix" "o" (Editor.contents dropped.editor)
+      assertEqual "C-g drops the prefix" "o" (Editor.contents dropped.composer.editor)
   , testCase "Emacs keys scroll the focused area" $ do
       let offsetOf model = (.offset) <$> model.pane
           (pageUp, _) = apply scrollable [meta 'v']
@@ -1256,11 +1256,11 @@ tests =
           (stopped, _) = apply reading [ctrl 'g']
           (recalled, _) = apply scrollable [ctrl 'p']
       assertEqual "typing returns" App.OnInput (App.area writing)
-      assertEqual "and writes" "a" (Editor.contents writing.editor)
+      assertEqual "and writes" "a" (Editor.contents writing.composer.editor)
       assertEqual "enter returns" App.OnInput (App.area entered)
       assertEqual "without sending" [] sent
       assertEqual "C-g returns" App.OnInput (App.area stopped)
-      assertBool "C-p recalls input when typing" (not (Editor.isEmpty recalled.editor))
+      assertBool "C-p recalls input when typing" (not (Editor.isEmpty recalled.composer.editor))
       assertEqual "and leaves the view" 0 recalled.scroll
   , testCase "the input line edits by word and yanks what was killed" $ do
       let (written, _) = apply idle (typed "alpha beta gamma")
@@ -1271,11 +1271,11 @@ tests =
           (forward, _) = apply written ([ctrl 'a', meta 'f'] <> typed "!")
           (swapped, _) = apply idle (typed "ab" <> [ctrl 't'])
           (moved, _) = apply idle (typed "abc" <> [ctrl 'b', ctrl 'b', ctrl 'f'] <> typed "X")
-      assertEqual "M-d" "alpha  gamma" (Editor.contents cut.editor)
-      assertEqual "kept" "beta" cut.killed
-      assertEqual "C-y" "alpha  gammabeta" (Editor.contents yanked.editor)
-      assertEqual "M-DEL" "alpha beta " (Editor.contents rubbed.editor)
-      assertEqual "M-f" "alpha! beta gamma" (Editor.contents forward.editor)
-      assertEqual "C-t" "ba" (Editor.contents swapped.editor)
-      assertEqual "C-b and C-f" "abXc" (Editor.contents moved.editor)
+      assertEqual "M-d" "alpha  gamma" (Editor.contents cut.composer.editor)
+      assertEqual "kept" "beta" cut.composer.killed
+      assertEqual "C-y" "alpha  gammabeta" (Editor.contents yanked.composer.editor)
+      assertEqual "M-DEL" "alpha beta " (Editor.contents rubbed.composer.editor)
+      assertEqual "M-f" "alpha! beta gamma" (Editor.contents forward.composer.editor)
+      assertEqual "C-t" "ba" (Editor.contents swapped.composer.editor)
+      assertEqual "C-b and C-f" "abXc" (Editor.contents moved.composer.editor)
   ]

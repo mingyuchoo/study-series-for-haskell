@@ -1,5 +1,6 @@
 module HistoryTest (tests) where
 
+import Application.Roles.Chronicle (Chronicle (..))
 import Data.Aeson (Value (Null, String), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Key qualified as Key
@@ -13,10 +14,11 @@ import Data.Text qualified as Text
 import Infrastructure.History qualified as History
 import Infrastructure.Profile qualified as Profile
 import Kernel.Error qualified as Error
+import Kernel.Provider qualified as Provider
 import Protocol.HistoryLog qualified as HistoryLog
 import Support qualified
 import System.Directory (createDirectory)
-import System.FilePath ((</>))
+import System.FilePath (takeDirectory, (</>))
 import System.Posix.Files (fileMode, getFileStatus)
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
@@ -105,4 +107,14 @@ tests =
             _ -> False
       assertBool "append" (unavailable written)
       assertEqual "a directory is not a history" (Right []) loaded
+  , testCase "the chronicle writes and reads the provider's own file" $ do
+      profile <- Support.profile "history-chronicle"
+      let chronicle = History.make (takeDirectory (Profile.home profile)) Provider.Claude "/work"
+      written <- chronicle.append (Just "s1") "asked through the role"
+      loaded <- chronicle.recent
+      stored <- entries (History.path profile)
+      assertEqual "written" (Right ()) written
+      assertEqual "read back" (Right ["asked through the role"]) loaded
+      assertEqual "working directory" [Just (String "/work")] (map (field "cwd") stored)
+      assertEqual "session" [Just (String "s1")] (map (field "session") stored)
   ]

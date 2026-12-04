@@ -49,6 +49,7 @@ library
     Presentation.Approval
     Presentation.Checks
     Presentation.Command
+    Presentation.Composer
     Presentation.Console
     Presentation.Dialog
     Presentation.Editor
@@ -57,6 +58,7 @@ library
     Presentation.Input
     Presentation.Layout
     Presentation.Markdown
+    Presentation.Inspection
     Presentation.Model
     Presentation.Org
     Presentation.Pane
@@ -86,7 +88,9 @@ test-suite presentation-test
     AppTest
     ApprovalTest
     CommandTest
+    ComposerTest
     EditorTest
+    InspectionTest
     LayoutTest
     MarkdownTest
     OrgTest

@@ -10,6 +10,8 @@ module Presentation.Model
   , paned
   , area
   , Model (..)
+  , Composer (..)
+  , Inspection (..)
   , Message (..)
   , Action (..)
   , greeting
@@ -36,6 +38,8 @@ module Presentation.Model
   , options
   , withOptions
   , halted
+  , inspected
+  , composed
   , reportError
   ) where
 
@@ -55,7 +59,10 @@ import Kernel.Event (Event)
 import Kernel.Provider (Provider)
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Command (Checking)
+import Presentation.Composer (Composer (..))
 import Presentation.Editor (Editor)
+import Presentation.Inspection (Inspection (..))
+import Presentation.Inspection qualified as Inspection
 import Presentation.Layout (Layout)
 import Presentation.Layout qualified as Layout
 import Presentation.Pane (Pane)
@@ -66,8 +73,6 @@ import Presentation.Transcript qualified as Transcript
 import Reasoning.Claim (Claim)
 import Reasoning.ProjectCheck qualified as ProjectCheck
 import Reasoning.PropertyTest qualified as PropertyTest
-import Reasoning.Repair (Repair)
-import Reasoning.Repair qualified as Repair
 import Reasoning.Verification (Outcome)
 
 data Auth
@@ -119,26 +124,13 @@ data Model = Model
   , transcript :: Layout
   , layoutMap :: Layout.Map
   , pane :: Maybe Pane
-  , paneAuto :: Bool
+  , opening :: Pane.Opening
   , focus :: Focus
   , chord :: Chord
-  , killed :: Text
   , reply :: Reply
   , names :: ToolNames
-  , editor :: Editor
-  , history :: [Text]
-  , recall :: Maybe Int
-  , proved :: Maybe (Text, Text)
-  , checking :: Checking
-  , check :: Maybe ProjectCheck.Command
-  , runner :: Maybe PropertyTest.Runner
-  , touched :: Bool
-  , changed :: [Text]
-  , owed :: Bool
-  , briefing :: Maybe Text
-  , mending :: Maybe Repair.Limit
-  , repair :: Repair
-  , mend :: Maybe (Int, Int)
+  , composer :: Composer
+  , inspection :: Inspection
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -298,7 +290,13 @@ withOptions model chosen =
   model {conversation = Conversation.withOptions model.conversation chosen}
 
 halted :: Model -> Model
-halted model = model {repair = Repair.idle, mend = Nothing}
+halted model = inspected model Inspection.halted
+
+inspected :: Model -> (Inspection -> Inspection) -> Model
+inspected model change = model {inspection = change model.inspection}
+
+composed :: Model -> (Composer -> Composer) -> Model
+composed model change = model {composer = change model.composer}
 
 reportError :: Model -> Error -> Model
 reportError model = \case

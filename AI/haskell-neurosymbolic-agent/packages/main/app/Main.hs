@@ -1,7 +1,10 @@
 module Main (main) where
 
+import Application.Contexts.ChangeDirectory qualified as ChangeDirectory
 import Application.Contexts.CheckProject qualified as CheckProject
+import Application.Contexts.KeepHistory qualified as KeepHistory
 import Application.Contexts.ManageAccount qualified as ManageAccount
+import Application.Contexts.RunCommand qualified as RunCommand
 import Application.Contexts.SignIn qualified as SignIn
 import Application.Contexts.TakeCheckedTurn qualified as TakeCheckedTurn
 import Application.Contexts.TakeTurn qualified as TakeTurn
@@ -11,8 +14,11 @@ import Application.Operation (Operation)
 import Application.Operation qualified as Operation
 import Application.Roles.AccountKeeper (AccountKeeper)
 import Application.Roles.Agent (Agent)
+import Application.Roles.Chronicle (Chronicle)
+import Application.Roles.Navigator (Navigator)
 import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
+import Application.Roles.Shell (Shell)
 import Application.Roles.Verifier (Verifier (Verifier))
 import Application.Roles.Verifier qualified as Verifier
 import Application.Settings (Settings)
@@ -66,7 +72,6 @@ import Infrastructure.LeanCheck (LeanCheck)
 import Infrastructure.LeanCheck qualified as LeanCheck
 import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
-import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Infrastructure.ProjectCheck qualified as ProjectCheck
 import Infrastructure.PropertyTest qualified as PropertyTest
@@ -88,7 +93,6 @@ import Presentation.Command qualified as Command
 import Presentation.Layout qualified as Layout
 import Presentation.View qualified as View
 import Reasoning.Claim (Claim)
-import Reasoning.Claim qualified as Claim
 import Reasoning.Library qualified as Library
 import Reasoning.ProjectCheck qualified as Check
 import Reasoning.Verification (Outcome)
@@ -236,21 +240,33 @@ signIn session cwd provider deviceCode =
       True
       (session.post . App.AgentEvent)
 
-withProfile
-  :: Session -> Provider -> (Profile -> IO (Either Error a)) -> IO (Either Error a)
-withProfile session provider use =
-  guarded (Profile.prepare session.root provider >>= either (pure . Left) use)
+chronicle :: Session -> FilePath -> Provider -> Chronicle IO
+chronicle session cwd provider = History.make session.root provider cwd
 
-loadHistory :: Session -> Provider -> IO ()
-loadHistory session provider =
-  when session.settings.history $
-    withProfile session provider History.recent
-      >>= session.post . either App.HistoryFailed (App.HistoryLoaded provider)
+navigator :: FilePath -> Navigator IO
+navigator = WorkDirectory.make
 
-recordHistory :: Session -> FilePath -> Provider -> Maybe Text -> Text -> IO ()
-recordHistory session cwd provider sessionId text =
-  when session.settings.history $
-    withProfile session provider (\profile -> History.append profile cwd sessionId text)
+shell :: Session -> FilePath -> Shell IO
+shell session cwd =
+  Shell.make Shell.Settings {cwd, timeout = shellTimeout, program = session.settings.shell}
+
+loadHistory :: Session -> FilePath -> Provider -> IO ()
+loadHistory session cwd provider =
+  guarded (KeepHistory.recall session.settings.history (chronicle session cwd provider))
+    >>= either
+      (session.post . App.HistoryFailed)
+      (traverse_ (session.post . App.HistoryLoaded provider))
+
+recordHistory :: Session -> FilePath -> App.Action -> IO ()
+recordHistory session cwd action =
+  for_ (App.remembered action) $ \(conversation, text) ->
+    guarded
+      ( KeepHistory.record
+          session.settings.history
+          (chronicle session cwd (Conversation.provider conversation))
+          (Conversation.sessionId conversation)
+          text
+      )
       >>= either (session.post . App.HistoryFailed) pure
 
 announceIsolation :: Session -> LeanCheck.Isolation -> IO ()
@@ -342,43 +358,45 @@ takeTurn session cwd conversation composed checked =
     )
     (session.post . App.TurnFinished)
 
-perform :: Session -> FilePath -> App.Action -> IO Bool
-perform session cwd = \case
-  App.LoadHistory provider -> loadHistory session provider >> pure True
+data Step
+  = Continue
+  | Stop
+  deriving stock (Eq)
+
+perform :: Session -> FilePath -> App.Action -> IO Step
+perform session cwd action = recordHistory session cwd action >> act session cwd action
+
+act :: Session -> FilePath -> App.Action -> IO Step
+act session cwd = \case
+  App.LoadHistory provider -> loadHistory session cwd provider >> pure Continue
   App.CheckStatus providers -> do
     runOperation session (checkAll session cwd providers) $ \case
       Right () -> pure ()
       Left failure -> for_ providers (\provider -> session.post (App.StatusChecked provider (Left failure)))
-    pure True
+    pure Continue
   App.SignIn provider deviceCode -> do
     runOperation
       session
       (signIn session cwd provider deviceCode)
       (session.post . App.SignInFinished provider)
-    pure True
+    pure Continue
   App.SignOut provider -> do
     runOperation
       session
       (withContext session cwd provider (ManageAccount.logout . account))
       (session.post . App.SignOutFinished provider)
-    pure True
+    pure Continue
   App.ListModels provider -> do
     runOperation
       session
       (withContext session cwd provider (ManageAccount.models . account))
       (session.post . App.ModelsListed provider)
-    pure True
+    pure Continue
   App.SendTurn conversation text report checked -> do
-    recordHistory
-      session
-      cwd
-      (Conversation.provider conversation)
-      (Conversation.sessionId conversation)
-      text
     takeTurn session cwd conversation (Check.attach report text) checked
-    pure True
+    pure Continue
   App.SendRepair conversation composed checked ->
-    takeTurn session cwd conversation composed checked >> pure True
+    takeTurn session cwd conversation composed checked >> pure Continue
   App.RunCheck command -> do
     runOperation
       session
@@ -388,14 +406,8 @@ perform session cwd = \case
           command
       )
       (session.post . App.CheckFinished . void)
-    pure True
+    pure Continue
   App.TestProperty conversation runner claim -> do
-    recordHistory
-      session
-      cwd
-      (Conversation.provider conversation)
-      (Conversation.sessionId conversation)
-      ("/property " <> Claim.toText claim)
     runOperation
       session
       ( withContext session cwd (Conversation.provider conversation) $ \context ->
@@ -408,57 +420,52 @@ perform session cwd = \case
             claim
       )
       (session.post . App.PropertyFinished)
-    pure True
+    pure Continue
   App.VerifyClaim conversation claim -> do
-    recordHistory
-      session
-      cwd
-      (Conversation.provider conversation)
-      (Conversation.sessionId conversation)
-      ("/prove " <> Claim.toText claim)
     runOperation
       session
       (verifyClaim session cwd conversation claim)
       (session.post . App.VerificationFinished)
-    pure True
+    pure Continue
   App.ChangeDirectory requested -> do
     runOperation
       session
-      (WorkDirectory.resolve cwd (Text.unpack requested))
-      (session.post . App.DirectoryChanged . fmap Text.pack)
-    pure True
+      (ChangeDirectory.resolve (navigator cwd) requested)
+      (session.post . App.DirectoryChanged)
+    pure Continue
   App.CompleteDirectory partial -> do
     Scope.fork session.scope $
-      WorkDirectory.subdirectories cwd (Text.unpack partial)
-        >>= session.post . App.DirectoryCompleted partial . map Text.pack
-    pure True
+      ChangeDirectory.complete (navigator cwd) partial
+        >>= session.post . App.DirectoryCompleted partial
+    pure Continue
   App.RunShell command -> do
     runOperation
       session
-      (Shell.run cwd shellTimeout command (session.post . App.ShellOutput))
+      (RunCommand.run (shell session cwd) (session.post . App.ShellOutput) command)
       (session.post . App.ShellFinished)
-    pure True
+    pure Continue
   App.OpenShell -> do
     ended <-
       Terminal.suspend session.terminal . guarded $ do
         Text.putStrLn ("Type exit to return to " <> AppInfo.name <> ".")
-        Shell.interactive session.settings.shell cwd
+        RunCommand.open (shell session cwd)
     session.post (App.ShellClosed ended)
     (columns, rows) <- Terminal.size session.terminal
     session.post (App.Resized columns rows)
-    pure True
-  App.Respond response -> answer session response >> pure True
-  App.Cancel -> cancel session >> pure True
+    pure Continue
+  App.Respond response -> answer session response >> pure Continue
+  App.Cancel -> cancel session >> pure Continue
   App.Arm serial -> do
     Scope.fork
       session.scope
       (threadDelay armDelayMicroseconds >> session.post (App.Armed serial))
-    pure True
-  App.Quit -> pure False
+    pure Continue
+  App.Quit -> pure Stop
 
-performAll :: Session -> App.Model -> [App.Action] -> IO Bool
-performAll session model actions =
-  and <$> traverse (perform session (Text.unpack model.directory)) actions
+performAll :: Session -> App.Model -> [App.Action] -> IO Step
+performAll session model actions = do
+  steps <- traverse (perform session (Text.unpack model.directory)) actions
+  pure (if Stop `elem` steps then Stop else Continue)
 
 runUi :: Session -> FilePath -> Terminal -> TQueue App.Message -> IO ()
 runUi session directory terminal messages = do
@@ -469,23 +476,22 @@ runUi session directory terminal messages = do
           (Text.pack directory)
           (Layout.Map (Parallel.map session.parallel))
           size
-  continue <- performAll session model actions
-  when continue (loop model)
+  started <- performAll session model actions
+  when (started == Continue) (loop model)
   where
     loop model = do
       uncurry (Terminal.draw terminal) (View.render model)
       pending <- atomically ((:) <$> readTQueue messages <*> flushTQueue messages)
-      (next, continue) <- step model pending
-      when continue (loop next)
+      (next, outcome) <- step model pending
+      when (outcome == Continue) (loop next)
     step model = \case
-      [] -> pure (model, True)
+      [] -> pure (model, Continue)
       message : rest -> do
         let (next, actions) = App.update model message
-        continue <- performAll session next actions
-        let following
-              | continue = step next rest
-              | otherwise = pure (next, False)
-        following
+        outcome <- performAll session next actions
+        case outcome of
+          Continue -> step next rest
+          Stop -> pure (next, Stop)
 
 watchSignals :: IO ()
 watchSignals = do

@@ -2,10 +2,13 @@ module Infrastructure.History
   ( fileName
   , path
   , maxTailBytes
+  , make
   , append
   , recent
   ) where
 
+import Application.Roles.Chronicle (Chronicle (Chronicle))
+import Application.Roles.Chronicle qualified as Chronicle
 import Control.Exception (IOException, bracket, try)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
@@ -17,6 +20,7 @@ import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Kernel.Provider (Provider)
 import Protocol.HistoryLog (Entry (Entry))
 import Protocol.HistoryLog qualified as HistoryLog
 import System.Directory (doesFileExist)
@@ -46,6 +50,16 @@ maxTailBytes = 4 * 1024 * 1024
 
 privatePermissions :: FileMode
 privatePermissions = 0o600
+
+make :: FilePath -> Provider -> FilePath -> Chronicle IO
+make root provider directory =
+  Chronicle
+    { append = \session text -> prepared (\profile -> append profile directory session text)
+    , recent = prepared recent
+    }
+  where
+    prepared :: (Profile -> IO (Either Error a)) -> IO (Either Error a)
+    prepared use = Profile.prepare root provider >>= either (pure . Left) use
 
 unavailable :: FilePath -> IOException -> Error
 unavailable location failure =
