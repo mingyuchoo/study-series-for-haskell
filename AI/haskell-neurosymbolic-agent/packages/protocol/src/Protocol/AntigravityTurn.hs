@@ -9,6 +9,7 @@ module Protocol.AntigravityTurn
   , need
   ) where
 
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.Completion (Completion)
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt (Prompt)
@@ -16,6 +17,7 @@ import Chat.Prompt qualified as Prompt
 import Chat.Turn (Turn)
 import Chat.Turn qualified as Turn
 import Data.Aeson (Value)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
@@ -28,6 +30,7 @@ import Protocol.Machine (Command (..), Input (..), Need (..))
 
 data Phase
   = OpeningSession Int
+  | SelectingMode {id :: Int, sessionId :: Text, turn :: Turn}
   | SelectingModel {id :: Int, sessionId :: Text, turn :: Turn}
   | Prompting {id :: Int, sessionId :: Text, turn :: Turn}
   | Deciding
@@ -83,13 +86,24 @@ opened :: State -> Text -> (State, [Command])
 opened state sessionId = (next, map Emit events <> commands)
   where
     (turn, events) = Turn.step Turn.start (Turn.SessionOpened sessionId)
-    (next, commands) = case state.prompt.options.model of
-      Just model ->
-        invoke
-          state
-          (Acp.setModel sessionId model)
-          (\number -> SelectingModel {id = number, sessionId, turn})
-      Nothing -> ask state sessionId turn
+    mode = state.prompt.options.antigravityMode
+    untouched = isNothing state.prompt.sessionId && mode == AntigravityMode.Default
+    (next, commands)
+      | untouched = chooseModel state sessionId turn
+      | otherwise =
+          invoke
+            state
+            (Acp.setMode sessionId mode)
+            (\number -> SelectingMode {id = number, sessionId, turn})
+
+chooseModel :: State -> Text -> Turn -> (State, [Command])
+chooseModel state sessionId turn = case state.prompt.options.model of
+  Just model ->
+    invoke
+      state
+      (Acp.setModel sessionId model)
+      (\number -> SelectingModel {id = number, sessionId, turn})
+  Nothing -> ask state sessionId turn
 
 settle :: State -> Int -> Text -> Turn -> [Event] -> (State, [Command])
 settle state number sessionId turn events = (state {phase}, map Emit events)
@@ -116,6 +130,7 @@ answered :: State -> Value -> (State, [Command])
 answered state result = case state.phase of
   OpeningSession _ ->
     either (halt state) (opened state) (Acp.sessionId state.prompt.sessionId result)
+  SelectingMode {sessionId, turn} -> chooseModel state sessionId turn
   SelectingModel {sessionId, turn} -> ask state sessionId turn
   Prompting {id = number, sessionId, turn} -> finished state number sessionId turn result
   Deciding {} -> (state, [])
@@ -124,6 +139,7 @@ answered state result = case state.phase of
 awaited :: Phase -> Maybe Int
 awaited = \case
   OpeningSession number -> Just number
+  SelectingMode {id = number} -> Just number
   SelectingModel {id = number} -> Just number
   Prompting {id = number} -> Just number
   Deciding {} -> Nothing
@@ -168,5 +184,6 @@ need state = case state.phase of
   Halted outcome -> Halt outcome
   Deciding {interaction} -> Decision interaction
   OpeningSession _ -> Message
+  SelectingMode {} -> Message
   SelectingModel {} -> Message
   Prompting {} -> Message

@@ -66,6 +66,7 @@ start provider directory layoutMap size =
             [Transcript.Notice greeting, Transcript.Notice (workingIn directory)]
       , layoutMap
       , pane = Nothing
+      , paneAuto = True
       , reply = Silent
       , names = ToolNames.empty
       , editor = Editor.empty

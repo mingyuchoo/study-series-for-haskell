@@ -12,6 +12,7 @@ module Presentation.Transcript
   , sanitize
   , printable
   , wrapPlain
+  , wrapSegments
   , entryLines
   , entryLayout
   , continueAssistant
@@ -164,6 +165,9 @@ layoutSegments width prefix attr segments = zipWith row (prefix : repeat indent)
     ranges = wrapRanges (width - textWidth prefix) (Text.concat (map (.text) segments))
     row lead range =
       Line ([Segment {attr, text = lead} | not (Text.null lead)] <> cut segments range)
+
+wrapSegments :: Int -> [Segment] -> [Line]
+wrapSegments width = layoutSegments width Text.empty Attributes.defAttr
 
 wrap :: Int -> Text -> Attr -> Text -> [Line]
 wrap width prefix attr text =

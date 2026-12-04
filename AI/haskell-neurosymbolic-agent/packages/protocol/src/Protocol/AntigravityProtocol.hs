@@ -11,6 +11,7 @@ module Protocol.AntigravityProtocol
   , sessionList
   , sessionOpen
   , sessionClose
+  , setMode
   , setModel
   , prompt
   , withInstructions
@@ -25,6 +26,8 @@ module Protocol.AntigravityProtocol
   , serverResponse
   ) where
 
+import Chat.AntigravityMode (AntigravityMode)
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.Interaction qualified as Interaction
 import Data.Aeson (Value (Bool, String), object)
 import Data.Aeson.Key (Key)
@@ -102,6 +105,12 @@ sessionOpen cwd = \case
 
 sessionClose :: Text -> Call
 sessionClose session = invoke "session/close" [("sessionId", String session)]
+
+setMode :: Text -> AntigravityMode -> Call
+setMode session mode =
+  invoke
+    "session/set_mode"
+    [("sessionId", String session), ("modeId", String (AntigravityMode.toText mode))]
 
 setModel :: Text -> Text -> Call
 setModel session model =

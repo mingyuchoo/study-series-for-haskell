@@ -1,5 +1,6 @@
 module Main (main) where
 
+import AnsiTest qualified
 import AppTest qualified
 import ApprovalTest qualified
 import CommandTest qualified
@@ -28,6 +29,7 @@ main =
       , testGroup "editor" EditorTest.tests
       , testGroup "path completion" PathCompletionTest.tests
       , testGroup "pane" PaneTest.tests
+      , testGroup "ansi" AnsiTest.tests
       , testGroup "transcript" TranscriptTest.tests
       , testGroup "app" AppTest.tests
       , testGroup "view" ViewTest.tests

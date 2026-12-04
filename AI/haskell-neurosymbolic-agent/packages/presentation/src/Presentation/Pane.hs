@@ -2,20 +2,22 @@ module Presentation.Pane
   ( Status (..)
   , Origin (..)
   , Run (..)
-  , Row (..)
   , Pane (..)
   , Split (..)
   , start
   , begin
+  , reveal
   , append
   , finish
   , feed
   , record
   , current
+  , printed
   , toggle
   , scroll
   , clean
   , heading
+  , headingLine
   , title
   , window
   , report
@@ -29,6 +31,11 @@ import Data.Char (isAlpha)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Graphics.Vty.Attributes (Attr)
+import Graphics.Vty.Attributes qualified as Attributes
+import Presentation.Ansi qualified as Ansi
+import Presentation.ShellSyntax qualified as ShellSyntax
+import Presentation.Transcript (Segment (Segment))
 import Presentation.Transcript qualified as Transcript
 
 data Status
@@ -47,15 +54,12 @@ data Origin
 data Run = Run
   { origin :: Origin
   , command :: Text
-  , rows :: [Text]
+  , rows :: [[Segment]]
   , partial :: Text
+  , paint :: Ansi.Paint
+  , mark :: ShellSyntax.Mark
   , status :: Status
   }
-  deriving stock (Eq, Show)
-
-data Row
-  = Heading Text
-  | Output Text
   deriving stock (Eq, Show)
 
 data Pane = Pane
@@ -83,60 +87,61 @@ minSideColumns = 100
 reportedRows :: Int
 reportedRows = 20
 
+fresh :: Origin -> Text -> Run
+fresh origin command =
+  Run
+    { origin
+    , command
+    , rows = []
+    , partial = Text.empty
+    , paint = Ansi.plain
+    , mark = ShellSyntax.Ordinary
+    , status = Running
+    }
+
 begin :: Origin -> Text -> Maybe Pane -> Pane
 begin origin command earlier =
   Pane
-    { runs =
-        take
-          maxRuns
-          ( Run {origin, command, rows = [], partial = Text.empty, status = Running}
-              : maybe [] (.runs) earlier
-          )
+    { runs = take maxRuns (fresh origin command : maybe [] (.runs) earlier)
     , offset = 0
     , shown = maybe False (.shown) earlier
     }
 
+reveal :: Pane -> Pane
+reveal pane = pane {shown = True}
+
 start :: Text -> Maybe Pane -> Pane
-start command earlier = (begin User command earlier) {shown = True}
+start command = reveal . begin User command
 
 current :: Pane -> Maybe Run
 current pane = listToMaybe pane.runs
 
-escape :: Char
-escape = '\ESC'
-
-bell :: Char
-bell = '\BEL'
-
-afterSequence :: Text -> Text
-afterSequence text = case Text.uncons text of
-  Just ('[', rest) -> Text.drop 1 (Text.dropWhile (not . final) rest)
-  Just (']', rest) -> afterString rest
-  Just (_, rest) -> rest
-  Nothing -> Text.empty
-  where
-    final character = character >= '@' && character <= '~'
-
-afterString :: Text -> Text
-afterString text = case Text.uncons ended of
-  Just (character, rest)
-    | character == bell -> rest
-    | otherwise -> Text.drop 1 rest
-  Nothing -> Text.empty
-  where
-    ended = Text.dropWhile (\character -> character /= bell && character /= escape) text
-
-withoutSequences :: Text -> Text
-withoutSequences text = case Text.break (== escape) text of
-  (plain, rest)
-    | Text.null rest -> plain
-    | otherwise -> plain <> withoutSequences (afterSequence (Text.drop 1 rest))
+printed :: Run -> [Text]
+printed run = map Ansi.text run.rows
 
 clean :: Text -> Text
-clean line = withoutSequences (snd (Text.breakOnEnd "\r" (Text.dropWhileEnd (== '\r') line)))
+clean = Ansi.text . snd . Ansi.line Ansi.plain
+
+uncoloured :: [Segment] -> Bool
+uncoloured = all (\segment -> segment.attr == Attributes.defAttr)
+
+coloured :: Run -> Text -> (Ansi.Paint, ShellSyntax.Mark, [Segment])
+coloured run written
+  | run.paint == Ansi.plain && after == Ansi.plain && uncoloured segments =
+      (after, mark, ShellSyntax.output mark (Ansi.text segments))
+  | otherwise = (after, run.mark, segments)
+  where
+    (after, segments) = Ansi.line run.paint written
+    mark
+      | ShellSyntax.hunk (Ansi.text segments) = ShellSyntax.Changes
+      | otherwise = run.mark
 
 stored :: [Text] -> Run -> Run
-stored added run = run {rows = take maxRows (reverse (map clean added) <> run.rows)}
+stored added run = foldl keep run added
+  where
+    keep kept written =
+      let (paint, mark, segments) = coloured kept written
+       in kept {rows = take maxRows (segments : kept.rows), paint, mark}
 
 onCurrent :: (Run -> Run) -> Pane -> Pane
 onCurrent change pane = case pane.runs of
@@ -149,7 +154,7 @@ held added pane
   | otherwise = pane
 
 append :: Text -> Pane -> Pane
-append line = held 1 . onCurrent (stored [line])
+append written = held 1 . onCurrent (stored [written])
 
 finish :: Status -> Pane -> Pane
 finish status = onCurrent (\run -> (settled run) {status})
@@ -184,7 +189,7 @@ record :: Text -> Status -> Maybe [Text] -> Pane -> Pane
 record key status whole = onAgent key finished
   where
     finished run = case whole of
-      Just printed -> (stored printed run {rows = [], partial = Text.empty}) {status}
+      Just written -> (stored written (fresh run.origin run.command)) {status}
       Nothing -> (settled run) {status}
 
 toggle :: Pane -> Pane
@@ -198,19 +203,42 @@ state = \case
   Done -> "done"
   Failed -> "failed"
 
-mark :: Origin -> Text
-mark = \case
-  User -> "! "
-  Agent _ -> "● "
+foreground :: Attributes.Color -> Attr
+foreground = Attributes.withForeColor Attributes.defAttr
+
+stateAttr :: Status -> Attr
+stateAttr = \case
+  Running -> foreground Attributes.yellow
+  Exited 0 -> foreground Attributes.green
+  Exited _ -> foreground Attributes.red
+  Stopped _ -> foreground Attributes.yellow
+  Done -> foreground Attributes.green
+  Failed -> foreground Attributes.red
+
+sign :: Origin -> Segment
+sign = \case
+  User -> Segment (foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold) "! "
+  Agent _ -> Segment (foreground Attributes.brightMagenta) "● "
+
+brief :: Text -> Text
+brief = Text.unwords . Text.words
+
+headingLine :: Run -> [Segment]
+headingLine run =
+  sign run.origin
+    : ShellSyntax.command (brief run.command)
+      <> [ Segment (foreground Attributes.brightBlack) " · "
+         , Segment (stateAttr run.status) (state run.status)
+         ]
 
 heading :: Run -> Text
-heading run = mark run.origin <> Text.unwords (Text.words run.command) <> " · " <> state run.status
+heading = Ansi.text . headingLine
 
-listing :: Pane -> [Row]
+listing :: Pane -> [[Segment]]
 listing pane = drop 1 (concatMap entry pane.runs)
   where
-    entry run = Output "" : map Output (pending run <> run.rows) <> [Heading (heading run)]
-    pending run = [clean run.partial | not (Text.null run.partial)]
+    entry run = [] : pending run <> run.rows <> [headingLine run]
+    pending run = [snd (Ansi.line run.paint run.partial) | not (Text.null run.partial)]
 
 scroll :: Int -> Pane -> Pane
 scroll step pane = pane {offset = max 0 (min (length (listing pane)) (pane.offset + step))}
@@ -226,14 +254,11 @@ title pane = " Terminal · " <> counted <> scrolled
       | pane.offset > 0 = " · " <> Text.pack (show pane.offset) <> " lines up (Ctrl-F: down)"
       | otherwise = ""
 
-window :: Int -> Int -> Pane -> [Row]
+window :: Int -> Int -> Pane -> [[Segment]]
 window width height pane = drop (length wrapped - height) wrapped
   where
     visible = take height (drop pane.offset (listing pane))
-    wrapped = concatMap wrap (reverse visible)
-    wrap = \case
-      Heading text -> map Heading (Transcript.wrapPlain (max 1 width) text)
-      Output text -> map Output (Transcript.wrapPlain (max 1 width) text)
+    wrapped = concatMap (map (.segments) . Transcript.wrapSegments (max 1 width)) (reverse visible)
 
 report :: Run -> Maybe Text
 report run = case (run.origin, run.status) of
@@ -248,7 +273,7 @@ report run = case (run.origin, run.status) of
                     <> Text.pack (show code)
                     <> ". The end of its output:"
                 )
-                  : reverse (take reportedRows (filter worded run.rows))
+                  : reverse (take reportedRows (filter worded (printed run)))
               )
           )
   _ -> Nothing

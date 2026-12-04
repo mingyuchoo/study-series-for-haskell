@@ -11,6 +11,8 @@ module Chat.Prompt
   , validateSystemPrompt
   ) where
 
+import Chat.AntigravityMode (AntigravityMode)
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy (CodexPolicy)
@@ -27,6 +29,7 @@ data Options = Options
   { model :: Maybe Text
   , claudePermissionMode :: ClaudePermissionMode
   , codexPolicy :: CodexPolicy
+  , antigravityMode :: AntigravityMode
   , systemPrompt :: Maybe Text
   , replyFormat :: ReplyFormat
   }
@@ -45,6 +48,7 @@ defaultOptions =
     { model = Nothing
     , claudePermissionMode = ClaudePermissionMode.Default
     , codexPolicy = CodexPolicy.default_
+    , antigravityMode = AntigravityMode.Default
     , systemPrompt = Nothing
     , replyFormat = ReplyFormat.Markdown
     }

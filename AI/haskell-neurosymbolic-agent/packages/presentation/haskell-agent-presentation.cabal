@@ -43,6 +43,7 @@ library
   import: shared
   hs-source-dirs: src
   exposed-modules:
+    Presentation.Ansi
     Presentation.App
     Presentation.AppInfo
     Presentation.Approval
@@ -61,6 +62,7 @@ library
     Presentation.Pane
     Presentation.PathCompletion
     Presentation.Render
+    Presentation.ShellSyntax
     Presentation.Syntax
     Presentation.ToolNames
     Presentation.Transcript
@@ -88,6 +90,7 @@ test-suite presentation-test
     LayoutTest
     MarkdownTest
     OrgTest
+    AnsiTest
     PaneTest
     PathCompletionTest
     RenderTest

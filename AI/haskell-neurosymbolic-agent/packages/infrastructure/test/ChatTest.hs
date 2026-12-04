@@ -154,6 +154,7 @@ tests =
       outcome <- Support.recorded context "outcome"
       session <- Support.recorded context "session"
       model <- Support.recorded context "model"
+      mode <- Support.recorded context "mode"
       assertBool "completed" (isRight turn.result)
       assertEqual "option" (String "deny") (Json.member "option" outcome)
       assertBool "tool failed" ("tool ls failed" `elem` turn.events)
@@ -163,6 +164,7 @@ tests =
         (String "agy-session")
         (Json.path ["params", "sessionId"] session)
       assertEqual "model" (String "gemini-test") (Json.member "modelId" model)
+      assertEqual "mode" (String "default") (Json.member "modeId" mode)
   , testCase "Antigravity failure is reported" . Support.withScenario "turn-failed" $ do
       (_, chat) <- antigravity "agy-failed"
       turn <- run chat Interaction.Allow

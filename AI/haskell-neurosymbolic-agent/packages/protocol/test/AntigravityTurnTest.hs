@@ -1,5 +1,6 @@
 module AntigravityTurnTest (tests) where
 
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.Completion (Completion (..))
 import Chat.Interaction qualified as Interaction
 import Chat.Prompt (Prompt (Prompt))
@@ -42,7 +43,12 @@ sentPrompt request reply =
     _ -> Nothing
   where
     (state, _) = Machine.start CodexRpc.empty "/work" request
-    (_, commands) = Machine.step state (Machine.Received (Fixture.parse reply))
+    (configuring, first) = Machine.step state (Machine.Received (Fixture.parse reply))
+    (_, second) =
+      Machine.step
+        configuring
+        (Machine.Received (Fixture.parse "{'jsonrpc':'2.0','id':2,'result':{}}"))
+    commands = first <> second
     head' value = maybe Null (foldr const Null) (Json.list value)
 
 showCommand :: Machine.Command -> Text
@@ -118,11 +124,12 @@ tests =
             foldl
               receive
               (begin (prompt (Just "agy-session") (Just "gemini") "hello"))
-              ["{'id':1,'result':{}}", "{'id':2,'result':{}}"]
+              ["{'id':1,'result':{}}", "{'id':2,'result':{}}", "{'id':3,'result':{}}"]
       assertEqual
         "commands"
         [ "send session/resume"
         , "session agy-session"
+        , "send session/set_mode"
         , "send session/set_model"
         , "send session/prompt"
         ]
@@ -167,4 +174,62 @@ tests =
         "violation"
         (Error.ProtocolViolation "unexpected RPC response id")
         (outcome state)
+  , testCase "the mode is set before the prompt unless a new session keeps the default" $ do
+      let moded sessionId mode =
+            (prompt sessionId Nothing "hello")
+              { Prompt.options = Prompt.defaultOptions {Prompt.antigravityMode = mode}
+              }
+          sent request =
+            snd (foldl receive (begin request) [opened, "{'jsonrpc':'2.0','id':2,'result':{}}"])
+          modeOf request =
+            [ Json.member "params" json
+            | Machine.Send json <-
+                snd
+                  ( Machine.step
+                      (fst (Machine.start CodexRpc.empty "/work" request))
+                      (Machine.Received (Fixture.parse opened))
+                  )
+            , Json.member "method" json == String "session/set_mode"
+            ]
+      assertEqual
+        "new, default"
+        ["send session/new", "session agy-session", "send session/prompt"]
+        (take 3 (sent (moded Nothing AntigravityMode.Default)))
+      assertEqual
+        "new, chosen"
+        [ "send session/new"
+        , "session agy-session"
+        , "send session/set_mode"
+        , "send session/prompt"
+        ]
+        (sent (moded Nothing AntigravityMode.Auto))
+      assertEqual
+        "resumed, default"
+        [ "send session/resume"
+        , "session agy-session"
+        , "send session/set_mode"
+        , "send session/prompt"
+        ]
+        (sent (moded (Just "agy-session") AntigravityMode.Default))
+      assertEqual
+        "request"
+        [Fixture.parse "{'sessionId':'agy-session','modeId':'accept-edits'}"]
+        (modeOf (moded Nothing AntigravityMode.AcceptEdits))
+  , testCase "a mode the runtime refuses stops the turn before the prompt" $ do
+      let request =
+            (prompt Nothing Nothing "hello")
+              { Prompt.options = Prompt.defaultOptions {Prompt.antigravityMode = AntigravityMode.Plan}
+              }
+          (state, history) =
+            foldl
+              receive
+              (begin request)
+              [ opened
+              , "{'jsonrpc':'2.0','id':2,'error':{'code':-32602,'message':'Unknown mode: plan'}}"
+              ]
+      assertBool "halted" (either (const True) (const False) (outcome state))
+      assertEqual
+        "commands"
+        ["send session/new", "session agy-session", "send session/set_mode"]
+        history
   ]

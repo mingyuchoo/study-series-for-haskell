@@ -3,6 +3,7 @@ module Presentation.Console
   , output
   , finished
   , toggle
+  , setAuto
   , scrolled
   , openShell
   , closed
@@ -65,6 +66,21 @@ toggle model = case model.pane of
   Nothing -> notice model "Nothing has been run yet; use !COMMAND."
   Just _ -> reflow (withPane model Pane.toggle)
 
+fitted :: Model -> Model -> Model
+fitted before after
+  | Pane.split before.size before.pane == Pane.split after.size after.pane = after
+  | otherwise = reflow after
+
+setAuto :: Model -> Bool -> Model
+setAuto model enabled
+  | enabled = notice model {paneAuto = True} "Pane: opens when a command runs."
+  | otherwise =
+      notice
+        (fitted model model {paneAuto = False, pane = hidden <$> model.pane})
+        "Pane: stays closed until you open it with /pane or run !COMMAND."
+  where
+    hidden pane = pane {Pane.shown = False}
+
 scrolled :: Model -> Int -> Model
 scrolled model pages = withPane model (Pane.scroll (pages * step))
   where
@@ -74,17 +90,20 @@ agentRan :: Model -> ToolActivity -> Model
 agentRan model tool = case tool.command of
   Nothing -> model
   Just command
-    | isNothing model.pane ->
+    | isNothing model.pane && not model.paneAuto ->
         notice recorded "Commands the agent runs are kept in the terminal pane; /pane shows it."
     | otherwise -> recorded
     where
-      recorded = model {pane = Just (settle (known command))}
+      recorded = fitted model model {pane = Just (settle (known command))}
   where
     key = tool.id
     started = any (\entry -> entry.origin == Pane.Agent key) (maybe [] (.runs) model.pane)
     known command = case model.pane of
       Just pane | started -> pane
-      _ -> Pane.begin (Pane.Agent key) command model.pane
+      _ -> opened (Pane.begin (Pane.Agent key) command model.pane)
+    opened
+      | model.paneAuto = Pane.reveal
+      | otherwise = Prelude.id
     whole = case tool.output of
       Just (ToolActivity.Whole printed) -> Just (Text.lines printed)
       _ -> Nothing

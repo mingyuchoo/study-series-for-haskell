@@ -73,7 +73,7 @@ make run
 - 실행 중에는 `/cd DIRECTORY`로 바꾼다(상대 경로는 지금의 작업 디렉터리 기준). 런타임의 세션은 디렉터리에 묶여 있으므로 바꾸면 새 세션이 시작된다. `/cd`만 치면 지금의 작업 디렉터리를 보여 준다.
 - 지금의 작업 디렉터리는 화면 맨 위 헤더 끝에 항상 보인다(길면 앞부분을 `…`로 줄인다). `/cd pro`까지 치고 Tab을 누르면 디렉터리 이름이 완성된다. `.`으로 시작하는 숨은 디렉터리는 `.`을 쳤을 때만 후보에 나온다.
 - 런타임 프로세스, `/check` 명령, `/property` 테스트가 모두 이 디렉터리에서 실행되고, 질문 이력의 `cwd`에도 이 값이 남는다.
-- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`)이 정한다.
+- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`, `/mode`)이 정한다.
 
 ### Make 타깃
 
@@ -117,6 +117,7 @@ scripts/release.sh
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
 | | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
 | | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
+| | `/mode default\|accept-edits\|auto\|plan` | Antigravity 전용: 묻지 않고 승인할 범위 (기본 `default`). `default`는 편집과 명령 전에 묻고, `accept-edits`는 작업 공간의 파일 편집을 묻지 않고, `auto`는 편집과 안전한 명령을 승인하고 되돌릴 수 없는 일만 묻고, `plan`은 실행 전에 계획부터 세운다 |
 | Verification | `/verify ask\|on\|off` | 답변에 든 Lean 주장의 자동 검사. 기본은 `on`, `ask`는 블록이 없으면 되묻는다 |
 | Verification | `/prove CLAIM` | 주장을 Lean 명제로 옮기고, 명제를 확인받은 뒤, 증명을 Lean으로 검사 (`lean` 필요) |
 | | `/proof` | 마지막으로 검증된 명제와 증명 보기 |
@@ -126,7 +127,7 @@ scripts/release.sh
 | | `/repair [N\|off]` | 검사가 실패하면 에이전트에게 고치게 하고 다시 검사하기를 최대 N번(1~5) 되풀이한다. 기본은 꺼짐, 인자 없이 쓰면 현재 설정 |
 | Terminal | `!명령` | 작업 디렉터리에서 명령을 `/bin/sh -c`로 실행하고 출력을 Pane에 보인다 |
 | | `/shell` | 화면을 내려놓고 `$SHELL`을 작업 디렉터리에서 연다. `exit`하면 돌아온다 |
-| | `/pane` | 출력 Pane 숨기기 · 다시 보이기 |
+| | `/pane [auto\|off]` | 출력 Pane 숨기기 · 다시 보이기. `auto`(기본)는 명령이 실행되면 Pane을 열고, `off`는 직접 열 때까지 닫아 둔다 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키:
@@ -151,7 +152,11 @@ scripts/release.sh
 - `!cabal build all`처럼 `!` 뒤에 명령을 쓰면 작업 디렉터리에서 `/bin/sh -c`로 실행한다. 표준 출력과 표준 오류가 줄 단위로 Pane에 나타난다. Pane은 실행 기록이다. 실행마다 `! 명령 · 상태`(내가 실행) 또는 `● 명령 · 상태`(에이전트가 실행) 머리줄이 붙고 그 아래에 출력이 이어진다. 상태는 `running` · `exit N` · `cancelled` · `timed out`(내 명령), `running` · `exit N` · `done` · `failed`(에이전트의 명령)이다.
 - 화면 폭이 100칸 이상이면 Pane이 오른쪽(폭의 2/5)에, 그보다 좁으면 대화 기록 아래(높이의 약 1/3)에 놓인다. `/pane`으로 숨기거나 다시 보이고, Ctrl-B / Ctrl-F로 스크롤한다. 뒤로 스크롤해 둔 동안에는 새 출력이 와도 보던 자리가 유지된다.
 - 실행 중에는 다른 작업처럼 Ctrl-C로 취소한다. 제한 시간은 1800초이고, 취소·시간 초과 시 프로세스 그룹 전체를 정리한다. 명령의 표준 입력은 닫혀 있으므로 입력을 기다리는 프로그램은 `/shell`에서 실행한다.
-- 색·커서 이동 같은 터미널 제어 문자열은 지우고 글자만 보인다. `\r`로 덮어쓰는 진행 표시는 마지막 내용만 남는다. 출력은 실행마다 최근 2000줄, 실행은 최근 50개까지 보관한다.
+- 색은 세 가지로 입힌다.
+  - **프로그램이 낸 색**: 출력에 든 색 지정(SGR: 기본 16색, 256색, 24비트 색, 굵게 · 흐리게 · 기울임 · 밑줄 · 반전)을 그대로 보인다. `!명령`에는 `FORCE_COLOR=1`과 `CLICOLOR_FORCE=1`을 넘겨 색을 켜 달라고 한다. 출력이 터미널이 아닌 파이프라서 이 변수를 따르지 않는 프로그램(`git`, `ls`, `grep` 등)은 색이 없다. `NO_COLOR`가 설정돼 있으면 넘기지 않는다.
+  - **명령줄**: 머리줄의 명령에서 프로그램 이름(굵게), 옵션(노랑), 따옴표 문자열(초록), 변수와 `이름=값`(청록), `|` · `;` · `&&` · `>` 같은 연산자(자홍)를 구분하고, 상태는 성공이면 초록, 실패면 빨강, 실행 중 · 중단이면 노랑이다.
+  - **색이 없는 출력**: 프로그램이 색을 내지 않은 줄에만 가벼운 규칙을 적용한다. `error:` · `fatal:` · `FAILED` 등이 든 줄은 빨강, `warning:` · `WARN`은 노랑, 줄 앞의 `파일:줄:열:` 위치는 굵게, `@@ ` 줄이 한 번 나온 뒤의 `+` · `-` 줄은 초록 · 빨강이다. 추측이므로 틀릴 수 있다.
+- 커서 이동 같은 그 밖의 터미널 제어 문자열은 지운다. `\r`로 덮어쓰는 진행 표시는 마지막 내용만 남는다. 출력은 실행마다 최근 2000줄, 실행은 최근 50개까지 보관한다.
 - 명령이 0이 아닌 상태로 끝나면 출력 끝부분(글자가 있는 마지막 20줄)을 다음 메시지와 함께 에이전트에게 넘긴다. 그래서 `!cabal test all`이 실패한 뒤 "고쳐 줘"라고만 써도 된다. 성공하거나 취소한 명령의 출력은 넘기지 않는다.
 - 에이전트가 실행한 셸 명령도 Pane에 기록된다. 런타임이 명령을 직접 실행하고 알려 주는 만큼만 보이므로 제공자마다 다르다.
 
@@ -161,7 +166,7 @@ scripts/release.sh
   | Codex (`commandExecution`) | 실행 중에 조각 단위로 | `exit N` |
   | Antigravity (`execute` 도구) | 명령이 끝났을 때 한꺼번에 | `exit N` |
 
-  에이전트의 명령만으로는 Pane이 저절로 열리지 않는다. 처음 기록될 때 한 번 안내가 나오고, `/pane`으로 연다. 이미 열려 있으면 그대로 갱신된다. Read · Edit 같은 다른 도구의 결과는 넣지 않는다.
+  에이전트가 명령을 실행하면 Pane이 저절로 열린다. `/pane`으로 닫아도 다음 명령에 다시 열리므로, 계속 닫아 두려면 `/pane off`를 쓴다(기록은 계속되고 `/pane`으로 볼 수 있다). `/pane auto`로 되돌린다. Read · Edit 같은 다른 도구의 결과는 넣지 않는다.
 - `/shell`은 TUI를 잠시 끄고 `$SHELL`(없으면 `/bin/sh`)을 작업 디렉터리에서 연다. 에디터나 `git`처럼 터미널 전체가 필요한 일을 하고 `exit`하면 화면이 그대로 돌아온다. 셸에서 한 일은 에이전트에게 전달되지 않는다.
 - `!명령`과 `/shell`은 에이전트 런타임과 달리 실행한 환경 변수를 그대로 물려받고, 런타임의 권한 정책과 무관하게 내 권한으로 실행된다.
 
@@ -400,6 +405,8 @@ cabal test haskell-agent-reasoning
 | `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |
 | `Presentation.PathCompletion` | presentation | `/cd` 경로 완성의 판단(순수): 후보 없음 · 하나로 채움 · 공통 부분까지 좁힘 |
 | `Presentation.Pane` | presentation | 명령 실행 기록 Pane(순수): 실행(`Run`: 누가 · 명령 · 출력 · 상태) 목록, 제어 문자열 제거, 스크롤, 화면 분할 방식(`Whole` · `Side` · `Below`), 실패 보고문 |
+| `Presentation.Ansi` | presentation | 출력 한 줄의 색 지정(SGR)을 해석해 색 조각으로 나눈다(순수). 줄을 넘어 이어지는 색 상태를 `Paint`로 들고 다닌다 |
+| `Presentation.ShellSyntax` | presentation | 명령줄의 낱말 구분과, 색이 없는 출력 줄에 대한 강조 규칙(순수) |
 | `Presentation.Console` | presentation | `!명령` · `/pane` · `/shell`의 전이: Pane 열기, 출력 반영, 종료 결과 알림과 실패 보고 전달, 에이전트가 실행한 명령의 기록 |
 | `Presentation.Checks` | presentation | 검증·프로젝트 검사·속성 테스트·자동 수리의 설정과 결과 반영 |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |

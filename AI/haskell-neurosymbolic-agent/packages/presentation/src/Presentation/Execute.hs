@@ -3,6 +3,8 @@ module Presentation.Execute
   , directoryChanged
   ) where
 
+import Chat.AntigravityMode (AntigravityMode)
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy (CodexPolicy)
@@ -43,6 +45,18 @@ setPermissionMode model mode =
     ( notice
         (withOptions model (options model) {Prompt.claudePermissionMode = mode})
         ("Permission mode: " <> ClaudePermissionMode.toText mode)
+    , []
+    )
+
+setMode :: Model -> AntigravityMode -> (Model, [Action])
+setMode model mode =
+  providerOnly
+    model
+    Provider.Antigravity
+    "/mode"
+    ( notice
+        (withOptions model (options model) {Prompt.antigravityMode = mode})
+        ("Mode: " <> AntigravityMode.toText mode)
     , []
     )
 
@@ -88,6 +102,7 @@ runsOperation = \case
   Command.ShowHelp -> False
   Command.ChangeDirectory Nothing -> False
   Command.TogglePane -> False
+  Command.SetPaneAuto _ -> False
   Command.ShowProof -> False
   Command.SetChecking _ -> False
   Command.SetCheck _ -> False
@@ -133,6 +148,7 @@ execute model command
       Command.Shell line -> Console.run model line
       Command.OpenShell -> Console.openShell model
       Command.TogglePane -> (Console.toggle model, [])
+      Command.SetPaneAuto enabled -> (Console.setAuto model enabled, [])
       Command.ChangeDirectory (Just path) ->
         begin model "Changing the working directory" [ChangeDirectory path]
       Command.Resume session ->
@@ -149,6 +165,7 @@ execute model command
         )
       Command.SetFormat format -> setFormat model format
       Command.SetPermissionMode mode -> setPermissionMode model mode
+      Command.SetMode mode -> setMode model mode
       Command.SetApproval approval ->
         setCodexPolicy
           model

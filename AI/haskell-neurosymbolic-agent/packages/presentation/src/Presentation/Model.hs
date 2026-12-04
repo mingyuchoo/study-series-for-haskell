@@ -107,6 +107,7 @@ data Model = Model
   , transcript :: Layout
   , layoutMap :: Layout.Map
   , pane :: Maybe Pane
+  , paneAuto :: Bool
   , reply :: Reply
   , names :: ToolNames
   , editor :: Editor

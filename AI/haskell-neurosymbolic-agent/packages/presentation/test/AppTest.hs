@@ -1,5 +1,6 @@
 module AppTest (tests) where
 
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.CodexPolicy qualified as CodexPolicy
 import Chat.Completion (Completion (Completion))
 import Chat.Completion qualified as Completion
@@ -913,7 +914,10 @@ tests =
       assertEqual "action" [App.RunShell "make test"] actions
       assertEqual "command" (Just "make test") (commandOf running)
       assertEqual "busy" True (App.busy running)
-      assertEqual "rows" (Just ["done", "ok"]) ((.rows) <$> (printed.pane >>= Pane.current))
+      assertEqual
+        "rows"
+        (Just ["done", "ok"])
+        (Pane.printed <$> (printed.pane >>= Pane.current))
       assertEqual "output is not a transcript entry" (App.entries running) (App.entries printed)
   , testCase "a command that passes is noted and nothing is handed to the agent" $ do
       let (running, _) = submit idle "!make test"
@@ -977,12 +981,12 @@ tests =
             apply started [bash "t1" ToolActivity.Completed Nothing (Just "1 test\nAll passed")]
           runs = maybe [] (.runs) ended.pane
       assertEqual "running" (Just Pane.Running) (statusOf started)
-      assertEqual "hidden" (Just False) ((.shown) <$> started.pane)
+      assertEqual "opened" (Just True) ((.shown) <$> started.pane)
       assertEqual "one run" 1 (length runs)
       assertEqual "origin" [Pane.Agent "t1"] (map (.origin) runs)
       assertEqual "command" (Just "cabal test") (commandOf ended)
       assertEqual "status" (Just Pane.Done) (statusOf ended)
-      assertEqual "rows" [["All passed", "1 test"]] (map (.rows) runs)
+      assertEqual "rows" [["All passed", "1 test"]] (map Pane.printed runs)
       assertEqual "nothing handed over" Nothing ended.briefing
   , testCase "the agent's failed command and commands run side by side keep their own output" $ do
       let (sent, _) = submit idle "look around"
@@ -998,15 +1002,46 @@ tests =
       assertEqual
         "runs"
         [("false", Pane.Failed, ["exit code 1"]), ("ls", Pane.Done, ["README.md"])]
-        [(run.command, run.status, run.rows) | run <- runs]
-  , testCase "the pane is pointed out once and tools that are not commands stay out of it" $ do
-      let (sent, _) = submit idle "go"
-          (read_, _) = apply sent [tool ToolActivity.Completed]
+        [(run.command, run.status, Pane.printed run) | run <- runs]
+  , testCase
+      "the pane opens for the agent's command, and tools that are not commands stay out of it"
+      $ do
+        let (sent, _) = submit idle "go"
+            (read_, _) = apply sent [tool ToolActivity.Completed]
+            (first, _) = apply sent [bash "a" ToolActivity.Running (Just "ls") Nothing]
+            hints model =
+              length [() | Transcript.Notice text <- App.entries model, "/pane" `Text.isInfixOf` text]
+        assertEqual "no pane" Nothing read_.pane
+        assertEqual "opened" (Just True) ((.shown) <$> first.pane)
+        assertEqual "nothing to point out" 0 (hints first)
+  , testCase
+      "a pane closed by hand opens again for the next command unless that is turned off"
+      $ do
+        let (sent, _) = submit idle "go"
+            (first, _) = apply sent [bash "a" ToolActivity.Running (Just "ls") Nothing, App.Finished]
+            (closed, _) = submit first "/pane"
+            (again, _) = apply closed [bash "b" ToolActivity.Running (Just "pwd") Nothing]
+            (off, _) = submit first "/pane off"
+            (quiet, _) = apply off [bash "b" ToolActivity.Running (Just "pwd") Nothing, App.Finished]
+            (asked, _) = submit quiet "!make"
+            (auto, _) = submit off "/pane auto"
+            (reopened, _) = apply auto [bash "c" ToolActivity.Running (Just "id") Nothing]
+        assertEqual "closed" (Just False) ((.shown) <$> closed.pane)
+        assertEqual "opened again" (Just True) ((.shown) <$> again.pane)
+        assertEqual "turned off closes it" (Just False) ((.shown) <$> off.pane)
+        assertEqual "stays closed" (Just False) ((.shown) <$> quiet.pane)
+        assertEqual "still recorded" (Just 2) (length . (.runs) <$> quiet.pane)
+        assertEqual "my own command opens it" (Just True) ((.shown) <$> asked.pane)
+        assertEqual "auto again" (Just True) ((.shown) <$> reopened.pane)
+  , testCase "with the pane turned off the agent's first command points it out once" $ do
+      let (off, _) = submit idle "/pane off"
+          (sent, _) = submit off "go"
           (first, _) = apply sent [bash "a" ToolActivity.Running (Just "ls") Nothing]
           (second, _) = apply first [bash "b" ToolActivity.Running (Just "pwd") Nothing]
           hints model =
-            length [() | Transcript.Notice text <- App.entries model, "/pane" `Text.isInfixOf` text]
-      assertEqual "no pane" Nothing read_.pane
+            length
+              [() | Transcript.Notice text <- App.entries model, "/pane shows it" `Text.isInfixOf` text]
+      assertEqual "hidden" (Just False) ((.shown) <$> first.pane)
       assertEqual "hinted" 1 (hints first)
       assertEqual "hinted once" 1 (hints second)
   , testCase "the user's and the agent's commands share the pane" $ do
@@ -1046,7 +1081,7 @@ tests =
                     (Just 2)
                 ]
             (quiet, _) = apply streaming [ran "c" ToolActivity.Completed Nothing Nothing (Just 0)]
-            rowsOf model = (.rows) <$> (model.pane >>= Pane.current)
+            rowsOf model = Pane.printed <$> (model.pane >>= Pane.current)
             tools model = length [() | Transcript.Tool {} <- App.entries model]
         assertEqual "streamed" (Just ["two", "one"]) (rowsOf streaming)
         assertEqual "still running" (Just Pane.Running) (statusOf streaming)
@@ -1055,4 +1090,18 @@ tests =
         assertEqual "exit" (Just (Pane.Exited 2)) (statusOf ended)
         assertEqual "kept" (Just ["two", "one"]) (rowsOf quiet)
         assertEqual "passed" (Just (Pane.Exited 0)) (statusOf quiet)
+  , testCase "the Antigravity mode is kept for the next turn and refused for other providers" $ do
+      let (switched, _) = apply idle (typed "/provider antigravity" <> [enter, App.Finished])
+          (chosen, actions) = submit switched "/mode auto"
+          (_, sent) = submit chosen "go"
+          (refused, _) = submit idle "/mode auto"
+      assertEqual "no action" [] actions
+      assertBool "noted" (isNotice (newest chosen))
+      assertEqual
+        "sent with the mode"
+        [AntigravityMode.Auto]
+        [ (Conversation.options conversation).antigravityMode
+        | App.SendTurn conversation _ _ _ <- sent
+        ]
+      assertBool "other provider" (isFailure (newest refused))
   ]

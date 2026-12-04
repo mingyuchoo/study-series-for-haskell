@@ -40,6 +40,16 @@ describe = \case
   Error.ProcessTerminated -> Error.InvalidInput "The command was terminated by a signal"
   failure -> failure
 
+colourVariables :: [String]
+colourVariables = ["FORCE_COLOR", "CLICOLOR_FORCE"]
+
+coloured :: [(String, String)] -> [(String, String)]
+coloured environment
+  | any ((== "NO_COLOR") . fst) environment = environment
+  | otherwise =
+      [(name, "1") | name <- colourVariables]
+        <> filter ((`notElem` colourVariables) . fst) environment
+
 relay :: (Text -> IO ()) -> LineChannel -> IO (Either Error ())
 relay emit channel = follow (2 :: Int)
   where
@@ -54,7 +64,7 @@ relay emit channel = follow (2 :: Int)
 
 run :: FilePath -> Double -> Text -> (Text -> IO ()) -> IO (Either Error Int)
 run directory seconds command emit = do
-  environment <- getEnvironment
+  environment <- coloured <$> getEnvironment
   finished <- Operation.run seconds $ \scope -> runExceptT $ do
     process <-
       ExceptT

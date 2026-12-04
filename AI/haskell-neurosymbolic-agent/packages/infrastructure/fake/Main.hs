@@ -606,6 +606,7 @@ handleAcp home identifier method params = do
     "session/new" -> acpSession home identifier method params
     "session/resume" -> acpSession home identifier method params
     "session/set_model" -> recordIn home "model" params >> acpRespond identifier (object [])
+    "session/set_mode" -> recordIn home "mode" params >> acpRespond identifier (object [])
     "session/close" -> recordIn home "closed" params >> acpRespond identifier (object [])
     "session/prompt" -> acpPrompt home identifier params
     _ -> acpFail identifier (-32601) "Method not found"

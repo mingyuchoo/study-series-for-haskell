@@ -36,6 +36,11 @@ tests =
       (ended, printed) <- running root 10 "ls | tr a-z A-Z && echo done 1>&2"
       assertEqual "status" (Right 0) ended
       assertEqual "lines" ["MARKER", "done"] printed
+  , testCase "the command is asked for colour, which it may ignore" $ do
+      root <- workspace "shell-colour"
+      (ended, printed) <- running root 10 "echo $FORCE_COLOR-$CLICOLOR_FORCE"
+      assertEqual "status" (Right 0) ended
+      assertEqual "variables" ["1-1"] printed
   , testCase "a command that does not end is stopped" $ do
       root <- workspace "shell-slow"
       (ended, _) <- running root 0.3 "sleep 30"

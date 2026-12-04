@@ -8,6 +8,8 @@ module Presentation.Command
   , help
   ) where
 
+import Chat.AntigravityMode (AntigravityMode)
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy qualified as CodexPolicy
@@ -33,10 +35,12 @@ data Command
   | Shell Text
   | OpenShell
   | TogglePane
+  | SetPaneAuto Bool
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
   | SetPermissionMode ClaudePermissionMode
+  | SetMode AntigravityMode
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
   | Prove Text
@@ -126,6 +130,13 @@ permissionMode =
     , summary = "Claude only: how tool use is approved"
     }
 
+agentMode :: Entry
+agentMode =
+  Entry
+    { syntax = "/mode " <> alternatives AntigravityMode.toText AntigravityMode.all
+    , summary = "Antigravity only: what is approved without asking"
+    }
+
 approval :: Entry
 approval =
   Entry
@@ -204,7 +215,12 @@ openShell =
     }
 
 pane :: Entry
-pane = Entry {syntax = "/pane", summary = "hide or show the command pane"}
+pane =
+  Entry
+    { syntax = "/pane [auto|off]"
+    , summary =
+        "hide or show the command pane; auto opens it when a command runs, off keeps it closed"
+    }
 
 showProof :: Entry
 showProof = Entry {syntax = "/proof", summary = "show the last verified statement and proof"}
@@ -223,7 +239,7 @@ sections =
       , entries = [provider, newSession, resume, format, directory]
       }
   , Section {title = "Model", entries = [models, model]}
-  , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
+  , Section {title = "Permissions", entries = [permissionMode, approval, sandbox, agentMode]}
   , Section
       { title = "Verification"
       , entries = [prove, showProof, checking, projectCheck, repair, runner, property]
@@ -257,6 +273,8 @@ parseCommand = \case
   ["/shell"] -> OpenShell
   "/shell" : _ -> usage openShell
   ["/pane"] -> TogglePane
+  ["/pane", "auto"] -> SetPaneAuto True
+  ["/pane", "off"] -> SetPaneAuto False
   "/pane" : _ -> usage pane
   ["/cd"] -> ChangeDirectory Nothing
   "/cd" : path -> ChangeDirectory (Just (Text.unwords path))
@@ -280,6 +298,9 @@ parseCommand = \case
       SetPermissionMode
       mode
   "/permission-mode" : _ -> usage permissionMode
+  ["/mode", name] ->
+    pick "mode" AntigravityMode.ofText AntigravityMode.toText AntigravityMode.all SetMode name
+  "/mode" : _ -> usage agentMode
   ["/approval", policy] ->
     pick
       "approval policy"

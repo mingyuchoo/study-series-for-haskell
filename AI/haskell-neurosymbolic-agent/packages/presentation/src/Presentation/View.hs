@@ -143,12 +143,7 @@ paneImage shown width height =
         (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
         (Pane.title shown)
     visible = Pane.window width (height - 1) shown
-    row = \case
-      Pane.Heading text ->
-        Image.resizeWidth
-          width
-          (lineImage width (Attributes.defAttr `Attributes.withStyle` Attributes.bold) text)
-      Pane.Output text -> Image.resizeWidth width (lineImage width Attributes.defAttr text)
+    row = Image.resizeWidth width . segmentsImage width
 
 body :: Model -> Int -> Int -> Image
 body model width height = case (Pane.split model.size model.pane, model.pane) of

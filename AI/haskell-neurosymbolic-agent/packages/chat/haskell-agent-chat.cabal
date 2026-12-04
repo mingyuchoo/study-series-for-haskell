@@ -43,6 +43,7 @@ library
   import: shared
   hs-source-dirs: src
   exposed-modules:
+    Chat.AntigravityMode
     Chat.ClaudePermissionMode
     Chat.CodexPolicy
     Chat.Completion

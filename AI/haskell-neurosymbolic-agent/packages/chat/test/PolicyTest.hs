@@ -1,5 +1,6 @@
 module PolicyTest (tests) where
 
+import Chat.AntigravityMode qualified as AntigravityMode
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy qualified as CodexPolicy
 import Data.Foldable (for_)
@@ -29,4 +30,15 @@ tests =
         ( CodexPolicy.approvalToText CodexPolicy.default_.approval
         , CodexPolicy.sandboxToText CodexPolicy.default_.sandbox
         )
+  , testCase "Antigravity modes keep the names the runtime uses" $ do
+      assertEqual
+        "names"
+        ["default", "accept-edits", "auto", "plan"]
+        (map AntigravityMode.toText AntigravityMode.all)
+      for_ AntigravityMode.all $ \mode ->
+        assertEqual
+          (show mode)
+          (Just mode)
+          (AntigravityMode.ofText (AntigravityMode.toText mode))
+      assertEqual "unknown" Nothing (AntigravityMode.ofText "acceptEdits")
   ]
