@@ -15,6 +15,7 @@ import System.Environment (setEnv)
 import SystemPromptTest qualified
 import Test.Tasty (defaultMain, localOption, testGroup)
 import Test.Tasty.Runners (NumThreads (NumThreads))
+import WorkDirectoryTest qualified
 
 main :: IO ()
 main = do
@@ -34,4 +35,5 @@ main = do
       , testGroup "lean check" LeanCheckTest.tests
       , testGroup "project check" ProjectCheckTest.tests
       , testGroup "property run" PropertyRunTest.tests
+      , testGroup "work directory" WorkDirectoryTest.tests
       ]

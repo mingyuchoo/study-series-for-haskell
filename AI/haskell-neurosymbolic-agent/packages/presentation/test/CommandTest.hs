@@ -78,6 +78,8 @@ tests =
         , ("/status", Command.Status)
         , ("/models", Command.Models)
         , ("/new", Command.NewSession)
+        , ("/cd", Command.ChangeDirectory Nothing)
+        , ("/cd  ../my project ", Command.ChangeDirectory (Just "../my project"))
         , ("/resume abc", Command.Resume "abc")
         , ("/model", Command.SetModel Nothing)
         , ("/model  opus ", Command.SetModel (Just "opus"))

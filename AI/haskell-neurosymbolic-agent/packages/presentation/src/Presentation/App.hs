@@ -112,6 +112,7 @@ data Reply = Silent | Streaming | Interrupted
 
 data Model = Model
   { provider :: Provider
+  , directory :: Text
   , conversation :: Conversation
   , auth :: [(Provider, Auth)]
   , transcript :: Layout
@@ -156,6 +157,7 @@ data Message
   | VerificationFinished (Either Error (Conversation, Outcome))
   | CheckFinished (Either Error ())
   | PropertyFinished (Either Error Conversation)
+  | DirectoryChanged (Either Error Text)
   | Finished
   deriving stock (Eq, Show)
 
@@ -170,6 +172,7 @@ data Action
   | RunCheck ProjectCheck.Command
   | TestProperty Conversation PropertyTest.Runner Claim
   | VerifyClaim Conversation Claim
+  | ChangeDirectory Text
   | Respond Interaction.Response
   | Arm Int
   | Cancel
@@ -182,13 +185,21 @@ greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for command
 layoutWidth :: (Int, Int) -> Int
 layoutWidth (columns, _) = max 10 columns
 
-start :: Provider -> Layout.Map -> (Int, Int) -> (Model, [Action])
-start provider layoutMap size =
+workingIn :: Text -> Text
+workingIn directory = "Working directory: " <> directory
+
+start :: Provider -> Text -> Layout.Map -> (Int, Int) -> (Model, [Action])
+start provider directory layoutMap size =
   ( Model
       { provider
+      , directory
       , conversation = Conversation.start Nothing provider Prompt.defaultOptions
       , auth = map (,Unknown) Provider.all
-      , transcript = Layout.push (Layout.empty (layoutWidth size)) (Transcript.Notice greeting)
+      , transcript =
+          foldl
+            Layout.push
+            (Layout.empty (layoutWidth size))
+            [Transcript.Notice greeting, Transcript.Notice (workingIn directory)]
       , layoutMap
       , reply = Silent
       , names = ToolNames.empty
@@ -387,6 +398,7 @@ switchProvider model provider
 runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
+  Command.ChangeDirectory Nothing -> False
   Command.ShowProof -> False
   Command.SetChecking _ -> False
   Command.SetCheck _ -> False
@@ -428,6 +440,9 @@ execute model command
             "Started a new session."
         , []
         )
+      Command.ChangeDirectory Nothing -> (notice model (workingIn model.directory), [])
+      Command.ChangeDirectory (Just path) ->
+        begin model "Changing the working directory" [ChangeDirectory path]
       Command.Resume session ->
         ( notice
             model {conversation = Conversation.start (Just session) model.provider (options model)}
@@ -573,7 +588,7 @@ setRunner model = \case
         model {runner = Just chosen}
         ( "Property tests run as: "
             <> PropertyTest.runnerText chosen
-            <> " · in this directory, as you, without a sandbox, after you confirm each one."
+            <> " · in the working directory, as you, without a sandbox, after you confirm each one."
         )
 
 probe :: Model -> Text -> (Model, [Action])
@@ -999,6 +1014,24 @@ propertyFinished model = \case
   where
     settled = model {reply = closeReply model.reply, touched = False, changed = []}
 
+directoryChanged :: Model -> Either Error Text -> Model
+directoryChanged model = \case
+  Left reason -> reportError model reason
+  Right directory
+    | directory == model.directory -> notice model ("Already working in " <> directory)
+    | otherwise ->
+        notice
+          (halted model)
+            { directory
+            , conversation = Conversation.reset model.conversation
+            , names = ToolNames.empty
+            , touched = False
+            , changed = []
+            , owed = False
+            , briefing = Nothing
+            }
+          (workingIn directory <> "; started a new session.")
+
 resized :: Model -> (Int, Int) -> Model
 resized model size =
   model
@@ -1035,6 +1068,7 @@ update model = \case
   VerificationFinished result -> (verificationFinished model result, [])
   CheckFinished result -> (either (reportError (halted model)) (const model) result, [])
   PropertyFinished result -> (propertyFinished model result, [])
+  DirectoryChanged result -> (directoryChanged model result, [])
   Finished -> case (model.owed, model.check, model.mend) of
     (True, Just command, _) ->
       begin settled {owed = False} "Running the project check" [RunCheck command]

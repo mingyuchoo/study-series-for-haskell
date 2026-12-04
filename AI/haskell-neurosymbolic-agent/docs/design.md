@@ -76,6 +76,7 @@ haskell-agent/
     ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
     │   ├── src/Infrastructure/  Scope Operation Profile Executable Process LineChannel
     │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver TurnDriver
+    │   │                        WorkDirectory
     │   │                        ClaudeCli ClaudeAccount ClaudeChat
     │   │                        CodexConnection CodexAccount CodexChat
     │   │                        AntigravityConnection AntigravityAccount AntigravityChat
@@ -374,7 +375,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 ## 8. 터미널 UI (`packages/presentation`, `packages/main`)
 
-명령줄 인터페이스는 없다. `haskell-agent`는 인자를 받지 않으며(인자가 있으면 종료 코드 2), 표준 입출력이 TTY가 아니면 종료 코드 1로 끝난다.
+명령줄 인터페이스는 작업 디렉터리 하나뿐이다. `haskell-agent [DIRECTORY]`는 인자를 하나까지 받으며(둘 이상이거나 `-`로 시작하거나 없는 디렉터리이면 종료 코드 2), 표준 입출력이 TTY가 아니면 종료 코드 1로 끝난다.
 
 ### 화면
 
@@ -410,7 +411,11 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 ### 설정
 - 프로필 루트: `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`.
 - 런타임 실행 파일: 기본은 `PATH`의 `claude`/`codex`/`agy`. `HASKELL_AGENT_CLAUDE_EXECUTABLE`·`HASKELL_AGENT_CODEX_EXECUTABLE`·`HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE`로 바꿀 수 있다.
-- 작업 디렉터리는 실행한 현재 디렉터리, 작업 제한 시간은 300초.
+- 작업 디렉터리: 명령줄 인자, `HASKELL_AGENT_WORKDIR`, 실행한 현재 디렉터리 순으로 정하고 실행 중에는 `/cd`로 바꾼다. 작업 제한 시간은 300초.
+  - 조합 루트가 `IORef FilePath`로 들고, `RuntimeContext`·`ProjectCheck.Settings`·질문 이력을 만들 때마다 읽는다. 프로세스의 현재 디렉터리는 바꾸지 않으므로 상대 경로로 준 `HASKELL_AGENT_HOME`과 실행 파일은 계속 실행한 디렉터리 기준이다.
+  - `/cd`는 다른 작업과 같은 경로(`runOperation`)를 탄다. `App.update`는 `ChangeDirectory` 액션만 내고, 조합 루트가 `Infrastructure.WorkDirectory.resolve`로 확인한 뒤 성공했을 때만 `IORef`를 바꾸고 `DirectoryChanged`를 보낸다. 작업 중에는 거절되므로 진행 중인 턴의 디렉터리가 바뀌지 않는다.
+  - 디렉터리가 바뀌면 `App.update`가 새 세션을 시작하고 이전 디렉터리에 대한 상태(변경 추적, 밀린 검사, 실패 보고, 수리 루프)를 비운다. 런타임의 세션이 디렉터리에 묶여 있어 이어 갈 수 없기 때문이다.
+  - 작업 디렉터리는 울타리가 아니다. 쓰기 범위는 런타임의 권한 정책이 정한다.
 - 워커 수: `HASKELL_AGENT_DOMAINS`.
 
 ## 9. 오류·보안·신뢰성 규칙
@@ -1007,7 +1012,7 @@ VerifyClaim.run
 | `Reasoning.ProjectCheck` (순수) | 값 객체 `Command`(`admit`: 비어 있지 않음, 512자 이하, 제어 문자 없음), `Run {ending, seconds, output}`, `verdict`(끝 20줄, 줄당 200자, ANSI 이스케이프와 제어 문자 제거), `briefing`(에이전트에게 보낼 보고), `attach` |
 | `Application.Roles.Checker` | `Checker m = {run :: Command -> m (Either Error Run)}` |
 | `Application.Contexts.CheckProject` | 진행 알림 → 실행 → 판정 이벤트. 실행하지 못한 경우(프로그램 없음 등)는 판정이 아니라 오류다 |
-| `Infrastructure.ProjectCheck` | 현재 디렉터리에서 프로세스를 띄워 표준 출력과 표준 오류를 줄 단위로 모으고(최근 80줄만 보관) 종료 상태와 걸린 시간을 돌려준다. 제한 시간을 넘기거나 취소하면 프로세스 그룹을 정리한다 |
+| `Infrastructure.ProjectCheck` | 작업 디렉터리에서 프로세스를 띄워 표준 출력과 표준 오류를 줄 단위로 모으고(최근 80줄만 보관) 종료 상태와 걸린 시간을 돌려준다. 제한 시간을 넘기거나 취소하면 프로세스 그룹을 정리한다 |
 | `Presentation.Command` | `/check 명령`(설정), `/check`(지금 실행), `/check off`(해제) |
 | `Presentation.App` | 모델에 `check`·`touched`·`owed`·`briefing`. 액션 `RunCheck`, 메시지 `CheckFinished`. `SendTurn`이 붙일 보고를 따로 싣고 `Main`이 `attach`로 합친다 |
 

@@ -60,7 +60,18 @@ scripts/run.sh
 make run
 ```
 
-`haskell-agent`는 명령줄 인자를 받지 않는다(인자가 있으면 종료 코드 2). 표준 입출력이 TTY가 아니면 종료 코드 1로 끝난다. 실행하면 대체 화면에 전체 화면 TUI가 열리고, 실행한 현재 디렉터리가 에이전트의 작업 디렉터리가 된다.
+`haskell-agent [DIRECTORY]`로 실행한다. 표준 입출력이 TTY가 아니면 종료 코드 1로 끝난다. 실행하면 대체 화면에 전체 화면 TUI가 열린다.
+
+에이전트가 코드를 읽고 쓰는 **작업 디렉터리**는 다음 순서로 정한다.
+
+1. 명령줄 인자 `DIRECTORY` (`haskell-agent ~/projects/demo`)
+2. 환경 변수 `HASKELL_AGENT_WORKDIR`
+3. 실행한 현재 디렉터리
+
+- 상대 경로는 실행한 디렉터리 기준이고 `~`는 홈 디렉터리다. 없는 디렉터리이거나 인자가 둘 이상이면 종료 코드 2로 끝난다. 디렉터리를 만들어 주지는 않는다.
+- 실행 중에는 `/cd DIRECTORY`로 바꾼다(상대 경로는 지금의 작업 디렉터리 기준). 런타임의 세션은 디렉터리에 묶여 있으므로 바꾸면 새 세션이 시작된다. `/cd`만 치면 지금의 작업 디렉터리를 보여 준다.
+- 런타임 프로세스, `/check` 명령, `/property` 테스트가 모두 이 디렉터리에서 실행되고, 질문 이력의 `cwd`에도 이 값이 남는다.
+- 작업 디렉터리는 시작 위치일 뿐 울타리가 아니다. 그 밖의 파일을 건드릴 수 있는지는 각 런타임의 권한 설정(`/permission-mode`, `/sandbox`)이 정한다.
 
 ### Make 타깃
 
@@ -98,6 +109,7 @@ scripts/release.sh
 | | `/logout`, `/status` | 로그아웃, 로그인 상태 확인 |
 | Provider and session | `/provider claude\|codex\|antigravity` | 제공자 전환 (새 세션 시작). `chatgpt`는 `codex`, `agy`는 `antigravity`의 별칭이다 |
 | | `/new`, `/resume ID` | 새 세션, 이전 세션 이어가기 |
+| | `/cd [DIRECTORY]` | 작업 디렉터리 변경 (새 세션 시작). 경로가 없으면 지금의 작업 디렉터리 표시 |
 | | `/format markdown\|org` | 답변 문법과 구문 강조 방식 (새 세션 시작, 기본 `markdown`) |
 | Model | `/models`, `/model [ID]` | 모델 목록, 모델 지정 (ID가 없으면 기본 모델) |
 | Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
@@ -180,7 +192,7 @@ scripts/release.sh
 {"time":"2026-12-02T10:15:30Z","session":"0199a213-…","cwd":"/Users/me/project","text":"질문 내용"}
 ```
 
-- `time`은 UTC, `session`은 보낼 때의 세션 ID(새 세션의 첫 질문은 `null`), `cwd`는 앱을 실행한 디렉터리다.
+- `time`은 UTC, `session`은 보낼 때의 세션 ID(새 세션의 첫 질문은 `null`), `cwd`는 보낼 때의 작업 디렉터리다.
 - 시작할 때와 `/provider`로 바꿀 때 그 제공자의 최근 1000개를 읽어 ↑/↓ 이력으로 쓴다. 연달아 같은 질문은 하나로 합치고, 파일 끝 4 MiB만 읽는다.
 - 일반 텍스트 파일이므로 직접 읽거나 고쳐도 된다. 해석할 수 없는 줄은 건너뛴다. 파일은 자동으로 줄어들지 않으니 필요하면 직접 정리한다.
   ```bash
@@ -200,7 +212,7 @@ scripts/release.sh
 - 자동 실행의 기준은 도구가 파일에 미치는 영향이다. 파일을 고치는 도구(Claude의 `Edit`·`Write`, Codex의 `fileChange`, Antigravity의 `edit`·`delete`·`move`)나 영향을 알 수 없는 도구(셸 명령, MCP 도구 등)가 완료된 턴 뒤에만 돈다. 읽기·검색만 한 턴 뒤에는 돌지 않는다. 고친 파일을 런타임이 알려 주면 도구 줄(`• Edit completed · calc.py`)과 검사 직전의 `Files changed in this turn: …` 안내에 보인다.
 - 실패한 검사의 출력은 다음에 보내는 메시지 하나에 붙어 에이전트에게 전달된다. 그래서 "고쳐줘"라고만 써도 에이전트가 무엇이 실패했는지 안다. 출력에 `파일:줄[:열]`이나 Python의 `File "…", line N` 꼴이 있으면 그 위치를 최대 12개 뽑아 함께 보낸다(화면에 보이는 끝 20줄 밖에 있던 것도 포함한다).
 - 명령은 셸 없이 실행한다. 첫 낱말이 프로그램이고 나머지가 인자다. `&&`나 파이프가 필요하면 스크립트 파일로 만들어 그 경로를 준다.
-- 명령은 **격리 없이 사용자 권한으로** 현재 디렉터리에서 실행된다. 검사를 켜면 에이전트가 고친 코드가 확인 없이 테스트로 실행되므로, 신뢰하지 않는 저장소에서는 켜지 않는다.
+- 명령은 **격리 없이 사용자 권한으로** 작업 디렉터리에서 실행된다. 검사를 켜면 에이전트가 고친 코드가 확인 없이 테스트로 실행되므로, 신뢰하지 않는 저장소에서는 켜지 않는다.
 - "통과"는 테스트가 다루는 경우에 대해서만 말한다. 에이전트가 테스트를 약하게 고쳐도 통과로 뜬다.
 - 명령은 실행하는 동안만 유지된다.
 
@@ -243,6 +255,7 @@ scripts/release.sh
 | 변수 | 기본값 | 용도 |
 | --- | --- | --- |
 | `HASKELL_AGENT_HOME` | `~/.haskell-agent` | 프로필 루트 (제공자별 `claude` / `codex` / `antigravity` 하위 디렉터리) |
+| `HASKELL_AGENT_WORKDIR` | (실행한 디렉터리) | 에이전트의 작업 디렉터리. 명령줄 인자가 있으면 인자가 우선한다 |
 | `HASKELL_AGENT_CLAUDE_EXECUTABLE` | `claude` | Claude 런타임 실행 파일 |
 | `HASKELL_AGENT_CODEX_EXECUTABLE` | `codex` | Codex 런타임 실행 파일 |
 | `HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE` | `agy` | Antigravity 런타임 실행 파일 |
@@ -341,6 +354,7 @@ cabal test haskell-agent-reasoning
 | `Protocol.ExecutablePath` | protocol | `PATH`에서 실행 파일 후보 경로 계산(순수). `Infrastructure.Executable`이 실제 파일을 확인한다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
+| `Infrastructure.WorkDirectory` | infrastructure | 요청한 작업 디렉터리를 기준 디렉터리에서 풀어(`~`, 상대 경로) 실제로 있는 디렉터리인지 확인한다 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
 | `Reasoning.Repair` | reasoning | 자동 수리의 상태 머신(`Resting` ⇄ `Mending{attempt}`), 시도 횟수 값 객체, 수리 요청문 |
@@ -349,7 +363,7 @@ cabal test haskell-agent-reasoning
 | `Application.Contexts.TestProperty` | application | 테스트 초안 → 승인 → `Prober m` 역할로 실행 → 판정 이벤트 |
 | `Infrastructure.PropertyTest` | infrastructure | `Prober IO` 구현: 파일을 배타적으로 만들어 실행하고 지운다 |
 | `Application.Contexts.CheckProject` | application | 검사 명령을 `Checker m` 역할로 실행하고 판정을 이벤트로 낸다 |
-| `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 현재 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
+| `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 작업 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
 | `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])` |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |

@@ -49,7 +49,8 @@ import Data.Bifunctor (bimap)
 import Data.Char (toUpper)
 import Data.Either (fromLeft)
 import Data.Foldable (for_, traverse_)
-import Data.IORef (IORef, atomicModifyIORef', newIORef)
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
+import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -75,6 +76,7 @@ import Infrastructure.RuntimeContext qualified as RuntimeContext
 import Infrastructure.Scope (Scope)
 import Infrastructure.Scope qualified as Scope
 import Infrastructure.SystemBrowser qualified as SystemBrowser
+import Infrastructure.WorkDirectory qualified as WorkDirectory
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Event qualified as Event
@@ -114,6 +116,7 @@ data Session = Session
   , operation :: IORef (Operation (MVar ()) (MVar Interaction.Response))
   , history :: Bool
   , lean :: MVar (Maybe LeanCheck)
+  , directory :: IORef FilePath
   }
 
 defaultTimeout :: Double
@@ -150,7 +153,7 @@ runtimeContext session provider = do
   root <- Profile.defaultRoot
   prepared <- Profile.prepare root provider
   executable <- fromMaybe (defaultExecutable provider) <$> executableOverride provider
-  cwd <- getCurrentDirectory
+  cwd <- readIORef session.directory
   pure $ do
     profile <- prepared
     Right
@@ -265,7 +268,7 @@ loadHistory session provider =
 recordHistory :: Session -> Provider -> Maybe Text -> Text -> IO ()
 recordHistory session provider sessionId text =
   when session.history $ do
-    cwd <- getCurrentDirectory
+    cwd <- readIORef session.directory
     withProfile provider (\profile -> History.append profile cwd sessionId text)
       >>= either (session.post . App.HistoryFailed) pure
 
@@ -415,7 +418,7 @@ perform session = \case
   App.SendRepair conversation composed checked ->
     takeTurn session conversation composed checked >> pure True
   App.RunCheck command -> do
-    cwd <- getCurrentDirectory
+    cwd <- readIORef session.directory
     timeout <- checkTimeout
     runOperation
       session
@@ -432,7 +435,7 @@ perform session = \case
       (Conversation.provider conversation)
       (Conversation.sessionId conversation)
       ("/property " <> Claim.toText claim)
-    cwd <- getCurrentDirectory
+    cwd <- readIORef session.directory
     timeout <- checkTimeout
     runOperation
       session
@@ -458,6 +461,16 @@ perform session = \case
       (verifyClaim session conversation claim)
       (session.post . App.VerificationFinished)
     pure True
+  App.ChangeDirectory requested -> do
+    current <- readIORef session.directory
+    runOperation
+      session
+      (WorkDirectory.resolve current (Text.unpack requested))
+      ( \resolved -> do
+          traverse_ (writeIORef session.directory) resolved
+          session.post (App.DirectoryChanged (Text.pack <$> resolved))
+      )
+    pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
   App.Arm serial -> do
@@ -473,8 +486,13 @@ performAll session actions = and <$> traverse (perform session) actions
 runUi :: Session -> Terminal -> TQueue App.Message -> IO ()
 runUi session terminal messages = do
   size <- Terminal.size terminal
+  directory <- readIORef session.directory
   let (model, actions) =
-        App.start Provider.Claude (Layout.Map (Parallel.map session.parallel)) size
+        App.start
+          Provider.Claude
+          (Text.pack directory)
+          (Layout.Map (Parallel.map session.parallel))
+          size
   continue <- performAll session actions
   when continue (loop model)
   where
@@ -501,8 +519,9 @@ watchSignals = do
     [sigTERM, sigHUP]
   takeMVar received
 
-runApplication :: IO ()
-runApplication = do
+runApplication :: FilePath -> IO ()
+runApplication chosen = do
+  directory <- newIORef chosen
   messages <- newTQueueIO
   workers <- workerCount
   operation <- newIORef Operation.idle
@@ -519,6 +538,7 @@ runApplication = do
               , operation
               , history
               , lean
+              , directory
               }
       Scope.fork scope (Terminal.readEvents terminal post)
       race_ (runUi session terminal messages) watchSignals
@@ -528,17 +548,34 @@ usage =
   AppInfo.name
     <> " "
     <> AppInfo.version
-    <> " takes no arguments; run it in a terminal to open the interactive interface."
+    <> " takes at most one argument, the directory to work in"
+    <> " (default: HASKELL_AGENT_WORKDIR, then the current directory);"
+    <> " run it in a terminal to open the interactive interface."
+
+refuse :: Text -> IO a
+refuse message = Text.hPutStrLn stderr message >> exitWith (ExitFailure 2)
+
+requestedDirectory :: [String] -> IO (Maybe FilePath)
+requestedDirectory = \case
+  [] -> nonEmpty <$> lookupEnv "HASKELL_AGENT_WORKDIR"
+  [path] | not (null path) && not ("-" `isPrefixOf` path) -> pure (Just path)
+  _ -> refuse usage
+
+workDirectory :: [String] -> IO FilePath
+workDirectory arguments = do
+  launched <- getCurrentDirectory
+  requested <- requestedDirectory arguments
+  case requested of
+    Nothing -> pure launched
+    Just path ->
+      WorkDirectory.resolve launched path >>= either (refuse . Error.toMessage) pure
 
 main :: IO ()
 main = do
-  arguments <- getArgs
-  unless (null arguments) $ do
-    Text.hPutStrLn stderr usage
-    exitWith (ExitFailure 2)
+  directory <- getArgs >>= workDirectory
   interactive <- (&&) <$> queryTerminal stdInput <*> queryTerminal stdOutput
   unless interactive $ do
     Text.hPutStrLn stderr (AppInfo.name <> " needs an interactive terminal.")
     exitWith (ExitFailure 1)
   void (installHandler sigPIPE Ignore Nothing)
-  runApplication
+  runApplication directory

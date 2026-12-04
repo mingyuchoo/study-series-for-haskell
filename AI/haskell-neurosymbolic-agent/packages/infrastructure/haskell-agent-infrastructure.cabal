@@ -70,6 +70,7 @@ library
     Infrastructure.SystemBrowser
     Infrastructure.SystemPrompt
     Infrastructure.TurnDriver
+    Infrastructure.WorkDirectory
 
   build-depends:
     aeson,
@@ -126,6 +127,7 @@ test-suite infrastructure-test
     RpcTest
     Support
     SystemPromptTest
+    WorkDirectoryTest
 
   build-tool-depends: haskell-agent-infrastructure:fake-runtime
   build-depends:

@@ -37,7 +37,7 @@ import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 type Run = (App.Model, [App.Action])
 
 initial :: Run
-initial = App.start Provider.Claude Layout.sequential (80, 24)
+initial = App.start Provider.Claude "/work" Layout.sequential (80, 24)
 
 apply :: App.Model -> [App.Message] -> Run
 apply model = foldl advance (model, [])
@@ -381,6 +381,38 @@ tests =
         "applied"
         CodexPolicy.WorkspaceWrite
         (Conversation.options model.conversation).codexPolicy.sandbox
+  , testCase "the working directory is shown without running anything" $ do
+      let (sent, _) = submit idle "hi"
+          (shown, actions) = submit sent "/cd"
+      assertEqual "no action" [] actions
+      assertEqual
+        "shown while busy"
+        (Just (Transcript.Notice "Working directory: /work"))
+        (newest shown)
+  , testCase "changing the working directory starts a new session" $ do
+      let (resumed, _) = submit idle "/resume abc"
+          (asking, actions) = submit resumed "/cd ../other"
+          (moved, _) = apply asking [App.DirectoryChanged (Right "/other"), App.Finished]
+      assertEqual "asked" [App.ChangeDirectory "../other"] actions
+      assertBool "busy until resolved" (App.busy asking)
+      assertEqual "directory" "/other" moved.directory
+      assertEqual "new session" Nothing (Conversation.sessionId moved.conversation)
+      assertBool "idle again" (not (App.busy moved))
+  , testCase "a refused working directory keeps the session" $ do
+      let (resumed, _) = submit idle "/resume abc"
+          (asking, _) = submit resumed "/cd nowhere"
+          refusal = Error.InvalidInput "Not a directory: /work/nowhere"
+          (kept, _) = apply asking [App.DirectoryChanged (Left refusal), App.Finished]
+          (same, _) = apply asking [App.DirectoryChanged (Right "/work"), App.Finished]
+      assertBool "failure" (isFailure (newest kept))
+      assertEqual "directory" "/work" kept.directory
+      assertEqual "session" (Just "abc") (Conversation.sessionId kept.conversation)
+      assertEqual "same directory" (Just "abc") (Conversation.sessionId same.conversation)
+  , testCase "the working directory cannot change during an operation" $ do
+      let (sent, _) = submit idle "hi"
+          (refused, actions) = submit sent "/cd ../other"
+      assertEqual "no action" [] actions
+      assertBool "notice" (isNotice (newest refused))
   , testCase "history is recalled" $ do
       let (sent, _) = submit idle "/new"
           (recalled, _) = apply sent [App.Key KUp []]

@@ -29,6 +29,7 @@ data Command
   | Models
   | SwitchProvider Provider
   | NewSession
+  | ChangeDirectory (Maybe Text)
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
@@ -89,6 +90,14 @@ provider =
 
 newSession :: Entry
 newSession = Entry {syntax = "/new", summary = "start a new session"}
+
+directory :: Entry
+directory =
+  Entry
+    { syntax = "/cd [DIRECTORY]"
+    , summary =
+        "work in DIRECTORY (starts a new session); no DIRECTORY: show the working directory"
+    }
 
 resume :: Entry
 resume = Entry {syntax = "/resume ID", summary = "continue an earlier session"}
@@ -187,7 +196,10 @@ quit = Entry {syntax = "/quit", summary = "leave (also /exit)"}
 sections :: [Section]
 sections =
   [ Section {title = "Account", entries = [login, loginDevice, logout, status]}
-  , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
+  , Section
+      { title = "Provider and session"
+      , entries = [provider, newSession, resume, format, directory]
+      }
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
   , Section
@@ -219,6 +231,8 @@ parseCommand = \case
   ["/status"] -> Status
   ["/models"] -> Models
   ["/new"] -> NewSession
+  ["/cd"] -> ChangeDirectory Nothing
+  "/cd" : path -> ChangeDirectory (Just (Text.unwords path))
   ["/resume", session] -> Resume session
   "/resume" : _ -> usage resume
   ["/model"] -> SetModel Nothing
