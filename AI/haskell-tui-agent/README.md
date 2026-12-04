@@ -29,9 +29,10 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 ## 요구 사항
 
 - [GHCup](https://www.haskell.org/ghcup/)으로 설치한 GHC 9.10.3과 cabal 3.12 이상
-- 포맷·린트용 `fourmolu`, `hlint` (스크립트와 `make format` · `make lint`가 쓴다)
+- 포맷·린트용 `fourmolu`, `hlint` (스크립트와 `make format` · `make lint`가 쓴다. 없으면 스크립트가 `cabal install`로 설치한다)
+- LiquidHaskell 검증용 SMT 솔버 `z3`가 `PATH`에 있어야 한다(`--skip-liquid`로 검증을 건너뛰면 필요 없다)
 - 쓰려는 제공자의 공식 CLI가 `PATH`에 있어야 한다: `claude`, `codex`, `agy`
-- 대화형 터미널(TTY). macOS와 Linux를 지원한다(`unix` 패키지에 의존하므로 Windows는 지원하지 않는다).
+- 대화형 터미널(TTY). macOS · Linux · Windows를 대상으로 한다. 플랫폼별 코드는 `Infrastructure.Platform` 한 모듈에 모여 있고 POSIX판(`packages/infrastructure/posix`)과 Windows판(`packages/infrastructure/windows`) 중 하나가 빌드된다. Windows판은 아직 실제 Windows에서 빌드 · 실행해 보지 않았다(아래 [Windows](#windows) 참고).
 
 ## 설치 방법
 
@@ -41,18 +42,50 @@ make install
 
 `cabal update`와 `cabal build all --only-dependencies --enable-tests`를 실행해 의존성을 빌드한다. 버전은 `cabal.project.freeze`에 고정돼 있다.
 
-의존성 설치부터 포맷·린트·빌드·테스트·실행까지 한 번에 하려면 스크립트를 쓴다.
+의존성 설치부터 포맷·린트·LiquidHaskell 검증·빌드·테스트·실행까지 한 번에 하려면 스크립트를 쓴다.
 
 ```bash
 scripts/run.sh
 ```
 
-| 옵션 | 동작 |
-| --- | --- |
-| `--skip-install` | 패키지 색인 갱신과 의존성 빌드를 건너뛴다 |
-| `--skip-run` | 테스트까지만 하고 TUI를 열지 않는다 |
+```powershell
+scripts\run.ps1
+```
 
-스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나 `fourmolu` · `hlint`가 없으면 중단한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다.
+| `run.sh` | `run.ps1` | 동작 |
+| --- | --- | --- |
+| `--skip-install` | `-SkipInstall` | 패키지 색인 갱신, `fourmolu` · `hlint` 설치, 의존성 빌드를 건너뛴다 |
+| `--skip-liquid` | `-SkipLiquid` | LiquidHaskell 검증을 건너뛴다(`z3`가 없어도 된다) |
+| `--skip-run` | `-SkipRun` | 테스트까지만 하고 TUI를 열지 않는다 |
+
+스크립트는 활성 GHC가 `HASKELL_AGENT_GHC`(기본 9.10.3)와 다르거나, 검증을 건너뛰지 않았는데 `z3`가 없으면 중단한다. `fourmolu` · `hlint`는 없으면 `cabal install`로 설치한다. 의존성은 테스트와 벤치마크용까지 빌드하고, 대화형 터미널이 아니면 TUI 실행 단계를 건너뛴다.
+
+### LiquidHaskell 검증
+
+`kernel` · `identity` · `chat` 라이브러리는 [LiquidHaskell](https://ucsd-progsys.github.io/liquidhaskell/) GHC 플러그인으로 검증한다. 검증은 곧 컴파일이라, 일반 빌드와 섞이지 않도록 따로 둔다.
+
+- `haskell-agent.cabal`의 수동 플래그 `liquid`(기본 꺼짐)를 켜면 세 라이브러리에 `liquidhaskell` 의존성과 `-fplugin=LiquidHaskell`이 붙는다.
+- `cabal.project.liquid`가 이 플래그를 켜고, 버전은 `cabal.project.liquid.freeze`에 따로 고정한다. 빌드 산출물은 `dist-newstyle/liquid`에 둔다.
+- `make liquid` 또는 스크립트의 검증 단계가 `cabal build --project-file=cabal.project.liquid --builddir=dist-newstyle/liquid lib:kernel lib:identity lib:chat`를 실행한다. 처음에는 LiquidHaskell 자체를 빌드하느라 오래 걸린다.
+- 명세는 소스의 `{-@ ... @-}` 주석으로 쓴다. 주석 금지 규칙(아키텍처 테스트)은 이 형태만 예외로 둔다.
+- 지금 명세가 있는 곳은 `Identity.SignIn`(끝난 상태는 `step`으로 바뀌지 않고, `outcome`은 끝난 상태에서만 값을 낸다)과 `Chat.Prompt`(오류 문구에 적힌 바이트 상한)다. 나머지 모듈은 명세가 없어 검사할 제약이 없다.
+- 전역성 검사는 끈다(`--no-totality`). 튜플 패턴 매칭에서 오탐을 내고, 패턴 누락은 GHC의 `-Wall -Werror`가 이미 막는다.
+- 한 모듈 안에서 두 타입이 같은 이름의 필드를 다른 타입으로 가지면(`Chat.Turn`의 `sessionId`) 그 타입에 대한 명세를 쓸 수 없다.
+
+### Windows
+
+`scripts\run.ps1`은 `run.sh`와 같은 단계를 PowerShell 5.1 이상에서 실행한다. Windows판 `Infrastructure.Platform`은 `base` · `directory` · `process`만 써서 다음처럼 동작한다.
+
+| 기능 | POSIX | Windows |
+| --- | --- | --- |
+| 프로필 잠금 | `fcntl` 쓰기 잠금 | `GHC.IO.Handle.Lock.hTryLock`(`LockFileEx`) |
+| 프로필 · 이력 파일 권한 | `0700` · `0600`, 소유자 검사, `O_NOFOLLOW` | 사용자 프로필의 ACL 상속에 맡기고 심볼릭 링크만 거부한다 |
+| 런타임 프로세스 정리 | 프로세스 그룹에 `SIGKILL` | 잡 객체(`use_process_jobs`) 종료 |
+| 실행 파일 탐색 | `PATH`, 실행 권한 | `Path`(대소문자 무시), `PATHEXT` 확장자 |
+| 종료 신호 | `SIGTERM` · `SIGHUP` 처리, `SIGPIPE` 무시 | 없음 |
+| 브라우저 열기 | `xdg-open` · `open` | `rundll32 url.dll,FileProtocolHandler` |
+
+Windows판 모듈은 Linux에서 소스 디렉터리를 바꿔 끼워 컴파일하고 `infrastructure-test`를 통과시키는 것까지만 확인했다. 실제 Windows에서의 빌드 · 테스트 · TUI 실행은 아직 확인하지 않았다.
 
 ## 실행 방법
 
@@ -73,6 +106,7 @@ make run
 | `make run` | TUI 실행 |
 | `make format` | `fourmolu --mode inplace` |
 | `make lint` | `hlint` |
+| `make liquid` | `kernel` · `identity` · `chat`을 LiquidHaskell로 검증 |
 | `make doc` | haddock 문서 생성 |
 | `make coverage` | HPC 커버리지와 함께 테스트 |
 | `make bench` | 줄바꿈 캐시·JSON 디코딩 등 성능 측정 |
@@ -185,10 +219,11 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 ├── haskell-agent.cabal          내부 라이브러리 7개, 실행 파일, 테스트, 벤치 선언
 ├── cabal.project                -Werror, 테스트 활성화
 ├── cabal.project.freeze         의존성 버전 고정
+├── cabal.project.liquid         LiquidHaskell 검증용 프로젝트(+ .freeze)
 ├── Makefile
 ├── fourmolu.yaml · .hlint.yaml  포맷 · 린트 설정
 ├── docs/design.md               설계 문서
-├── scripts/                     run.sh · release.sh · common.sh(공용 함수)
+├── scripts/                     run.sh · run.ps1 · release.sh · common.sh(공용 함수)
 ├── bench/                       성능 측정 (make bench)
 ├── tests/architecture/          의존성 방향 · 순수성 · 주석 금지 규칙 검사
 └── packages/
@@ -223,7 +258,7 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 - `kernel` · `identity` · `chat` · `protocol` · `application` · `presentation`은 순수하다. 소스에 `IO` · `IORef` · `MVar` · `STM` · `unsafePerformIO`가 나오지 않고, `async` · `stm` · `process` · `unix` 같은 패키지에 의존하지 않는다.
 - 부수효과는 `infrastructure`와 `main`에만 있다.
 - 이 규칙은 [tests/architecture/Main.hs](tests/architecture/Main.hs)가 `haskell-agent.cabal`과 소스를 스캔해 강제한다.
-- 소스에는 주석을 쓰지 않고(아키텍처 테스트가 검사한다), 모든 모듈은 export 목록으로 공개 표면을 제한한다(`-Wmissing-export-lists` + `-Werror`).
+- 소스에는 LiquidHaskell 명세(`{-@ ... @-}`) 말고는 주석을 쓰지 않고(아키텍처 테스트가 검사한다), 모든 모듈은 export 목록으로 공개 표면을 제한한다(`-Wmissing-export-lists` + `-Werror`).
 
 ## 주요 모듈
 
@@ -244,6 +279,7 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `Infrastructure.*Account` / `*Chat` | infrastructure | 제공자별 `AccountKeeper IO` · `Agent IO` 구현 |
 | `Infrastructure.Scope`, `Operation` | infrastructure | 자원 수명 범위(정리 동작 등록)와 제한 시간 |
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
+| `Infrastructure.Platform` | infrastructure | 운영체제별 구현(파일 잠금, 비공개 파일, 프로세스 트리 종료, 신호). POSIX판과 Windows판 중 하나만 빌드된다 |
 | `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽고 검증해 `Prompt` 옵션에 싣는다 |
 | `Infrastructure.History` | infrastructure | 프로필의 `history.jsonl`에 질문을 덧붙이고 최근 항목을 읽는다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
@@ -264,10 +300,12 @@ cabal 패키지 하나 안에 바운디드 컨텍스트별 · Clean Architecture
 | `aeson` | JSON 인코딩 · 디코딩 |
 | `vty`, `vty-crossplatform` | 터미널 이미지와 키 타입(순수), 터미널 입출력(`main` 전용) |
 | `async`, `stm` | 스레드, 취소, 경계 있는 큐 |
-| `process`, `unix` | 자식 프로세스와 프로세스 그룹, 파일 잠금, 신호 |
+| `process`, `unix` | 자식 프로세스와 프로세스 그룹, 파일 잠금, 신호 (`unix`는 Windows가 아닐 때만) |
+| `liquidhaskell` | `kernel` · `identity` · `chat` 검증 (`liquid` 플래그를 켰을 때만) |
 | `parallel`, `deepseq` | 스파크 기반 병렬 `map`, 디코딩 결과 완전 평가 |
 | `text`, `bytestring`, `containers`, `transformers`, `directory`, `filepath` | 기본 자료형과 유틸리티 |
-| `tasty`, `tasty-hunit`, `tasty-quickcheck`, `time` | 테스트 |
+| `time` | 이력 항목의 시각 |
+| `tasty`, `tasty-hunit`, `tasty-quickcheck` | 테스트 |
 | `fourmolu`, `hlint` | 포맷, 린트 (별도 설치) |
 
 ## 테스트

@@ -13,6 +13,13 @@ build-type: Simple
 extra-source-files: packages/protocol/test/fixtures/*.jsonl
 tested-with: GHC ==9.10.3
 
+flag liquid
+  description:
+    Verify the kernel, identity and chat libraries with LiquidHaskell (needs z3 on PATH)
+
+  default: False
+  manual: True
+
 common shared
   default-language: GHC2024
   default-extensions:
@@ -33,6 +40,14 @@ common shared
 
   build-depends: base ^>=4.20
 
+common liquid
+  if flag(liquid)
+    build-depends: liquidhaskell >=0.9.10.1 && <0.9.11
+    ghc-options:
+      -fplugin=LiquidHaskell
+      -fplugin-opt=LiquidHaskell:--max-case-expand=16
+      -fplugin-opt=LiquidHaskell:--no-totality
+
 common threaded
   ghc-options:
     -threaded
@@ -44,7 +59,7 @@ common test
   build-depends: tasty
 
 library kernel
-  import: shared
+  import: shared, liquid
   visibility: private
   hs-source-dirs: packages/kernel/src
   exposed-modules:
@@ -57,7 +72,7 @@ library kernel
     text,
 
 library identity
-  import: shared
+  import: shared, liquid
   visibility: private
   hs-source-dirs: packages/identity/src
   exposed-modules:
@@ -71,7 +86,7 @@ library identity
     text,
 
 library chat
-  import: shared
+  import: shared, liquid
   visibility: private
   hs-source-dirs: packages/chat/src
   exposed-modules:
@@ -155,6 +170,7 @@ library infrastructure
     Infrastructure.LineChannel
     Infrastructure.Operation
     Infrastructure.Parallel
+    Infrastructure.Platform
     Infrastructure.Process
     Infrastructure.Profile
     Infrastructure.Rpc
@@ -181,8 +197,14 @@ library infrastructure
     process,
     stm,
     text,
+    time,
     transformers,
-    unix,
+
+  if os(windows)
+    hs-source-dirs: packages/infrastructure/windows
+  else
+    hs-source-dirs: packages/infrastructure/posix
+    build-depends: unix
 
 library presentation
   import: shared
@@ -228,7 +250,6 @@ executable haskell-agent
     haskell-agent:presentation,
     stm,
     text,
-    unix,
     vty,
     vty-crossplatform,
 
@@ -243,9 +264,9 @@ executable fake-runtime
     bytestring,
     directory,
     filepath,
+    haskell-agent:infrastructure,
     process,
     text,
-    unix,
 
 test-suite kernel-test
   import: test
@@ -350,6 +371,7 @@ test-suite infrastructure-test
     Fixture
     HistoryTest
     ParallelTest
+    PlatformSupport
     ProcessTest
     ProfileTest
     RpcTest
@@ -372,7 +394,13 @@ test-suite infrastructure-test
     tasty-hunit,
     text,
     time,
-    unix,
+
+  if os(windows)
+    hs-source-dirs: packages/infrastructure/test/windows
+    build-depends: process
+  else
+    hs-source-dirs: packages/infrastructure/test/posix
+    build-depends: unix
 
 test-suite presentation-test
   import: test

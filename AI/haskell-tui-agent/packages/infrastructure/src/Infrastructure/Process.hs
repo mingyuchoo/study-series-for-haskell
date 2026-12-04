@@ -23,6 +23,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Infrastructure.Executable qualified as Executable
+import Infrastructure.Platform qualified as Platform
 import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Infrastructure.Scope (Scope)
@@ -34,9 +35,8 @@ import System.Environment (getEnvironment)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess))
 import System.IO (Handle, hClose, hFlush, hSetBinaryMode)
 import System.IO.Error (isDoesNotExistError)
-import System.Posix.Signals (sigKILL, signalProcessGroup)
 import System.Process
-  ( CreateProcess (close_fds, create_group, cwd, env, std_err, std_in, std_out)
+  ( CreateProcess (cwd, env, std_err, std_in, std_out)
   , ProcessHandle
   , StdStream (CreatePipe)
   , createProcess
@@ -85,13 +85,10 @@ startError executable failure
 quietly :: IO () -> IO ()
 quietly action = void (try action :: IO (Either IOException ()))
 
-killGroup :: Maybe Int -> IO ()
-killGroup = traverse_ (quietly . signalProcessGroup sigKILL . fromIntegral)
-
 reap :: Process -> IO ()
 reap process = do
   already <- atomicModifyIORef' process.reaped (True,)
-  unless already (killGroup process.childPid)
+  unless already (Platform.killTree process.handle process.childPid)
 
 terminate :: Process -> IO ()
 terminate process = do
@@ -102,15 +99,13 @@ terminate process = do
 launch :: Scope -> Spec -> IO (Either Error Process)
 launch scope description = mask_ $ do
   created <-
-    createProcess
+    createProcess . Platform.isolate $
       (proc description.executable description.arguments)
         { cwd = Just description.cwd
         , env = Just description.environment
         , std_in = CreatePipe
         , std_out = CreatePipe
         , std_err = CreatePipe
-        , close_fds = True
-        , create_group = True
         }
   case created of
     (Just input, Just output, Just errors, handle) -> do

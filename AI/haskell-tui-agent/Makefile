@@ -1,4 +1,4 @@
-.PHONY: all install clean format lint doc build test coverage bench repl run
+.PHONY: all install clean format lint liquid doc build test coverage bench repl run
 
 EXECUTABLE := haskell-agent
 SOURCES := packages tests bench
@@ -17,6 +17,10 @@ format:
 
 lint:
 	hlint $(SOURCES)
+
+liquid:
+	cabal build --project-file=cabal.project.liquid --builddir=dist-newstyle/liquid \
+		lib:kernel lib:identity lib:chat
 
 doc:
 	cabal haddock all

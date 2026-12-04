@@ -31,7 +31,7 @@ import Control.Exception
 import Control.Monad (unless, void, when)
 import Data.Char (toUpper)
 import Data.Either (fromLeft)
-import Data.Foldable (for_, traverse_)
+import Data.Foldable (for_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -47,6 +47,7 @@ import Infrastructure.CodexChat qualified as CodexChat
 import Infrastructure.History qualified as History
 import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
+import Infrastructure.Platform qualified as Platform
 import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Infrastructure.RuntimeContext (RuntimeContext (RuntimeContext))
@@ -65,16 +66,7 @@ import Presentation.View qualified as View
 import System.Directory (getCurrentDirectory)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (ExitFailure), exitWith)
-import System.IO (stderr)
-import System.Posix.IO (stdInput, stdOutput)
-import System.Posix.Signals
-  ( Handler (Catch, Ignore)
-  , installHandler
-  , sigHUP
-  , sigPIPE
-  , sigTERM
-  )
-import System.Posix.Terminal (queryTerminal)
+import System.IO (hIsTerminalDevice, stderr, stdin, stdout)
 import Terminal (Terminal)
 import Terminal qualified
 import Text.Read (readMaybe)
@@ -317,14 +309,6 @@ runUi session terminal messages = do
               | otherwise = pure (next, False)
         following
 
-watchSignals :: IO ()
-watchSignals = do
-  received <- newEmptyMVar
-  traverse_
-    (\signal -> installHandler signal (Catch (void (tryPutMVar received ()))) Nothing)
-    [sigTERM, sigHUP]
-  takeMVar received
-
 runApplication :: IO ()
 runApplication = do
   messages <- newTQueueIO
@@ -343,7 +327,7 @@ runApplication = do
               , history
               }
       Scope.fork scope (Terminal.readEvents terminal post)
-      race_ (runUi session terminal messages) watchSignals
+      race_ (runUi session terminal messages) Platform.awaitTermination
 
 usage :: Text
 usage =
@@ -358,9 +342,9 @@ main = do
   unless (null arguments) $ do
     Text.hPutStrLn stderr usage
     exitWith (ExitFailure 2)
-  interactive <- (&&) <$> queryTerminal stdInput <*> queryTerminal stdOutput
+  interactive <- (&&) <$> hIsTerminalDevice stdin <*> hIsTerminalDevice stdout
   unless interactive $ do
     Text.hPutStrLn stderr (AppInfo.name <> " needs an interactive terminal.")
     exitWith (ExitFailure 1)
-  void (installHandler sigPIPE Ignore Nothing)
+  Platform.ignoreBrokenPipe
   runApplication

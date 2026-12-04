@@ -438,10 +438,10 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 | URL 검증 | `uri` + `re` | `Text` 직접 파싱 |
 | 터미널 | `notty-community` + 직접 구현한 raw 모드·입력 루프·크기 폴링 | `vty`가 전부 처리, 크기 변경은 이벤트 |
 | 붙여넣기 | 시작/끝 신호와 낱개 키, `pasting` 상태 | `Pasted Text` 메시지 하나, 승인 대화상자 중에는 무시 |
-| 프로필 잠금 | `lockf` | `fcntl` 잠금 |
+| 프로필 잠금 | `lockf` | `fcntl` 잠금(Windows판은 `hTryLock`) |
 | 브라우저 명령 선택 | `uname -s` 실행 | `System.Info.os` |
 | 이름 | `OCAML_AGENT_*`, `~/.ocaml-agent` | `HASKELL_AGENT_*`, `~/.haskell-agent` |
-| Windows | `run.ps1`·`release.ps1` 제공 | 지원하지 않음 |
+| Windows | `run.ps1`·`release.ps1` 제공 | `run.ps1` 제공. `Infrastructure.Platform`의 Windows판은 실제 Windows에서 미검증 |
 
 ## 12. 구현 순서 (증분)
 

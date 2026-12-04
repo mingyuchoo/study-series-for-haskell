@@ -3,6 +3,7 @@ module Identity.SignIn
   , Signal (..)
   , start
   , resume
+  , settled
   , step
   , accept
   , outcome
@@ -34,6 +35,15 @@ data Signal
   | Broke Error
   deriving stock (Eq, Show)
 
+{-@ measure settled @-}
+settled :: SignIn -> Bool
+settled (SignedIn _) = True
+settled (Failed _) = True
+settled AwaitingLink = False
+settled (LinkShown _ _) = False
+settled Verifying = False
+
+{-@ start :: {state:SignIn | not (settled state)} @-}
 start :: SignIn
 start = AwaitingLink
 
@@ -54,6 +64,7 @@ settle status = either Failed SignedIn (accept status)
 offer :: Text -> Maybe Text -> (SignIn, [Event])
 offer url code = (LinkShown {url, code}, [Event.Authorization {url, code}])
 
+{-@ step :: state:SignIn -> Signal -> ({next:SignIn | settled state => next == state}, [Event]) @-}
 step :: SignIn -> Signal -> (SignIn, [Event])
 step state signal = case (state, signal) of
   (SignedIn _, _) -> (state, [])
@@ -68,6 +79,7 @@ step state signal = case (state, signal) of
   (LinkShown {}, RuntimeSucceeded) -> (Verifying, [])
   (Verifying, RuntimeSucceeded) -> (Verifying, [])
 
+{-@ outcome :: state:SignIn -> {result:Maybe (Either Error AuthStatus) | isJust result <=> settled state} @-}
 outcome :: SignIn -> Maybe (Either Error AuthStatus)
 outcome = \case
   SignedIn status -> Just (Right status)

@@ -15,7 +15,7 @@ module Support
   ) where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (IOException, bracket_, try)
+import Control.Exception (bracket_)
 import Data.Aeson (Value)
 import Data.Aeson qualified as Aeson
 import Data.Text (Text)
@@ -34,6 +34,7 @@ import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
+import PlatformSupport qualified
 import System.Directory
   ( findExecutable
   , getCurrentDirectory
@@ -42,7 +43,6 @@ import System.Directory
   )
 import System.Environment (setEnv)
 import System.FilePath ((</>))
-import System.Posix.Signals (nullSignal, signalProcess)
 import Test.Tasty.HUnit (Assertion, assertEqual)
 
 ok :: (HasCallStack) => Either Error a -> a
@@ -77,15 +77,10 @@ spawn scope target arguments = do
   description <- ok <$> Process.spec target executable cwd arguments
   ok <$> Process.spawn scope description
 
-isAlive :: Int -> IO Bool
-isAlive pid = do
-  probed <- try (signalProcess nullSignal (fromIntegral pid))
-  pure (either (\(_ :: IOException) -> False) (const True) probed)
-
 eventuallyDead :: Int -> IO Bool
 eventuallyDead pid = wait (200 :: Int)
   where
-    wait remaining = isAlive pid >>= settle remaining
+    wait remaining = PlatformSupport.isAlive pid >>= settle remaining
     settle remaining alive
       | not alive = pure True
       | remaining == 0 = pure False

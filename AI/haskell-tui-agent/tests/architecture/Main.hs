@@ -48,6 +48,7 @@ allowed =
            , "process"
            , "stm"
            , "text"
+           , "time"
            , "transformers"
            , "unix"
            ]
@@ -204,7 +205,7 @@ hasComment source = any commented (lines source)
     commented line = any opensComment (tails (withoutStrings line))
     opensComment = \case
       '-' : '-' : rest -> all (\character -> isSpace character || character == '-') (take 1 rest)
-      '{' : '-' : rest -> take 1 rest /= "#"
+      '{' : '-' : rest -> take 1 rest `notElem` ["#", "@"]
       _ -> False
 
 offenders :: (String -> Bool) -> [FilePath] -> IO [FilePath]

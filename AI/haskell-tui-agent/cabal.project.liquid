@@ -1,0 +1,10 @@
+-- LiquidHaskell verification build; see the "Verifying" step of scripts/run.sh.
+-- Kept apart from cabal.project so ordinary builds need neither z3 nor the
+-- LiquidHaskell plugin. Its versions are pinned in cabal.project.liquid.freeze.
+packages: .
+tests: False
+benchmarks: False
+
+package haskell-agent
+  flags: +liquid
+  ghc-options: -Werror

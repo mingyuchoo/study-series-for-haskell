@@ -12,19 +12,13 @@ import Data.ByteString.Lazy qualified as LazyByteString
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Infrastructure.Platform qualified as Platform
 import System.Directory (doesFileExist, getCurrentDirectory, removeFile)
 import System.Environment (getArgs, getEnv, lookupEnv)
 import System.Exit (ExitCode (ExitFailure), exitSuccess, exitWith)
 import System.FilePath ((</>))
-import System.IO (SeekMode (AbsoluteSeek), hFlush, hPutStrLn, isEOF, stderr, stdout)
-import System.Posix.IO
-  ( LockRequest (WriteLock)
-  , OpenFileFlags (creat)
-  , OpenMode (ReadWrite)
-  , defaultFileFlags
-  , openFd
-  , waitToSetLock
-  )
+import System.IO (hFlush, hPutStrLn, isEOF, stderr, stdout)
+import System.Info qualified as Info
 import System.Process (getPid, spawnProcess)
 
 emit :: Value -> IO ()
@@ -130,15 +124,20 @@ rpc = do
   serve (\identifier method _ -> handleRequest identifier method)
 
 holdLock :: FilePath -> IO ()
-holdLock target = do
-  descriptor <- openFd target ReadWrite defaultFileFlags {creat = Just 0o600}
-  waitToSetLock descriptor (WriteLock, AbsoluteSeek, 0, 0)
-  say "locked"
-  sleepForever
+holdLock target = Platform.tryLock target >>= held
+  where
+    held = \case
+      Just _ -> say "locked" >> sleepForever
+      Nothing -> threadDelay 10000 >> holdLock target
+
+sleepCommand :: String -> (String, [String])
+sleepCommand seconds = case Info.os of
+  "mingw32" -> ("powershell", ["-NoProfile", "-Command", "Start-Sleep -Seconds " <> seconds])
+  _ -> ("/bin/sleep", [seconds])
 
 spawnSleep :: String -> IO Int
 spawnSleep seconds = do
-  child <- spawnProcess "/bin/sleep" [seconds]
+  child <- uncurry spawnProcess (sleepCommand seconds)
   maybe 0 fromIntegral <$> getPid child
 
 spawnGrandchild :: IO ()

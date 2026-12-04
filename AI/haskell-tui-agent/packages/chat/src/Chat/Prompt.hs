@@ -54,6 +54,7 @@ instructions options = case (options.systemPrompt, ReplyFormat.instruction optio
   (custom, Nothing) -> custom
   (Nothing, format) -> format
 
+{-@ maxTextBytes :: {limit:Int | limit == 262144} @-}
 maxTextBytes :: Int
 maxTextBytes = 256 * 1024
 
@@ -63,6 +64,7 @@ maxSessionIdBytes = 512
 maxModelBytes :: Int
 maxModelBytes = 256
 
+{-@ maxSystemPromptBytes :: {limit:Int | limit == 65536} @-}
 maxSystemPromptBytes :: Int
 maxSystemPromptBytes = 64 * 1024
 

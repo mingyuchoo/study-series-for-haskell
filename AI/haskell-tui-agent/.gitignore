@@ -31,3 +31,6 @@ cabal.sandbox.config
 
 # GHC
 .ghc.environment.*
+
+# LiquidHaskell
+.liquid/

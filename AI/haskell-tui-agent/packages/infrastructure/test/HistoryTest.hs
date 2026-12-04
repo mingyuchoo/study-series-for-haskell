@@ -4,7 +4,6 @@ import Data.Aeson (Value (Null, String), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
-import Data.Bits ((.&.))
 import Data.ByteString qualified as ByteString
 import Data.ByteString.Char8 qualified as Char8
 import Data.Maybe (listToMaybe)
@@ -14,10 +13,10 @@ import Data.Text.Encoding qualified as Text
 import Infrastructure.History qualified as History
 import Infrastructure.Profile qualified as Profile
 import Kernel.Error qualified as Error
+import PlatformSupport qualified
 import Support qualified
 import System.Directory (createDirectory)
 import System.FilePath ((</>))
-import System.Posix.Files (fileMode, getFileStatus)
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
@@ -72,8 +71,8 @@ tests =
         (Just (String "second\nquestion"))
         (field "text" =<< listToMaybe (drop 1 written))
       assertEqual "cwd" (Just (String "/work")) (field "cwd" =<< listToMaybe written)
-      status <- getFileStatus (History.path profile)
-      assertEqual "private" 0o600 (fileMode status .&. 0o777)
+      private <- PlatformSupport.hasMode 0o600 (History.path profile)
+      assertBool "private" private
   , testCase "hand-edited files are read leniently" $ do
       profile <- Support.profile "history-edited"
       ByteString.writeFile (History.path profile) $

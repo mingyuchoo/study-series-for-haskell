@@ -10,7 +10,7 @@ module Infrastructure.History
   , recent
   ) where
 
-import Control.Exception (IOException, bracket, try)
+import Control.Exception (IOException, try)
 import Data.Aeson ((.:), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Encoding qualified as Encoding
@@ -24,6 +24,8 @@ import Data.Char (isControl)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Time.Clock.POSIX (getPOSIXTime)
+import Infrastructure.Platform qualified as Platform
 import Infrastructure.Profile (Profile)
 import Infrastructure.Profile qualified as Profile
 import Kernel.Error (Error)
@@ -31,18 +33,12 @@ import Kernel.Error qualified as Error
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 import System.IO
-  ( BufferMode (NoBuffering)
-  , IOMode (ReadMode)
+  ( IOMode (ReadMode)
   , SeekMode (AbsoluteSeek)
-  , hClose
   , hFileSize
   , hSeek
-  , hSetBuffering
   , withBinaryFile
   )
-import System.Posix.IO qualified as Posix
-import System.Posix.Time (epochTime)
-import System.Posix.Types (FileMode)
 
 data Entry = Entry
   { time :: Text
@@ -63,9 +59,6 @@ maxRecalled = 1000
 
 maxTailBytes :: Integer
 maxTailBytes = 4 * 1024 * 1024
-
-privatePermissions :: FileMode
-privatePermissions = 0o600
 
 padded :: Int -> Integer -> Text
 padded width number = Text.justifyRight width '0' (Text.pack (show number))
@@ -107,29 +100,13 @@ unavailable location failure =
   Error.ProfileUnavailable
     ("could not use " <> Text.pack location <> ": " <> Text.pack (show failure))
 
-write :: FilePath -> ByteString -> IO ()
-write location bytes =
-  bracket
-    ( Posix.openFd
-        location
-        Posix.WriteOnly
-        Posix.defaultFileFlags
-          { Posix.append = True
-          , Posix.creat = Just privatePermissions
-          , Posix.cloexec = True
-          , Posix.nofollow = True
-          }
-        >>= Posix.fdToHandle
-    )
-    hClose
-    (\handle -> hSetBuffering handle NoBuffering >> ByteString.hPut handle bytes)
-
 append :: Profile -> FilePath -> Maybe Text -> Text -> IO (Either Error ())
 append profile directory session text = do
-  seconds <- truncate . toRational <$> epochTime
+  seconds <- truncate <$> getPOSIXTime
   let entry = Entry {time = timestamp seconds, session, cwd = Text.pack directory, text}
       location = path profile
-  first (unavailable location) <$> try (write location (encode entry <> "\n"))
+  first (unavailable location)
+    <$> try (Platform.appendPrivateFile location (encode entry <> "\n"))
 
 readTail :: FilePath -> IO ByteString
 readTail location =
