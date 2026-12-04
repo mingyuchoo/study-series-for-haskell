@@ -72,6 +72,7 @@ library
     haskell-agent-kernel,
     haskell-agent-reasoning,
     text,
+    time,
 
 test-suite protocol-test
   import: test
@@ -103,5 +104,6 @@ test-suite protocol-test
     haskell-agent-kernel,
     haskell-agent-protocol,
     haskell-agent-reasoning,
+    haskell-agent-testkit,
     tasty-hunit,
     text,

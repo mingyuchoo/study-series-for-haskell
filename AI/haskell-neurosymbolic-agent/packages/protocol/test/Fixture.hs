@@ -1,6 +1,7 @@
 module Fixture
   ( ok
   , checkError
+  , errorMessage
   , quoted
   , line
   , parse
@@ -21,22 +22,10 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
 import GHC.Stack (HasCallStack)
-import Kernel.Error (Error)
-import Kernel.Error qualified as Error
 import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
 import Protocol.JsonLine qualified as JsonLine
-import Test.Tasty.HUnit (Assertion, assertEqual)
-
-ok :: (HasCallStack) => Either Error a -> a
-ok = either (error . Text.unpack . Error.toMessage) id
-
-errorMessage :: Either Error a -> Text
-errorMessage = either Error.toMessage (const "ok")
-
-checkError :: String -> Error -> Either Error a -> Assertion
-checkError label expected result =
-  assertEqual label (Error.toMessage expected) (errorMessage result)
+import Testkit (checkError, errorMessage, ok)
 
 quoted :: Text -> Text
 quoted = Text.replace "'" "\""

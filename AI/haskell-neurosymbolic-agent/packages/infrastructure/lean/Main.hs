@@ -19,7 +19,6 @@ import Data.Text.IO qualified as Text
 import GHC.Stack (HasCallStack)
 import Infrastructure.LeanCheck (LeanCheck)
 import Infrastructure.LeanCheck qualified as LeanCheck
-import Kernel.Error (Error)
 import Kernel.Error qualified as Error
 import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
@@ -43,9 +42,7 @@ import System.FilePath ((</>))
 import Test.Tasty (TestTree, defaultMain, localOption, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 import Test.Tasty.Runners (NumThreads (NumThreads))
-
-ok :: (HasCallStack) => Either Error a -> a
-ok = either (error . Text.unpack . Error.toMessage) id
+import Testkit (ok)
 
 admitted :: (HasCallStack) => Either Text a -> a
 admitted = either (error . Text.unpack) id

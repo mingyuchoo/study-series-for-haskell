@@ -19,8 +19,6 @@ import Control.Exception (IOException, bracket_, try)
 import Data.Aeson (Value)
 import Data.Aeson qualified as Aeson
 import Data.Text (Text)
-import Data.Text qualified as Text
-import GHC.Stack (HasCallStack)
 import Infrastructure.Parallel (Parallel)
 import Infrastructure.Parallel qualified as Parallel
 import Infrastructure.Process (Process)
@@ -30,8 +28,6 @@ import Infrastructure.Profile qualified as Profile
 import Infrastructure.RuntimeContext (RuntimeContext (RuntimeContext))
 import Infrastructure.RuntimeContext qualified as RuntimeContext
 import Infrastructure.Scope (Scope)
-import Kernel.Error (Error)
-import Kernel.Error qualified as Error
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import System.Directory
@@ -43,17 +39,7 @@ import System.Directory
 import System.Environment (setEnv)
 import System.FilePath ((</>))
 import System.Posix.Signals (nullSignal, signalProcess)
-import Test.Tasty.HUnit (Assertion, assertEqual)
-
-ok :: (HasCallStack) => Either Error a -> a
-ok = either (error . Text.unpack . Error.toMessage) id
-
-errorMessage :: Either Error a -> Text
-errorMessage = either Error.toMessage (const "ok")
-
-checkError :: String -> Error -> Either Error a -> Assertion
-checkError label expected result =
-  assertEqual label (Error.toMessage expected) (errorMessage result)
+import Testkit (checkError, errorMessage, ok)
 
 fakeRuntime :: IO FilePath
 fakeRuntime = findExecutable "fake-runtime" >>= maybe (fail "fake-runtime is not on PATH") pure

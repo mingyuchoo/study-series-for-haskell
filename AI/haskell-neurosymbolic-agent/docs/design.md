@@ -84,6 +84,8 @@ haskell-agent/
     ├── presentation/            ; 순수 TUI (Elm 방식 model/update/view)
     │   └── src/Presentation/    App View Layout Command Editor Transcript Render
     │                            Approval ToolNames AppInfo
+    ├── testkit/                 ; 테스트 전용 도우미. 의존성: kernel tasty-hunit. 제품 패키지는 의존하지 않는다
+    │   └── src/Testkit.hs       ok errorMessage checkError
     └── main/                    ; 조합 루트. 유일한 공개 실행 파일
         └── app/                 Main.hs Terminal.hs
 ```
@@ -240,7 +242,7 @@ step   :: Turn -> Signal -> (Turn, [Event])
 | `QuestionCodec` | Claude(질문 문장이 ID)·Codex(`id` 필드) 질문 목록 디코딩 |
 | `AuthorizationUrl` | Claude 로그인 출력에서 `https://(claude.com\|claude.ai\|platform.claude.com)/…oauth/authorize`만 추출(OSC 8 하이퍼링크 이스케이프 처리), Codex URL 검증. `Text`로 직접 파싱한다: `https://` 접두, `@` 없음, 포트 없음 또는 443, 호스트 완전 일치 |
 | `ExecutablePath` | 실행 파일 후보 경로: `/`가 있으면 작업 디렉터리 기준 절대 경로 하나, 없으면 `PATH`의 절대 경로 항목만 |
-| `HistoryLog` | 질문 이력 항목의 JSON 줄 인코딩(필드 순서 고정), 초 단위 시각 → UTC 문자열, 최근 항목 추리기(읽을 수 없는 줄은 건너뛰고 연달아 같은 질문은 하나로) |
+| `HistoryLog` | 질문 이력 항목의 JSON 줄 인코딩(필드 순서 고정), 초 단위 시각 → UTC 문자열(`time`의 `iso8601Show`), 최근 항목 추리기(읽을 수 없는 줄은 건너뛰고 연달아 같은 질문은 하나로) |
 | `SystemPromptFile` | `system-prompt.md` 바이트 → UTF-8 디코딩·앞뒤 공백 제거·`Prompt.validateSystemPrompt` |
 | `RuntimeEnvironment` | 상속할 환경 변수 허용 목록(`PATH`·`HOME`·로캘·터미널·프록시·인증서 경로, `LC_`·`XDG_` 접두사, `HASKELL_AGENT_PASS_ENV`에 적은 이름)과 제공자별 제거 목록·추가 변수 계산. 허용 목록에 없는 변수(다른 서비스의 토큰 등)는 런타임에 넘기지 않는다. 추가 변수(Claude: `CLAUDE_CONFIG_DIR`·`DISABLE_AUTOUPDATER`·`DISABLE_UPDATES`, Codex: `CODEX_HOME`, Antigravity: 없음). 이름은 대소문자를 구분하지 않고 비교한다. 입력·출력은 `(이름, 값)` 쌍 목록 |
 | `ClaudeProtocol` | `initialize` control_request, `user` 메시지, `control_response`(allow/deny/answers) 인코딩. `system/init`, `stream_event … text_delta`, `result`, `control_request can_use_tool` 디코딩. `auth status --json` 파싱 |
@@ -400,7 +402,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - 답변 형식은 `Prompt.Options.replyFormat`(`Chat.ReplyFormat`)에 있다. `Prompt.instructions`가 `system-prompt.md` 내용 뒤에 형식 지시문을 이어 붙이고, 세 프로토콜은 `systemPrompt` 대신 이 값을 런타임에 넘긴다. Claude와 Antigravity는 지시문을 대화 첫 요청에만 반영하므로 `/format`은 세션을 새로 시작한다.
 - 4 KiB(`maxHighlightBytes`)를 넘는 줄은 상태를 바꾸지 않고 기본 스타일 한 가지로 그린다. 스트리밍 중 마지막 논리 줄은 매 델타마다 처음부터 다시 강조하므로(닫는 기호가 나중에 오면 앞부분 색이 바뀜) 비용이 줄 길이에 비례하는데, 이 상한 덕분에 긴 한 줄은 예전처럼 마지막 행만 다시 감싼다.
 - `Transcript.Line`은 `[Segment {attr, text}]`이다. 줄바꿈은 바이트 범위(`wrapRanges`)를 계산해 구간을 범위별로 자르므로 색이 행 경계를 넘어 이어진다. 사용자·도구·알림·오류 항목은 구간 하나로 기존 색을 그대로 쓴다.
-- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. 항목 인코딩과 최근 항목 추리기는 순수 `Protocol.HistoryLog`에 있고 `History`는 파일을 열고 읽고 쓰기만 한다. `time`에 의존하지 않으므로 UTC 시각 문자열은 `epochTime` 값에서 `HistoryLog.timestamp`가 직접 계산한다.
+- 질문 이력: `App.start`와 제공자 전환이 `LoadHistory provider` 액션을 내고, 조합 루트가 `Infrastructure.History.recent`로 읽어 `HistoryLoaded provider [Text]`로 돌려주면 그 제공자를 쓰는 중일 때만 `history`를 바꾼다. 기록은 조합 루트가 `SendTurn`을 실행하기 직전에 `History.append`로 한다(`O_APPEND`·`O_NOFOLLOW`, 0600, 한 항목을 `write` 한 번으로 써서 여러 창이 같이 써도 줄이 섞이지 않는다). 읽기·쓰기 실패는 `HistoryFailed`로 화면에 알리고 턴은 그대로 진행한다. 항목 인코딩과 최근 항목 추리기는 순수 `Protocol.HistoryLog`에 있고 `History`는 파일을 열고 읽고 쓰기만 한다. UTC 시각 문자열은 `epochTime` 값을 `HistoryLog.timestamp`가 `time`의 `iso8601Show`로 만든다.
 - `Editor`(순수): 커서가 있는 한 줄 편집기. `Approval`은 요청 설명과 질문 답 해석, `Render`는 상태·모델·오류 문구, `ToolNames`는 ID로 도구 이름을 기억한다.
 - `main/app/Terminal.hs`: `vty` 초기화와 종료, 붙여넣기 모드 켜기, 프레임 그리기, 이벤트를 `App.Message`로 변환.
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.
@@ -436,7 +438,7 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 
 | 항목 | OCaml (`ocaml-agent`) | Haskell (`haskell-agent`) |
 | --- | --- | --- |
-| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 워크스페이스, 패키지 11개(라이브러리 8개 = 원본의 7개 + `reasoning`, 조합 루트, 아키텍처 테스트, 벤치) |
+| 빌드 | dune 워크스페이스, 라이브러리 7개 | cabal 워크스페이스, 패키지 12개(라이브러리 8개 = 원본의 7개 + `reasoning`, 테스트 도우미 `testkit`, 조합 루트, 아키텍처 테스트, 벤치) |
 | 동시성 | Eio 파이버·`Switch`·`Promise`·`Stream` | GHC 스레드·`Scope`·`MVar`·`TBQueue`/`TQueue` |
 | 취소 | `Eio.Cancel.Cancelled` | 비동기 예외(`async`의 취소, `System.Timeout`) |
 | CPU 병렬 | `Eio.Executor_pool`(도메인 풀) | 스파크(`parListChunk`)와 스레드 + `force` |

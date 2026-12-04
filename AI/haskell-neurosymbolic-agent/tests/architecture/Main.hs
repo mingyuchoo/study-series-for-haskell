@@ -43,7 +43,8 @@ allowed =
   , ("identity", ["kernel", "text"])
   , ("chat", ["kernel", "text"])
   , ("reasoning", ["kernel", "text"])
-  , ("protocol", domain <> ["aeson", "bytestring", "filepath", "text"])
+  , ("protocol", domain <> ["aeson", "bytestring", "filepath", "text", "time"])
+  , ("testkit", ["kernel", "tasty-hunit", "text"])
   , ("application", domain <> ["text"])
   ,
     ( "infrastructure"

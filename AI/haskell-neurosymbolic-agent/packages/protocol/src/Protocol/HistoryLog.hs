@@ -14,9 +14,12 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as Char8
 import Data.ByteString.Lazy qualified as Lazy
 import Data.Char (isControl)
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
+import Data.Time.Format.ISO8601 (iso8601Show)
 
 data Entry = Entry
   { time :: Text
@@ -29,32 +32,8 @@ data Entry = Entry
 maxRecalled :: Int
 maxRecalled = 1000
 
-padded :: Int -> Integer -> Text
-padded width number = Text.justifyRight width '0' (Text.pack (show number))
-
 timestamp :: Integer -> Text
-timestamp seconds =
-  Text.intercalate "-" [padded 4 year, padded 2 month, padded 2 day]
-    <> "T"
-    <> Text.intercalate ":" [padded 2 hour, padded 2 minute, padded 2 second]
-    <> "Z"
-  where
-    (days, secondOfDay) = seconds `divMod` 86400
-    (hour, afterHour) = secondOfDay `divMod` 3600
-    (minute, second) = afterHour `divMod` 60
-    (era, dayOfEra) = (days + 719468) `divMod` 146097
-    yearOfEra =
-      (dayOfEra - dayOfEra `div` 1460 + dayOfEra `div` 36524 - dayOfEra `div` 146096) `div` 365
-    dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra `div` 4 - yearOfEra `div` 100)
-    shifted = (5 * dayOfYear + 2) `div` 153
-    day = dayOfYear - (153 * shifted + 2) `div` 5 + 1
-    month
-      | shifted < 10 = shifted + 3
-      | otherwise = shifted - 9
-    carry
-      | month <= 2 = 1
-      | otherwise = 0
-    year = yearOfEra + era * 400 + carry
+timestamp = Text.pack . iso8601Show . posixSecondsToUTCTime . fromInteger
 
 encode :: Entry -> ByteString
 encode entry =
@@ -77,12 +56,11 @@ textOf line = do
       | Text.null flattened = Nothing
       | otherwise = Just flattened
 
-distinct :: [Text] -> [Text]
-distinct = \case
-  first_ : second : rest
-    | first_ == second -> distinct (second : rest)
-    | otherwise -> first_ : distinct (second : rest)
-  short -> short
-
 latest :: ByteString -> [Text]
-latest = take maxRecalled . distinct . reverse . mapMaybe textOf . Char8.lines
+latest =
+  take maxRecalled
+    . map NonEmpty.head
+    . NonEmpty.group
+    . reverse
+    . mapMaybe textOf
+    . Char8.lines

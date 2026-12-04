@@ -16,6 +16,7 @@ module Reasoning.Policy
   , examine
   , describe
   , clip
+  , tidy
   , screen
   , judge
   , feedback
@@ -202,6 +203,9 @@ width character
   | otherwise = 4
   where
     code = ord character
+
+tidy :: Text -> Text
+tidy = Text.intercalate "\n" . dropWhile (Text.null . Text.strip) . Text.lines . Text.stripEnd
 
 clip :: Int -> Text -> Text
 clip limit text

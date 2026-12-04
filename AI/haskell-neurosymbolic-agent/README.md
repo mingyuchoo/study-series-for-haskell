@@ -264,6 +264,7 @@ cabal **워크스페이스(모노레포)** 다. 바운디드 컨텍스트와 Cle
     │   ├── fake/                테스트용 가짜 런타임 실행 파일
     │   └── lean/                실제 Lean으로 도는 테스트 스위트
     ├── presentation/            haskell-agent-presentation    순수 TUI (Elm 방식 model / update / view)
+    ├── testkit/                 haskell-agent-testkit         테스트 스위트들이 함께 쓰는 단언 도우미 (ok, checkError)
     └── main/                    haskell-agent                 조합 루트. 유일한 공개 실행 파일 (app/Main.hs, app/Terminal.hs)
 ```
 
@@ -318,7 +319,7 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
 | `Protocol.SystemPromptFile` | protocol | `system-prompt.md` 바이트를 디코딩 · 검증한다(순수) |
 | `Infrastructure.SystemPrompt` | infrastructure | 프로필의 `system-prompt.md`를 읽어 `Prompt.withStandingInstructions`로 싣는다 |
-| `Protocol.HistoryLog` | protocol | 이력 항목 인코딩, UTC 시각 문자열, 최근 항목 추리기(순수) |
+| `Protocol.HistoryLog` | protocol | 이력 항목 인코딩, UTC 시각 문자열(`time`의 ISO 8601 형식), 최근 항목 추리기(순수) |
 | `Infrastructure.History` | infrastructure | 프로필의 `history.jsonl`에 질문을 덧붙이고 끝부분을 읽는다 |
 | `Protocol.ExecutablePath` | protocol | `PATH`에서 실행 파일 후보 경로 계산(순수). `Infrastructure.Executable`이 실제 파일을 확인한다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
@@ -348,7 +349,8 @@ cabal test haskell-agent-reasoning
 | `process`, `unix` | 자식 프로세스와 프로세스 그룹, 파일 잠금, 신호 |
 | `parallel`, `deepseq` | 스파크 기반 병렬 `map`, 디코딩 결과 완전 평가 |
 | `text`, `bytestring`, `containers`, `transformers`, `directory`, `filepath` | 기본 자료형과 유틸리티 |
-| `tasty`, `tasty-hunit`, `tasty-quickcheck`, `time` | 테스트 |
+| `time` | 이력의 UTC 시각 문자열, 테스트 |
+| `tasty`, `tasty-hunit`, `tasty-quickcheck` | 테스트 |
 | `fourmolu`, `hlint` | 포맷, 린트 (별도 설치) |
 
 ## 테스트
