@@ -23,6 +23,7 @@ data ToolActivity = ToolActivity
   , name :: Maybe Text
   , status :: Status
   , effect :: Maybe Effect
+  , subject :: Maybe Text
   }
   deriving stock (Eq, Show)
 

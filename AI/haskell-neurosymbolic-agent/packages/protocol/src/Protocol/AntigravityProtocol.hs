@@ -198,6 +198,7 @@ tool json = case string (member "toolCallId" json) of
         , name = firstString ["title", "name"] json
         , status = toolStatus json
         , effect = toolEffect json
+        , subject = Nothing
         }
   Nothing -> Unrelated
 

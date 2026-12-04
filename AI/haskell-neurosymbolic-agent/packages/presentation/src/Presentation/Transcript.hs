@@ -51,7 +51,8 @@ newtype Line = Line
   deriving stock (Eq, Show)
 
 data Tail = Tail
-  { state :: Syntax.State
+  { opening :: Bool
+  , state :: Syntax.State
   , source :: Text
   , rows :: Int
   , final :: Maybe Line
@@ -198,27 +199,42 @@ styleAttr = \case
   Highlight.Todo -> styled Attributes.brightRed Attributes.bold
   Highlight.Done -> styled Attributes.green Attributes.bold
 
-highlighted :: Int -> Syntax.State -> Text -> (Syntax.State, [Line])
-highlighted width state source = (next, layoutSegments width "" Attributes.defAttr segments)
+assistantMarker :: Text
+assistantMarker = "● "
+
+toolMarker :: Text
+toolMarker = "  └ "
+
+markerAttr :: Attr
+markerAttr = foreground Attributes.brightMagenta
+
+margin :: Bool -> Text
+margin opening
+  | opening = assistantMarker
+  | otherwise = Text.replicate (textWidth assistantMarker) " "
+
+highlighted :: Int -> Bool -> Syntax.State -> Text -> (Syntax.State, [Line])
+highlighted width opening state source =
+  (next, layoutSegments width (margin opening) markerAttr segments)
   where
     (next, spans) = Syntax.highlight state (expandLine source)
     segments = [Segment {attr = styleAttr span_.style, text = span_.text} | span_ <- spans]
 
-assistant :: Int -> Syntax.State -> Text -> ([Line], Tail)
-assistant width initial text = go initial (Text.split (== '\n') text)
+assistant :: Int -> Bool -> Syntax.State -> Text -> ([Line], Tail)
+assistant width first initial text = go first initial (Text.split (== '\n') text)
   where
-    go state = \case
-      [] -> ([], Tail {state, source = Text.empty, rows = 0, final = Nothing})
+    go opening state = \case
+      [] -> ([], Tail {opening, state, source = Text.empty, rows = 0, final = Nothing})
       [source] ->
-        let rendered = snd (highlighted width state source)
+        let rendered = snd (highlighted width opening state source)
             final
               | Unsafe.lengthWord8 (expandLine source) > Highlight.maxHighlightBytes =
                   lastLine rendered
               | otherwise = Nothing
-         in (rendered, Tail {state, source, rows = length rendered, final})
+         in (rendered, Tail {opening, state, source, rows = length rendered, final})
       source : rest ->
-        let (next, rendered) = highlighted width state source
-            (later, tail_) = go next rest
+        let (next, rendered) = highlighted width opening state source
+            (later, tail_) = go False next rest
          in (rendered <> later, tail_)
 
 entryLayout :: Int -> Entry -> ([Line], Maybe Tail)
@@ -232,8 +248,10 @@ entryLayout width = \case
           text
     , Nothing
     )
-  Assistant format text -> Just <$> assistant width (Syntax.start format) text
-  Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
+  Assistant format text -> (blank : rows, Just tail_)
+    where
+      (rows, tail_) = assistant width True (Syntax.start format) text
+  Tool {line} -> (wrap width toolMarker (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
   Verified text ->
@@ -275,11 +293,11 @@ lastLine = foldr (\line later -> Just (fromMaybe line later)) Nothing
 
 continueAssistant :: Int -> Tail -> Text -> (Int, [Line], Tail)
 continueAssistant width tail_ delta = case tail_.final of
-  Just final
+  Just Line {segments = edge : written}
     | not (Text.any (== '\n') delta) ->
         let attr = styleAttr (Syntax.baseStyle tail_.state)
-            rendered =
-              layoutSegments width "" attr [Segment {attr, text = lineText final <> expandLine delta}]
+            text = Text.concat (map (.text) written) <> expandLine delta
+            rendered = layoutSegments width edge.text edge.attr [Segment {attr, text}]
          in ( 1
             , rendered
             , tail_
@@ -289,5 +307,5 @@ continueAssistant width tail_ delta = case tail_.final of
                 }
             )
   _ ->
-    let (rendered, next) = assistant width tail_.state (tail_.source <> delta)
+    let (rendered, next) = assistant width tail_.opening tail_.state (tail_.source <> delta)
      in (tail_.rows, rendered, next)

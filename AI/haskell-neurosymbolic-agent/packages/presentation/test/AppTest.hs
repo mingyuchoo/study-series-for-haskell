@@ -97,7 +97,13 @@ acted :: Text -> ToolActivity.Effect -> ToolActivity.Status -> App.Message
 acted name effect status =
   App.AgentEvent
     ( Event.Tool
-        ToolActivity {id = "t-" <> name, name = Just name, status, effect = Just effect}
+        ToolActivity
+          { id = "t-" <> name
+          , name = Just name
+          , status
+          , effect = Just effect
+          , subject = Nothing
+          }
     )
 
 edit :: [Text] -> App.Message
@@ -210,7 +216,7 @@ tests =
         Transcript.Assistant ReplyFormat.Markdown "Done" : Transcript.Tool {line}
           : Transcript.Assistant ReplyFormat.Markdown "Hello"
           : _ ->
-            assertEqual "tool updated in place" "• Bash completed" line
+            assertEqual "tool updated in place" "Bash completed" line
         _ -> assertFailure "unexpected transcript"
   , testCase "finished turn keeps the session" $ do
       let (sent, _) = submit idle "hi"
@@ -746,7 +752,8 @@ tests =
       let (set, _) = submit idle "/check make test"
           (sent, _) = submit set "edit it"
           report effect status =
-            App.AgentEvent (Event.Tool ToolActivity {id = "e", name = Nothing, status, effect})
+            App.AgentEvent
+              (Event.Tool ToolActivity {id = "e", name = Nothing, status, effect, subject = Nothing})
           (_, actions) =
             apply
               sent

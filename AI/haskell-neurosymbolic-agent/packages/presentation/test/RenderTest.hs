@@ -1,6 +1,7 @@
 module RenderTest (tests) where
 
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Identity.AuthStatus (AuthStatus (AuthStatus))
 import Identity.AuthStatus qualified as AuthStatus
 import Identity.Model (Model (Model))
@@ -20,7 +21,8 @@ status :: Maybe Text -> Maybe Text -> Bool -> AuthStatus
 status account authMethod authenticated = AuthStatus {authenticated, account, authMethod}
 
 activity :: Maybe Text -> ToolActivity.Status -> ToolActivity
-activity name state = ToolActivity {id = "t1", name, status = state, effect = Nothing}
+activity name state =
+  ToolActivity {id = "t1", name, status = state, effect = Nothing, subject = Nothing}
 
 tests :: [TestTree]
 tests =
@@ -63,8 +65,34 @@ tests =
   , testCase "tool line" $
       assertEqual
         "tool"
-        "• Bash running"
+        "Bash running"
         (Render.tool (activity (Just "Bash") ToolActivity.Running))
+  , testCase "a tool line says what the tool acts on" $ do
+      let acting name subject =
+            (activity (Just name) ToolActivity.Completed) {ToolActivity.subject = Just subject}
+      assertEqual
+        "command"
+        "Bash completed · cabal test all"
+        (Render.tool (acting "Bash" "cabal  test\n  all"))
+      assertEqual "already in the name" "ls completed" (Render.tool (acting "ls" "ls"))
+      assertEqual
+        "cut short"
+        80
+        ( Text.length (Render.tool (acting "x" (Text.replicate 200 "a")))
+            - Text.length "x completed · "
+        )
+      assertEqual
+        "an edited file is not repeated"
+        "Edit completed · src/A.hs"
+        ( Render.tool
+            (acting "Edit" "src/A.hs") {ToolActivity.effect = Just (ToolActivity.Edits ["src/A.hs"])}
+        )
+  , testCase "what a tool acts on is remembered by id" $ do
+      let named =
+            (activity (Just "Bash") ToolActivity.Running) {ToolActivity.subject = Just "ls"}
+          (names, _) = ToolNames.resolve ToolNames.empty named
+          (_, resolved) = ToolNames.resolve names (activity Nothing ToolActivity.Completed)
+      assertEqual "kept" "Bash completed · ls" (Render.tool resolved)
   , testCase "tool names are remembered by id" $ do
       let (names, _) = ToolNames.resolve ToolNames.empty (activity (Just "Bash") ToolActivity.Running)
           (_, resolved) = ToolNames.resolve names (activity Nothing ToolActivity.Completed)
@@ -95,11 +123,11 @@ tests =
               }
       assertEqual
         "named"
-        "• Edit completed · a.py, b.py"
+        "Edit completed · a.py, b.py"
         (Render.tool (editing "Edit" ["a.py", "b.py"]))
       assertEqual
         "already in the title"
-        "• File a.py completed"
+        "File a.py completed"
         (Render.tool (editing "File a.py" ["a.py"]))
       assertEqual
         "many"

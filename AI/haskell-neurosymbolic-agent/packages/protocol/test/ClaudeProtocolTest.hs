@@ -16,6 +16,7 @@ import Identity.AuthStatus (AuthStatus)
 import Identity.AuthStatus qualified as AuthStatus
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Kernel.ToolActivity (ToolActivity (..))
 import Protocol.ClaudeProtocol qualified as Claude
 import Protocol.JsonAccess qualified as Json
 import Test.Tasty (TestTree)
@@ -264,4 +265,15 @@ tests =
         , decode
             "{'type':'assistant','message':{'content':[{'type':'tool_use','id':'r','name':'Read','input':{'file_path':'src/A.hs'}},{'type':'tool_use','id':'b','name':'Bash','input':{'command':'ls'}},{'type':'tool_use','id':'m','name':'mcp__x__y','input':{}}]}}"
         ]
+  , testCase "a tool reports what it acts on" $
+      assertEqual
+        "subjects"
+        [Just "cabal test", Just "src/A.hs", Just "TODO", Nothing, Nothing :: Maybe Text]
+        ( case Claude.decode
+            ( Fixture.parse
+                "{'type':'assistant','message':{'content':[{'type':'tool_use','id':'b','name':'Bash','input':{'command':'cabal test','description':'run the tests'}},{'type':'tool_use','id':'r','name':'Read','input':{'file_path':'src/A.hs'}},{'type':'tool_use','id':'g','name':'Grep','input':{'pattern':'TODO','path':'src'}},{'type':'tool_use','id':'e','name':'Edit','input':{}},{'type':'tool_result','tool_use_id':'b'}]}}"
+            ) of
+            Right (Claude.ToolActivities tools) -> [tool.subject | tool <- tools]
+            _ -> []
+        )
   ]

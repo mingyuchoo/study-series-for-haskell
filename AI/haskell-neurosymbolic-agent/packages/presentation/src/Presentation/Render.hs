@@ -182,14 +182,24 @@ toolStatus = \case
   ToolActivity.Completed -> "completed"
   ToolActivity.Failed -> "failed"
 
+maxSubject :: Int
+maxSubject = 80
+
+brief :: Text -> Text
+brief text
+  | Text.length line > maxSubject = Text.take (maxSubject - 1) line <> "…"
+  | otherwise = line
+  where
+    line = Text.unwords (Text.words text)
+
 tool :: ToolActivity -> Text
-tool activity = "• " <> label <> " " <> toolStatus activity.status <> target
+tool activity = Text.intercalate " · " ((label <> " " <> toolStatus activity.status) : details)
   where
     label = fromMaybe "tool" activity.name
-    unnamed = filter (not . (`Text.isInfixOf` label)) (ToolActivity.edited activity)
-    target
-      | null unnamed = ""
-      | otherwise = " · " <> files unnamed
+    subject = filter (not . (`Text.isInfixOf` label)) (maybe [] (pure . brief) activity.subject)
+    shown = Text.unwords (label : subject)
+    unnamed = filter (not . (`Text.isInfixOf` shown)) (ToolActivity.edited activity)
+    details = subject <> [files unnamed | not (null unnamed)]
 
 maxFiles :: Int
 maxFiles = 6

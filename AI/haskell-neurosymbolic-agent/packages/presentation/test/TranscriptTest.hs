@@ -15,12 +15,28 @@ tests =
   [ testCase "wraps at spaces" $ do
       assertEqual
         "wrapped"
-        ["one two", "three"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "one two three"] 8 10)
+        ["", "● one two", "  three"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "one two three"] 10 10)
       assertEqual
         "long word breaks"
-        ["abcd", "ef"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "abcdef"] 4 10)
+        ["", "● abcd", "  ef"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "abcdef"] 6 10)
+  , testCase "a reply is marked once and its later lines are indented" $ do
+      assertEqual
+        "paragraphs"
+        ["", "● first", "  ", "  second"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "first\n\nsecond"] 40 10)
+      assertEqual
+        "request, tool and reply"
+        ["", "› do it", "  └ Bash completed", "", "● done"]
+        ( texts
+            [ Transcript.Assistant ReplyFormat.Markdown "done"
+            , Transcript.Tool {id = "t", line = "Bash completed"}
+            , Transcript.User "do it"
+            ]
+            40
+            10
+        )
   , testCase "newest lines are kept" $ do
       let entries = [Transcript.Notice "new", Transcript.Notice "old"]
       assertEqual "order" ["old", "new"] (texts entries 20 10)
@@ -33,13 +49,15 @@ tests =
   , testCase "wide characters wrap by cell width" $
       assertEqual
         "wrapped"
-        ["안녕", "하세", "요"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "안녕하세요"] 5 10)
+        ["", "● 안녕", "  하세", "  요"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "안녕하세요"] 7 10)
   , testCase "assistant markdown keeps its markers and gains colours" $ do
       assertEqual
         "segments"
-        [
-          [ ("say ", Attributes.defAttr)
+        [ []
+        ,
+          [ ("● ", Attributes.withForeColor Attributes.defAttr Attributes.brightMagenta)
+          , ("say ", Attributes.defAttr)
           , ("**", Attributes.withForeColor Attributes.defAttr Attributes.brightBlack)
           , ("hi", Attributes.withStyle Attributes.defAttr Attributes.bold)
           , ("**", Attributes.withForeColor Attributes.defAttr Attributes.brightBlack)
@@ -57,19 +75,21 @@ tests =
             Attributes.withStyle
               (Attributes.withForeColor Attributes.defAttr Attributes.brightBlue)
               Attributes.bold
-      assertEqual "org heading" [[("* say *hi*", heading)]] (texts_ ReplyFormat.Org)
+          marker = ("● ", Attributes.withForeColor Attributes.defAttr Attributes.brightMagenta)
+      assertEqual "org heading" [[], [marker, ("* say *hi*", heading)]] (texts_ ReplyFormat.Org)
       assertEqual
         "markdown bullet"
         [Attributes.SetTo Attributes.cyan]
-        [ Attributes.attrForeColor attr | (_, attr) <- take 1 (concat (texts_ ReplyFormat.Markdown))
+        [ Attributes.attrForeColor attr
+        | (_, attr) <- take 1 (drop 1 (concat (texts_ ReplyFormat.Markdown)))
         ]
   , testCase "styles survive wrapping" $ do
-      let rows = Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "aa `code span` bb"] 8 10
-      assertEqual "texts" ["aa", "`code", "span` bb"] (map Transcript.lineText rows)
+      let rows = Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "aa `code span` bb"] 10 10
+      assertEqual "texts" ["", "● aa", "  `code", "  span` bb"] (map Transcript.lineText rows)
       assertEqual
         "code colour carries over"
         [Attributes.SetTo Attributes.green]
-        [Attributes.attrForeColor segment.attr | segment <- take 1 (rows !! 2).segments]
+        [Attributes.attrForeColor segment.attr | segment <- take 1 (drop 1 (rows !! 3).segments)]
   , testCase "other entries keep a single colour" $ do
       let rows = Transcript.lines [Transcript.Notice "**not markdown**"] 40 10
       assertEqual

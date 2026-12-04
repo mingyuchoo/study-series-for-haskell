@@ -22,6 +22,7 @@ import Chat.Prompt qualified as Prompt
 import Data.Aeson (Value (Null, String), object)
 import Data.Aeson.Key qualified as Key
 import Data.ByteString (ByteString)
+import Data.Foldable (find)
 import Data.Maybe (fromMaybe, mapMaybe, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -172,18 +173,41 @@ toolEffect input tool
   | tool `elem` inspectingTools = ToolActivity.Inspects
   | otherwise = ToolActivity.Unclear
 
+subjectFields :: [Text]
+subjectFields =
+  [ "command"
+  , "file_path"
+  , "notebook_path"
+  , "pattern"
+  , "url"
+  , "query"
+  , "path"
+  , "description"
+  ]
+
+toolSubject :: Value -> Maybe Text
+toolSubject input =
+  find (not . Text.null) (mapMaybe (\field -> string (member field input)) subjectFields)
+
 toolUse :: ToolActivity.Status -> Value -> Maybe ToolActivity
 toolUse status block = do
   key <- string (member "id" block)
   pure
-    ToolActivity {id = key, name, status, effect = toolEffect (member "input" block) <$> name}
+    ToolActivity
+      { id = key
+      , name
+      , status
+      , effect = toolEffect input <$> name
+      , subject = toolSubject input
+      }
   where
     name = string (member "name" block)
+    input = member "input" block
 
 toolResult :: Value -> Maybe ToolActivity
 toolResult block = do
   key <- string (member "tool_use_id" block)
-  pure ToolActivity {id = key, name = Nothing, status, effect = Nothing}
+  pure ToolActivity {id = key, name = Nothing, status, effect = Nothing, subject = Nothing}
   where
     status
       | bool (member "is_error" block) == Just True = ToolActivity.Failed

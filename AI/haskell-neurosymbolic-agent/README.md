@@ -362,7 +362,7 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
 | `Reasoning.Repair` | reasoning | 자동 수리의 상태 머신(`Resting` ⇄ `Mending{attempt}`), 시도 횟수 값 객체, 수리 요청문 |
-| `Kernel.ToolActivity` | kernel | 도구 활동과 그것이 파일에 미치는 영향(`Inspects` · `Edits [경로]` · `Unclear`) |
+| `Kernel.ToolActivity` | kernel | 도구 활동, 그 대상(`subject`: 실행한 명령이나 파일), 파일에 미치는 영향(`Inspects` · `Edits [경로]` · `Unclear`) |
 | `Reasoning.PropertyTest` | reasoning | 속성 테스트의 실행 방법·프로그램 값 객체, 요청문, 판정(`Unrefuted`·`Countered`·`Untested`) |
 | `Application.Contexts.TestProperty` | application | 테스트 초안 → 승인 → `Prober m` 역할로 실행 → 판정 이벤트 |
 | `Infrastructure.PropertyTest` | infrastructure | `Prober IO` 구현: 파일을 배타적으로 만들어 실행하고 지운다 |

@@ -392,6 +392,20 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
  › 입력 줄
 ```
 
+대화 기록은 왼쪽 표식으로 세 가지를 구분한다. 색이 없어도, 복사한 글에서도 구분된다.
+
+```
+› src/A.hs의 테스트를 고쳐 줘          ; 요청: 빈 줄 + `› `(굵은 청록)
+  └ Read completed · src/A.hs          ; 도구: `  └ `(회색). 이름, 상태, 대상
+  └ Bash completed · cabal test
+                                       ; 응답: 빈 줄 + `● `(자홍). 이어지는 줄은 두 칸 들여쓴다
+● 실패 원인은 경계 조건이었습니다.
+  고친 뒤 테스트가 통과합니다.
+```
+
+- 표식과 들여쓰기는 `Presentation.Transcript`가 붙인다. 응답은 스트리밍 중 마지막 줄만 다시 그리므로(4.6), `Tail`이 "이 줄이 응답의 첫 줄인가"(`opening`)를 들고 있어 다시 그려도 표식이 유지된다.
+- 도구의 대상(`ToolActivity.subject`)은 `protocol`이 와이어에서 뽑는다. Claude는 도구 입력의 `command`·`file_path`·`pattern`·`url`·`query` 등에서 처음 있는 값을 쓴다. Codex와 Antigravity는 이름 자체가 명령이나 제목이라 따로 싣지 않는다. 한 줄로 접고 80자에서 자른다. 도구의 출력은 보이지 않는다.
+
 ### 명령과 키
 
 명령은 `Command.sections` 한 곳에 묶음별로 정의한다. `/help` 출력과 `Usage:` 오류 안내가 모두 이 표에서 나오고, 선택지 목록은 도메인 타입에서 생성한다. 명령과 키 목록은 [README](../README.md#사용법)를 본다.
@@ -1181,7 +1195,7 @@ Mending{attempt}
 화면 표시:
 
 ```
-• Edit completed · calc.py
+  └ Edit completed · calc.py
 Files changed in this turn: calc.py
 ✘ Check failed · cabal test all · exit status 1 · 12s · run by the harness
 Repair attempt 1/3: asking Claude to fix the failed check.

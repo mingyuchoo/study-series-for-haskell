@@ -383,6 +383,7 @@ toolEvent completed params = case (string (member "type" item), string (member "
             , name = Just (toolName kind item)
             , status = toolStatus completed item
             , effect = Just (toolEffect kind item)
+            , subject = Nothing
             }
   _ -> Unrelated
   where
