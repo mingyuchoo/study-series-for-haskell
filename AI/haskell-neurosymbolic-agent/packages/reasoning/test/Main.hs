@@ -8,6 +8,7 @@ import LibraryTest qualified
 import PolicyTest qualified
 import ProjectCheckTest qualified
 import PropertyTestTest qualified
+import RepairTest qualified
 import RequestTest qualified
 import Test.Tasty (defaultMain, testGroup)
 import VerificationTest qualified
@@ -27,4 +28,5 @@ main =
       , testGroup "verification" VerificationTest.tests
       , testGroup "project check" ProjectCheckTest.tests
       , testGroup "property test" PropertyTestTest.tests
+      , testGroup "repair" RepairTest.tests
       ]

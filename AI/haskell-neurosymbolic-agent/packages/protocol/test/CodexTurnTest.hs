@@ -92,9 +92,9 @@ tests =
         , "send thread/start"
         , "session codex-session"
         , "send turn/start"
-        , "tool cmd-1:ls:running"
+        , "tool cmd-1:ls:running:unclear"
         , Fixture.quoted "reply {'decision':'accept'}"
-        , "tool cmd-1:ls:completed"
+        , "tool cmd-1:ls:completed:unclear"
         , "text Hello "
         , "text 세계"
         ]

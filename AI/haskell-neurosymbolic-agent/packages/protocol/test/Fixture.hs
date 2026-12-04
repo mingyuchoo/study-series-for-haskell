@@ -53,7 +53,16 @@ showStatus = \case
 
 showTool :: ToolActivity -> Text
 showTool tool =
-  Text.intercalate ":" [tool.id, fromMaybe "-" tool.name, showStatus tool.status]
+  Text.intercalate
+    ":"
+    [tool.id, fromMaybe "-" tool.name, showStatus tool.status, showEffect tool.effect]
+
+showEffect :: Maybe ToolActivity.Effect -> Text
+showEffect = \case
+  Nothing -> "-"
+  Just ToolActivity.Inspects -> "inspects"
+  Just ToolActivity.Unclear -> "unclear"
+  Just (ToolActivity.Edits paths) -> "edits[" <> Text.intercalate "," paths <> "]"
 
 showQuestion :: Interaction.Question -> Text
 showQuestion question =

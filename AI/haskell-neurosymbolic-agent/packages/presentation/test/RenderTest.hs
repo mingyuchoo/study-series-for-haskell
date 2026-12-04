@@ -14,13 +14,13 @@ import Kernel.VerificationActivity qualified as Activity
 import Presentation.Render qualified as Render
 import Presentation.ToolNames qualified as ToolNames
 import Test.Tasty (TestTree)
-import Test.Tasty.HUnit (assertEqual, testCase)
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
 status :: Maybe Text -> Maybe Text -> Bool -> AuthStatus
 status account authMethod authenticated = AuthStatus {authenticated, account, authMethod}
 
 activity :: Maybe Text -> ToolActivity.Status -> ToolActivity
-activity name state = ToolActivity {id = "t1", name, status = state}
+activity name state = ToolActivity {id = "t1", name, status = state, effect = Nothing}
 
 tests :: [TestTree]
 tests =
@@ -61,11 +61,47 @@ tests =
       assertEqual
         "tool"
         "• Bash running"
-        (Render.tool ToolActivity {id = "t", name = Just "Bash", status = ToolActivity.Running})
+        (Render.tool (activity (Just "Bash") ToolActivity.Running))
   , testCase "tool names are remembered by id" $ do
       let (names, _) = ToolNames.resolve ToolNames.empty (activity (Just "Bash") ToolActivity.Running)
           (_, resolved) = ToolNames.resolve names (activity Nothing ToolActivity.Completed)
       assertEqual "name" (Just "Bash") resolved.name
+  , testCase "what a tool does to files is remembered by id" $ do
+      let editing paths state =
+            (activity (Just "Edit") state) {ToolActivity.effect = Just (ToolActivity.Edits paths)}
+          (begun, _) = ToolNames.resolve ToolNames.empty (editing [] ToolActivity.Pending)
+          (named, _) = ToolNames.resolve begun (editing ["a.py"] ToolActivity.Running)
+          (again, _) = ToolNames.resolve named (editing [] ToolActivity.Running)
+          (_, resolved) = ToolNames.resolve again (activity Nothing ToolActivity.Completed)
+      assertEqual "paths" ["a.py"] (ToolActivity.edited resolved)
+      assertBool "alters" (ToolActivity.alters resolved)
+      assertBool
+        "reading does not"
+        ( not
+            ( ToolActivity.alters
+                (activity (Just "Read") ToolActivity.Completed)
+                  { ToolActivity.effect = Just ToolActivity.Inspects
+                  }
+            )
+        )
+      assertBool "unknown may" (ToolActivity.alters (activity Nothing ToolActivity.Completed))
+  , testCase "a tool line names the files it edits" $ do
+      let editing name paths =
+            (activity (Just name) ToolActivity.Completed)
+              { ToolActivity.effect = Just (ToolActivity.Edits paths)
+              }
+      assertEqual
+        "named"
+        "• Edit completed · a.py, b.py"
+        (Render.tool (editing "Edit" ["a.py", "b.py"]))
+      assertEqual
+        "already in the title"
+        "• File a.py completed"
+        (Render.tool (editing "File a.py" ["a.py"]))
+      assertEqual
+        "many"
+        "a, b, c, d, e, f and 2 more"
+        (Render.files ["a", "b", "c", "d", "e", "f", "g", "h"])
   , testCase "project check verdicts say who ran the command" $ do
       assertEqual
         "passed"
@@ -80,6 +116,7 @@ tests =
               , status = 2
               , seconds = 7
               , output = ["boom", "bang"]
+              , sites = ["a.hs:1"]
               }
         )
       assertEqual

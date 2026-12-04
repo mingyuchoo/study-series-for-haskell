@@ -39,7 +39,12 @@ tests =
               [ Turn.SessionOpened "s"
               , Turn.TextStreamed "Hel"
               , Turn.ToolReported
-                  ToolActivity {id = "t", name = Nothing, status = ToolActivity.Running}
+                  ToolActivity
+                    { id = "t"
+                    , name = Nothing
+                    , status = ToolActivity.Running
+                    , effect = Nothing
+                    }
               , Turn.TextStreamed "lo"
               , Turn.Finished {sessionId = "s", summary = Just "ignored"}
               ]

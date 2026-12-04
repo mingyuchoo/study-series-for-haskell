@@ -143,15 +143,47 @@ parseAuthStatus output exitCode = case JsonLine.decode output of
       | acceptedExitCode status exitCode = Right status
       | otherwise = Left (Error.ProcessFailed exitCode)
 
+editingTools :: [Text]
+editingTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+
+inspectingTools :: [Text]
+inspectingTools =
+  [ "Read"
+  , "Grep"
+  , "Glob"
+  , "LS"
+  , "NotebookRead"
+  , "WebFetch"
+  , "WebSearch"
+  , "TodoWrite"
+  , "BashOutput"
+  , "TaskOutput"
+  , "ToolSearch"
+  , "EnterPlanMode"
+  , "ExitPlanMode"
+  , questionTool
+  ]
+
+toolEffect :: Value -> Text -> ToolActivity.Effect
+toolEffect input tool
+  | tool `elem` editingTools =
+      ToolActivity.Edits
+        (mapMaybe (\field -> string (member field input)) ["file_path", "notebook_path"])
+  | tool `elem` inspectingTools = ToolActivity.Inspects
+  | otherwise = ToolActivity.Unclear
+
 toolUse :: ToolActivity.Status -> Value -> Maybe ToolActivity
 toolUse status block = do
   key <- string (member "id" block)
-  pure ToolActivity {id = key, name = string (member "name" block), status}
+  pure
+    ToolActivity {id = key, name, status, effect = toolEffect (member "input" block) <$> name}
+  where
+    name = string (member "name" block)
 
 toolResult :: Value -> Maybe ToolActivity
 toolResult block = do
   key <- string (member "tool_use_id" block)
-  pure ToolActivity {id = key, name = Nothing, status}
+  pure ToolActivity {id = key, name = Nothing, status, effect = Nothing}
   where
     status
       | bool (member "is_error" block) == Just True = ToolActivity.Failed

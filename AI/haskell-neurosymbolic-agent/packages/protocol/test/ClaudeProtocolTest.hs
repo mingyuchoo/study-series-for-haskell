@@ -121,9 +121,9 @@ tests =
         "turn"
         [ "initialized"
         , "session claude-session"
-        , "tools tool-1:Bash:pending"
-        , "tools tool-1:Bash:running"
-        , "tools tool-1:-:completed"
+        , "tools tool-1:Bash:pending:unclear"
+        , "tools tool-1:Bash:running:unclear"
+        , "tools tool-1:-:completed:-"
         , "text Hello "
         , "text 세계"
         , "completed claude-session Hello 세계"
@@ -250,4 +250,18 @@ tests =
         "field"
         (Error.ProtocolViolation "Claude auth status has no loggedIn field")
         (Claude.parseAuthStatus "{}" 0)
+  , testCase "tools are classified by what they do to files" $
+      assertEqual
+        "effects"
+        [ "tools e:Edit:pending:edits[]"
+        , "tools e:Edit:running:edits[src/A.hs],n:NotebookEdit:running:edits[n.ipynb]"
+        , "tools r:Read:running:inspects,b:Bash:running:unclear,m:mcp__x__y:running:unclear"
+        ]
+        [ decode
+            "{'type':'stream_event','event':{'type':'content_block_start','content_block':{'type':'tool_use','id':'e','name':'Edit','input':{}}}}"
+        , decode
+            "{'type':'assistant','message':{'content':[{'type':'tool_use','id':'e','name':'Edit','input':{'file_path':'src/A.hs'}},{'type':'tool_use','id':'n','name':'NotebookEdit','input':{'notebook_path':'n.ipynb'}}]}}"
+        , decode
+            "{'type':'assistant','message':{'content':[{'type':'tool_use','id':'r','name':'Read','input':{'file_path':'src/A.hs'}},{'type':'tool_use','id':'b','name':'Bash','input':{'command':'ls'}},{'type':'tool_use','id':'m','name':'mcp__x__y','input':{}}]}}"
+        ]
   ]

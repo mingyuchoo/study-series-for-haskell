@@ -49,7 +49,13 @@ tests =
       assertEqual "ran once" ["make test"] (map ProjectCheck.toText asked)
   , testCase "a failing run is a verdict, not an error" $ do
       let broken =
-            Activity.Broken {command = "make test", status = 1, seconds = 2, output = ["boom"]}
+            Activity.Broken
+              { command = "make test"
+              , status = 1
+              , seconds = 2
+              , output = ["boom"]
+              , sites = []
+              }
       (outcome, events, _) <-
         play (Right Run {ending = ProjectCheck.Exited 1, seconds = 2, output = ["boom"]})
       assertEqual "outcome" (Right broken) outcome

@@ -362,6 +362,17 @@ toolName kind item = case (string (member "command" item), string (member "tool"
   (Nothing, Just tool) -> tool
   (Nothing, Nothing) -> kind
 
+inspectingKinds :: [Text]
+inspectingKinds = ["webSearch", "imageView", "contextCompaction", "plan"]
+
+toolEffect :: Text -> Value -> ToolActivity.Effect
+toolEffect kind item
+  | kind == "fileChange" =
+      ToolActivity.Edits
+        (mapMaybe (string . member "path") (items (member "changes" item)))
+  | kind `elem` inspectingKinds = ToolActivity.Inspects
+  | otherwise = ToolActivity.Unclear
+
 toolEvent :: Bool -> Value -> TurnEvent
 toolEvent completed params = case (string (member "type" item), string (member "id" item)) of
   (Just kind, Just key)
@@ -371,6 +382,7 @@ toolEvent completed params = case (string (member "type" item), string (member "
             { id = key
             , name = Just (toolName kind item)
             , status = toolStatus completed item
+            , effect = Just (toolEffect kind item)
             }
   _ -> Unrelated
   where

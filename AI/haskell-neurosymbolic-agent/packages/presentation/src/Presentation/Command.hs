@@ -39,6 +39,8 @@ data Command
   | SetChecking Checking
   | SetCheck (Maybe Text)
   | RunCheck
+  | SetRepair (Maybe Text)
+  | ShowRepair
   | SetRunner (Maybe Text)
   | Probe Text
   | ShowProof
@@ -146,7 +148,15 @@ projectCheck =
   Entry
     { syntax = "/check [COMMAND|off]"
     , summary =
-        "run COMMAND (for example cabal test) after a turn in which the agent used tools; no COMMAND: run it now"
+        "run COMMAND (for example cabal test) after a turn in which the agent may have changed files; no COMMAND: run it now"
+    }
+
+repair :: Entry
+repair =
+  Entry
+    { syntax = "/repair [N|off]"
+    , summary =
+        "when the project check fails, ask the agent to fix it and check again, at most N times (off by default)"
     }
 
 runner :: Entry
@@ -182,7 +192,7 @@ sections =
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
   , Section
       { title = "Verification"
-      , entries = [prove, showProof, checking, projectCheck, runner, property]
+      , entries = [prove, showProof, checking, projectCheck, repair, runner, property]
       }
   , Section {title = "General", entries = [showHelp, quit]}
   ]
@@ -262,6 +272,10 @@ parseCommand = \case
   ["/check"] -> RunCheck
   ["/check", "off"] -> SetCheck Nothing
   "/check" : command -> SetCheck (Just (Text.unwords command))
+  ["/repair"] -> ShowRepair
+  ["/repair", "off"] -> SetRepair Nothing
+  ["/repair", count] -> SetRepair (Just count)
+  "/repair" : _ -> usage repair
   "/proof" : _ -> usage showProof
   name : _ -> Invalid ("Unknown command " <> name <> "; type /help for commands.")
   [] -> Skip

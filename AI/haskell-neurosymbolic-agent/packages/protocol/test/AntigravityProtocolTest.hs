@@ -100,7 +100,12 @@ tests =
       let update text = showUpdate (Acp.update "s" (call "session/update" text))
       assertEqual
         "updates"
-        ["text hi", "unrelated", "tool c:ls:pending", "tool c:run_command:failed", "unrelated"]
+        [ "text hi"
+        , "unrelated"
+        , "tool c:ls:pending:-"
+        , "tool c:run_command:failed:-"
+        , "unrelated"
+        ]
         [ update
             "{'sessionId':'s','update':{'sessionUpdate':'agent_message_chunk','content':{'type':'text','text':'hi'}}}"
         , update
@@ -150,4 +155,29 @@ tests =
             (call "session/request_permission" "{'options':[]}")
             Interaction.Allow
         )
+  , testCase "tool calls are classified by their kind" $ do
+      let update fields =
+            showUpdate
+              ( Acp.update
+                  "s"
+                  ( call
+                      "session/update"
+                      ( "{'sessionId':'s','update':{'sessionUpdate':'tool_call','toolCallId':'c','title':'t','status':'completed',"
+                          <> fields
+                          <> "}}"
+                      )
+                  )
+              )
+      assertEqual
+        "effects"
+        [ "tool c:t:completed:edits[a.py,b.py]"
+        , "tool c:t:completed:edits[]"
+        , "tool c:t:completed:inspects"
+        , "tool c:t:completed:unclear"
+        ]
+        [ update "'kind':'edit','locations':[{'path':'a.py'},{'path':'b.py','line':3}]"
+        , update "'kind':'delete'"
+        , update "'kind':'read','locations':[{'path':'a.py'}]"
+        , update "'kind':'execute'"
+        ]
   ]

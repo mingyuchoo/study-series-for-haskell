@@ -216,8 +216,8 @@ tests =
         "events"
         [ "unrelated"
         , "unrelated"
-        , "tool cmd-1:ls:running"
-        , "tool cmd-1:ls:completed"
+        , "tool cmd-1:ls:running:unclear"
+        , "tool cmd-1:ls:completed:unclear"
         , "unrelated"
         , "text Hello "
         , "text 세계"
@@ -288,4 +288,27 @@ tests =
         ( Fixture.ok . Codex.interactionOfRequest $
             Codex.Call {method = "item/permissions/requestApproval", params = object []}
         )
+  , testCase "items are classified by what they do to files" $ do
+      let event item =
+            showTurnEvent $
+              Codex.turnEvent
+                "t"
+                "u"
+                Codex.Call
+                  { method = "item/completed"
+                  , params = Fixture.parse ("{'threadId':'t','turnId':'u','item':" <> item <> "}")
+                  }
+      assertEqual
+        "effects"
+        [ "tool f:fileChange:completed:edits[a.py,b.py]"
+        , "tool f:fileChange:completed:edits[]"
+        , "tool w:webSearch:completed:inspects"
+        , "tool c:make:completed:unclear"
+        ]
+        [ event
+            "{'type':'fileChange','id':'f','status':'completed','changes':[{'path':'a.py','kind':'update'},{'path':'b.py','kind':'add'}]}"
+        , event "{'type':'fileChange','id':'f','status':'completed'}"
+        , event "{'type':'webSearch','id':'w'}"
+        , event "{'type':'commandExecution','id':'c','command':'make','status':'completed'}"
+        ]
   ]

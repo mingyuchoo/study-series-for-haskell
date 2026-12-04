@@ -174,6 +174,21 @@ toolStatus json = case string (member "status" json) of
 firstString :: [Text] -> Value -> Maybe Text
 firstString names json = listToMaybe (mapMaybe (\name -> string (member name json)) names)
 
+editingKinds :: [Text]
+editingKinds = ["edit", "delete", "move"]
+
+inspectingKinds :: [Text]
+inspectingKinds = ["read", "search", "think", "fetch"]
+
+toolEffect :: Value -> Maybe ToolActivity.Effect
+toolEffect json = classify <$> string (member "kind" json)
+  where
+    classify kind
+      | kind `elem` editingKinds =
+          ToolActivity.Edits (mapMaybe (string . member "path") (items (member "locations" json)))
+      | kind `elem` inspectingKinds = ToolActivity.Inspects
+      | otherwise = ToolActivity.Unclear
+
 tool :: Value -> Update
 tool json = case string (member "toolCallId" json) of
   Just key ->
@@ -182,6 +197,7 @@ tool json = case string (member "toolCallId" json) of
         { id = key
         , name = firstString ["title", "name"] json
         , status = toolStatus json
+        , effect = toolEffect json
         }
   Nothing -> Unrelated
 

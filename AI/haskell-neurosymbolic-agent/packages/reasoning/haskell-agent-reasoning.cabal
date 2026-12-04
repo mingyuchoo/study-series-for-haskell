@@ -54,6 +54,7 @@ library
     Reasoning.ProjectCheck
     Reasoning.Proof
     Reasoning.PropertyTest
+    Reasoning.Repair
     Reasoning.Report
     Reasoning.Request
     Reasoning.Statement
@@ -78,6 +79,7 @@ test-suite reasoning-test
     PolicyTest
     ProjectCheckTest
     PropertyTestTest
+    RepairTest
     RequestTest
     VerificationTest
 

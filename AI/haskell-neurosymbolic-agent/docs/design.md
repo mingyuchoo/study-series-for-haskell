@@ -984,6 +984,7 @@ VerifyClaim.run
 | 1 | 하네스가 프로젝트의 검사 명령(빌드·테스트)을 직접 실행해 판정을 보인다 | 구현 (15.1) |
 | 2 | 성질 주장을 실제 코드에 대한 속성 테스트로 실행한다(반례 탐색) | 구현 (15.2) |
 | 3 | Lean 정의와 실제 함수를 같은 입력으로 비교해 14.15의 증명을 실제 코드와 잇는다 | 하지 않음 |
+| 보강 | 도구가 파일에 미치는 영향을 추적해 검사 시점을 정하고, 실패한 검사를 횟수 상한이 있는 수리 루프로 되먹인다 | 구현 (15.3) |
 
 ### 15.1 1단계: 프로젝트 검사 (`/check`)
 
@@ -994,8 +995,8 @@ VerifyClaim.run
 | D23 | 검사 명령은 **사용자가 `/check 명령`으로 정한다.** 에이전트의 답이나 도구 출력에서 가져오지 않는다. | 모델이 명령을 고르면 `true`를 골라 통과시킬 수 있다. D12(명제는 하네스가 소유)와 같은 이유다. |
 | D24 | 명령은 **셸 없이** 실행한다. 공백으로 나눈 첫 낱말이 프로그램, 나머지가 인자다. | 따옴표·파이프·치환의 해석을 없앤다. 복잡한 검사는 스크립트 파일로 만들어 그 경로를 준다. |
 | D25 | 판정은 **종료 상태만으로** 낸다. 0이면 `Passed`, 그 밖이면 `Broken`, 제한 시간(기본 600초)을 넘기면 `Overran`. 출력은 판정에 쓰지 않고 실패 때 끝 20줄만 보인다. | 출력 해석은 도구마다 다르고 속기 쉽다. |
-| D26 | 자동 실행은 **도구가 하나라도 완료된 턴 뒤**에만 한다. 판단은 `App.update`(순수)가 하고, 턴 작업이 끝났다는 `Finished` 메시지에서 새 작업으로 시작한다. | 대화만 한 턴마다 테스트를 돌리지 않는다. 턴과 검사를 별개 작업으로 두어, 검사를 Ctrl-C로 취소해도 턴 결과(세션 ID)가 남는다. |
-| D27 | 실패한 검사의 출력은 **다음 메시지 하나에만** 앞에 붙여 에이전트에게 보낸다. 화면과 질문 이력에는 사용자가 친 글만 남기고, 붙였다는 알림을 띄운다. | 하네스가 띄운 결과는 런타임의 대화에 없으므로, 붙이지 않으면 에이전트는 무엇이 실패했는지 모른다. 고치는 턴을 자동으로 돌리지는 않는다. 사용자가 다음 말을 정한다. |
+| D26 | 자동 실행은 **파일을 바꿨을 수 있는 도구가 하나라도 완료된 턴 뒤**에만 한다(15.3의 D36·D37). 판단은 `App.update`(순수)가 하고, 턴 작업이 끝났다는 `Finished` 메시지에서 새 작업으로 시작한다. | 대화만 한 턴마다 테스트를 돌리지 않는다. 턴과 검사를 별개 작업으로 두어, 검사를 Ctrl-C로 취소해도 턴 결과(세션 ID)가 남는다. |
+| D27 | 실패한 검사의 출력은 **다음 메시지 하나에만** 앞에 붙여 에이전트에게 보낸다. 화면과 질문 이력에는 사용자가 친 글만 남기고, 붙였다는 알림을 띄운다. | 하네스가 띄운 결과는 런타임의 대화에 없으므로, 붙이지 않으면 에이전트는 무엇이 실패했는지 모른다. 기본으로는 고치는 턴을 자동으로 돌리지 않는다. 사용자가 다음 말을 정한다(`/repair`로 켜면 15.3의 루프가 돈다). |
 | D28 | 검사 명령은 **격리 없이 사용자 권한으로** 실행한다. 명령을 정할 때 그 사실을 알린다. | 빌드 도구는 홈 디렉터리의 캐시와 네트워크를 쓰므로 Lean용 격리(D19)를 그대로 쓸 수 없다. 아래 한계 참고. |
 
 **구조**
@@ -1038,7 +1039,7 @@ VerifyClaim.run
 
 - **격리가 없다(D28).** 검사를 켜면 에이전트가 고친 코드가 사용자 확인 없이 테스트로 실행된다. 편집 자체는 런타임의 승인 정책을 거치지만, 승인 방식이 느슨하면(`acceptEdits`, `bypassPermissions` 등) 사람이 보지 않은 코드가 사용자 권한으로 실행된다. 신뢰하지 않는 저장소에서는 켜지 않는 것이 맞다.
 - **"테스트 통과"는 증명이 아니다.** 테스트가 다루는 경우에 대해서만 말한다. 그래서 `Verified`와 다른 표기를 쓴다. 에이전트가 테스트 자체를 지우거나 약하게 고쳐도 `Check passed`가 뜬다. 무엇이 바뀌었는지는 사용자가 봐야 한다.
-- "도구가 완료된 턴"은 "파일이 바뀐 턴"의 근사다. 파일을 읽기만 한 턴 뒤에도 검사가 돈다. 반대로 런타임이 도구 이벤트를 보내지 않으면 돌지 않는다.
+- "도구가 완료된 턴"은 "파일이 바뀐 턴"의 근사였다. 15.3에서 도구가 파일에 미치는 영향을 싣도록 바꿔, 읽기만 한 턴 뒤에는 돌지 않는다. 런타임이 도구 이벤트를 보내지 않으면 여전히 돌지 않는다.
 - 셸이 없으므로(D24) `cabal build && cabal test` 같은 명령은 쓸 수 없다.
 - 명령은 세션 동안만 유지된다. 다음 실행 때 다시 정해야 한다.
 - `/prove` 뒤에는 돌지 않는다(검증 턴은 도구를 쓰지 않는다).
@@ -1103,3 +1104,91 @@ VerifyClaim.run
 - 초안 턴에서 에이전트가 도구로 무엇을 하는지는 런타임의 승인 정책에 달렸다. 실제 실행에서 Claude는 승인 요청 없이 `Read`나 `Bash`를 한 번 썼다(읽기 전용 명령으로 보이나 입력은 화면에 남지 않았다).
 - 주장은 한 줄(4 KiB)이다. Codex와 Antigravity로는 돌리지 않았다.
 - 3단계(Lean 정의와 실제 함수의 비교 실행)는 하지 않았다.
+
+### 15.3 변경 추적과 자동 수리 루프 (`/repair`)
+
+15.1의 두 한계를 다룬다. 하나는 하네스가 턴이 무엇을 바꿨는지 몰라서 "도구가 완료된 턴"을 "파일이 바뀐 턴"의 근사로 썼다는 것이고, 다른 하나는 검사가 실패해도 다음 말을 사용자가 정해야 해서 신경(에이전트)과 기호(검사) 사이의 루프가 닫히지 않았다는 것이다(D27). `/prove`에는 있던 "거부 → 되먹임 → 재시도" 구조(14.5)를 코딩 작업에도 둔다.
+
+**결정**
+
+| # | 결정 | 이유 |
+| --- | --- | --- |
+| D36 | 도구 활동이 **파일에 미치는 영향**을 싣는다: `Inspects`(읽기만) · `Edits [경로]`(이 파일들을 바꿈) · `Unclear`(알 수 없음). 분류는 `protocol`(ACL)이 와이어의 도구 이름·종류로 한다. | 런타임마다 표현이 다르다. Claude는 도구 이름과 입력(`file_path`), Codex는 항목 종류(`fileChange`의 `changes[].path`), Antigravity는 ACP의 `kind`와 `locations[].path`다. 도메인은 세 값만 안다. |
+| D37 | 모르는 것은 **바꿀 수 있다고 본다.** 셸 명령, MCP 도구, 이름을 모르는 도구는 `Unclear`이고 검사를 일으킨다. 읽기 전용으로 알려진 것만 검사를 건너뛴다. | 검사를 한 번 더 도는 것은 비용이고, 바뀐 코드를 검사하지 않는 것은 틀린 판정이다. Codex는 파일을 셸 명령(`sed`, `python3 -c`)으로 고치기도 했다(15.1). |
+| D38 | 자동 수리는 **사용자가 `/repair N`으로 켠다**(1~5, 기본 꺼짐). | 수리 턴은 사용자가 시키지 않은 턴이고 코드를 고친다. D27의 기본 동작(다음 말은 사용자가 정한다)을 그대로 두고 선택으로 연다. |
+| D39 | 루프의 판단은 순수 상태 머신 `Reasoning.Repair`에 둔다. 턴과 검사는 지금처럼 **별개 작업**이고, `App.update`가 작업이 끝났다는 `Finished`에서 다음 작업을 시작한다. | D26과 같다. 수리 턴이나 검사를 Ctrl-C로 취소해도 그때까지의 세션이 남는다. 조합 루트에는 판단이 없다. |
+| D40 | 수리 턴이 **파일을 바꾸지 않았으면 멈춘다.** | 같은 코드에 같은 검사를 다시 돌려도 결과가 같다. D36의 영향 정보가 있어야 할 수 있는 판단이다. |
+| D41 | 수리 턴은 **보통 턴**이다. 도구 요청은 승인 정책대로 사용자에게 묻는다. 요청문은 화면에 안내 한 줄로만 남고 질문 이력에 기록하지 않는다. | 코드를 고치려면 도구가 필요하다(D32와 같다). `/prove`의 도구 자동 거절은 적용하지 않는다. 하네스가 쓴 글은 사용자의 질문이 아니다. |
+| D42 | 검사 출력에서 **위치(`파일:줄[:열]`)를 뽑아** 실패 보고에 함께 싣는다. 판정에는 쓰지 않는다. | 화면과 보고에는 출력의 끝 20줄만 들어가는데 컴파일러는 첫 오류를 앞쪽에 찍는다. 판정은 여전히 종료 상태만으로 낸다(D25). |
+
+**상태 머신 `Reasoning.Repair`**
+
+```
+Resting
+  ─ Broke ──▶ Mending{attempt = 1}            ; Ask{attempt = 1, limit}
+Mending{attempt}
+  ─ Broke ──▶ Mending{attempt + 1}            ; Ask (attempt < limit)
+  ─ Broke ──▶ Resting                         ; Stop Exhausted (attempt = limit)
+  ─ Fixed ──▶ Resting                         ; Stop Repaired
+  ─ Stalled ▶ Resting                         ; Stop Unchanged
+어느 상태에서든 Halted ─▶ Resting              ; Wait
+```
+
+| 구분 | 값 |
+| --- | --- |
+| 입력(`Signal`) | `Broke`(검사가 `Broken`) · `Fixed`(검사가 `Passed`) · `Stalled`(턴이 아무것도 바꾸지 않고 끝남) · `Halted`(취소, 턴 실패, 검사 시간 초과·실행 불가, 사용자 메시지, 설정 해제) |
+| 출력(`Move`) | `Ask {attempt, limit}` · `Stop Outcome` · `Wait` |
+| 결과(`Outcome`) | `Repaired` · `Exhausted` · `Unchanged` (모두 `attempts`를 지닌다) |
+
+- 시도 횟수는 한 번의 수리(첫 실패부터 통과·중단까지) 안에서만 센다. 끝나면 `Resting`으로 돌아가 다음 실패는 1부터 다시 센다.
+- `Overran`(시간 초과)은 수리를 일으키지 않는다. 느린 검사를 에이전트가 고칠 수 있는 경우는 드물고, 수리 턴마다 제한 시간을 다시 기다리게 된다.
+
+**구조**
+
+| 위치 | 내용 |
+| --- | --- |
+| `Kernel.ToolActivity` | `Effect`, 필드 `effect :: Maybe Effect`(이번 보고가 말하지 않으면 `Nothing`). `refine`(앞선 보고와 합치기: 경로 없는 `Edits`가 알려진 경로를 지우지 않는다), `alters`(읽기 전용으로 알려진 것만 거짓), `edited` |
+| `Protocol.ClaudeProtocol` | 도구 이름으로 분류. `Edit`·`Write`·`MultiEdit`·`NotebookEdit`는 입력의 `file_path`·`notebook_path`를 경로로 쓴다. `tool_result`는 이름도 입력도 없어 `Nothing` |
+| `Protocol.CodexProtocol` | 항목 종류로 분류. `fileChange`는 `changes[].path`, `webSearch`·`imageView`·`contextCompaction`·`plan`은 읽기 전용, 나머지는 `Unclear` |
+| `Protocol.AntigravityProtocol` | ACP `kind`로 분류. `edit`·`delete`·`move`는 `locations[].path`, `read`·`search`·`think`·`fetch`는 읽기 전용. `kind`가 없는 갱신은 `Nothing` |
+| `Presentation.ToolNames` | 도구 ID별로 이름과 영향을 기억해 뒤따르는 보고(Claude의 `tool_result`, ACP의 `tool_call_update`)를 채운다 |
+| `Reasoning.Repair` | 상태 머신, `Limit`(`admit`: 1~5), 수리 요청문 `request` |
+| `Reasoning.ProjectCheck` | `sites`(출력에서 위치 추출, 중복 제거, 최대 12개). `Broken`에 `sites`, `briefing`이 "Places its output points at:" 목록을 붙인다 |
+| `Presentation.Command` | `/repair N`(설정), `/repair`(현재 설정), `/repair off` |
+| `Presentation.App` | 모델에 `changed`(이번 턴에 고친 경로)·`mending`(설정)·`repair`(상태)·`mend`(다음에 보낼 수리). 액션 `SendRepair`. `touched`는 완료된 도구가 `alters`일 때만 참이 된다 |
+| `main` | `SendRepair`는 `SendTurn`과 같은 턴 실행(`takeTurn`)을 쓰되 질문 이력에 남기지 않는다 |
+
+흐름(작업 단위로):
+
+```
+턴 ─ TurnFinished ─ Finished ─▶ 검사 ─ Broken ─ CheckFinished ─ Finished ─▶ 수리 턴 ─ … ─▶ 검사 ─ Passed ─▶ Repaired
+                                                                              └ 바꾼 것 없음 ─▶ Unchanged
+```
+
+화면 표시:
+
+```
+• Edit completed · calc.py
+Files changed in this turn: calc.py
+✘ Check failed · cabal test all · exit status 1 · 12s · run by the harness
+Repair attempt 1/3: asking Claude to fix the failed check.
+✔ Check passed · cabal test all · 41s · run by the harness
+✔ Repaired · the check passes after 1 repair attempt by Claude
+✘ Not repaired · the check still fails after 3 repair attempts; repair stopped
+✘ Not repaired · repair attempt 2 changed no files; repair stopped
+```
+
+**확인**
+
+- 테스트: `reasoning-test` 119건(`repair` 7건, `project check`에 위치 추출 2건), `protocol-test` 119건(런타임별 영향 분류 3건), `presentation-test` 97건(검사 시점, 수리 시작·통과·소진·정지·취소 8건, 영향 기억과 도구 줄 2건).
+- 가짜 Claude 런타임으로 TUI를 가상 터미널에서 돌려 확인했다(2026-12-04). 검사 스크립트는 실행 횟수를 세어 세 번째에 통과하게 했고 `/repair 2`로 두었다. `Check failed` → `Repair attempt 1/2` → 검사 실패 → `Repair attempt 2/2` → `Check passed` → `Repaired … after 2 repair attempts`. 통과하지 않는 스크립트로는 두 번 시도한 뒤 `Not repaired · the check still fails after 2 repair attempts`로 멈췄고 검사는 세 번 돌았다. 수리 턴의 도구 요청을 거절하면 `changed no files`로 멈췄다. 런타임이 받은 사용자 메시지에 실패 보고, 위치 목록(`calc.py:3`), 수리 요청문이 들어 있는 것을 확인했고, 끝난 뒤 남은 프로세스는 없었다.
+- **하지 않은 것**: 실제 계정(Claude·Codex·Antigravity)으로는 돌리지 않았다. 영향 분류는 녹화 픽스처와 손으로 쓴 메시지로만 검증했다. 특히 Codex `fileChange`의 `changes[].path`와 ACP의 `locations`는 실제 런타임 출력으로 확인하지 않았다. 경로를 읽지 못해도 `Edits []`로 남아 검사는 돈다.
+
+**한계**
+
+- **테스트 약화는 여전히 막지 못한다.** 수리 요청문이 하지 말라고 할 뿐이다. 고친 파일 목록을 보여 주지만 어느 것이 테스트인지 하네스는 모른다. 셸 명령으로 고친 파일은 목록에 나오지 않는다.
+- `Unclear`인 도구(셸 명령 등)가 완료되면 실제로 바꾼 것이 없어도 검사가 돌고, 수리 턴이 명령만 실행하고 끝나도 `Stalled`로 보지 않는다. 그 경우 같은 실패에 시도 횟수를 쓴다.
+- 읽기 전용 목록은 이름으로 정한 것이다. 런타임이 도구 이름을 바꾸면 `Unclear`로 떨어져 검사가 더 자주 돌 뿐 건너뛰지는 않는다. 반대로 읽기 전용이라고 적은 도구가 실제로 파일을 바꾸면 검사를 놓친다.
+- 위치 추출은 문자열 규칙이다(`경로:줄[:열]`, Python 역추적). `a.ts(3,5)` 같은 다른 형식은 읽지 못하고, 경로가 저장소 밖(표준 라이브러리 등)이어도 걸러 내지 않는다.
+- 수리 턴마다 사용량이 든다. 전체 제한 시간은 없고 턴(300초)과 검사(600초)의 제한이 시도마다 적용된다.
+- 설정은 세션 동안만 유지된다.

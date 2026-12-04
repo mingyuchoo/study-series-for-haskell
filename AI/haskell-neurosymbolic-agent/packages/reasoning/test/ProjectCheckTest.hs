@@ -68,10 +68,17 @@ tests =
         (isNothing (ProjectCheck.briefing Activity.Passed {command = "t", seconds = 1}))
       let failed =
             ProjectCheck.briefing
-              Activity.Broken {command = "make test", status = 2, seconds = 1, output = ["boom"]}
+              Activity.Broken
+                { command = "make test"
+                , status = 2
+                , seconds = 1
+                , output = ["boom"]
+                , sites = ["src/A.hs:10:5"]
+                }
       assertBool "names the command" (maybe False (Text.isInfixOf "`make test`") failed)
       assertBool "says who ran it" (maybe False (Text.isInfixOf "run by the harness") failed)
       assertBool "carries the output" (maybe False (Text.isInfixOf "\nboom\n") failed)
+      assertBool "carries the places" (maybe False (Text.isInfixOf "\n- src/A.hs:10:5") failed)
       assertBool
         "timeout"
         ( maybe
@@ -82,4 +89,32 @@ tests =
   , testCase "the report goes before the message" $ do
       assertEqual "none" "fix it" (ProjectCheck.attach Nothing "fix it")
       assertEqual "some" "report\n\nfix it" (ProjectCheck.attach (Just "report") "fix it")
+  , testCase "places named in the output are collected" $
+      assertEqual
+        "sites"
+        [ "src/A.hs:10:5"
+        , "test/Spec.hs:7"
+        , "calc.py:3"
+        , "src/main.rs:4:9"
+        , "lib/x.c:12:1"
+        ]
+        ( ProjectCheck.sites
+            [ "\ESC[1msrc/A.hs:10:5: error: [GHC-88464]\ESC[0m"
+            , "    Variable not in scope: foo"
+            , "test/Spec.hs:7: assertion failed"
+            , "  File \"calc.py\", line 3, in mean"
+            , "  --> src/main.rs:4:9"
+            , "In file included from (lib/x.c:12:1),"
+            , "src/A.hs:10:5: error: again"
+            , "Ran 3 tests in 0.001s at 12:30:45"
+            , "see https://example.com:443/docs and error:12: nothing"
+            ]
+        )
+  , testCase "places come from all the output and are bounded" $ do
+      let output = ["src/M" <> Text.pack (show index) <> ".hs:1:1: error" | index <- [1 .. 60 :: Int]]
+      case ProjectCheck.verdict (command "t") (exited 1 output) of
+        Activity.Broken {sites} -> do
+          assertEqual "count" ProjectCheck.maxSites (length sites)
+          assertEqual "first" (Just "src/M1.hs:1:1") (lookup 1 (zip [1 :: Int ..] sites))
+        other -> assertBool (show other) False
   ]

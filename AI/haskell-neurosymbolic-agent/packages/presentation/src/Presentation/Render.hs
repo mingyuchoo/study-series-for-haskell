@@ -7,6 +7,8 @@ module Presentation.Render
   , models
   , failure
   , tool
+  , files
+  , repair
   , session
   , modelChoice
   ) where
@@ -28,6 +30,7 @@ import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
 import Kernel.VerificationActivity (VerificationActivity)
 import Kernel.VerificationActivity qualified as VerificationActivity
+import Reasoning.Repair qualified as Repair
 
 authorization :: Text -> Maybe Text -> Text
 authorization url = \case
@@ -179,7 +182,39 @@ toolStatus = \case
   ToolActivity.Failed -> "failed"
 
 tool :: ToolActivity -> Text
-tool activity = "• " <> fromMaybe "tool" activity.name <> " " <> toolStatus activity.status
+tool activity = "• " <> label <> " " <> toolStatus activity.status <> target
+  where
+    label = fromMaybe "tool" activity.name
+    unnamed = filter (not . (`Text.isInfixOf` label)) (ToolActivity.edited activity)
+    target
+      | null unnamed = ""
+      | otherwise = " · " <> files unnamed
+
+maxFiles :: Int
+maxFiles = 6
+
+files :: [Text] -> Text
+files paths
+  | null hidden = Text.intercalate ", " shown
+  | otherwise =
+      Text.intercalate ", " shown <> " and " <> Text.pack (show (length hidden)) <> " more"
+  where
+    (shown, hidden) = splitAt maxFiles paths
+
+repair :: Text -> Repair.Outcome -> Text
+repair agent = \case
+  Repair.Repaired {attempts} ->
+    "✔ Repaired · the check passes after " <> tries attempts <> " by " <> agent
+  Repair.Exhausted {attempts} ->
+    "✘ Not repaired · the check still fails after " <> tries attempts <> "; repair stopped"
+  Repair.Unchanged {attempts} ->
+    "✘ Not repaired · repair attempt "
+      <> Text.pack (show attempts)
+      <> " changed no files; repair stopped"
+  where
+    tries count
+      | count == 1 = "1 repair attempt"
+      | otherwise = Text.pack (show count) <> " repair attempts"
 
 session :: Text -> Text
 session identifier = "session: " <> identifier

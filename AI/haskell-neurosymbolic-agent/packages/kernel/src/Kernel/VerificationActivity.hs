@@ -28,7 +28,13 @@ data VerificationActivity
   | Unverified {subject :: Maybe Text, reason :: Text}
   | Abandoned {statement :: Text}
   | Passed {command :: Text, seconds :: Int}
-  | Broken {command :: Text, status :: Int, seconds :: Int, output :: [Text]}
+  | Broken
+      { command :: Text
+      , status :: Int
+      , seconds :: Int
+      , output :: [Text]
+      , sites :: [Text]
+      }
   | Overran {command :: Text, seconds :: Int}
   | Unrefuted {claim :: Text, seconds :: Int, output :: [Text]}
   | Countered {claim :: Text, seconds :: Int, output :: [Text]}

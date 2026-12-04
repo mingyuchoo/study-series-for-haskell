@@ -8,15 +8,19 @@ module Reasoning.ProjectCheck
   , arguments
   , extend
   , excerpt
+  , sites
   , verdict
   , briefing
   , attach
   , maxCommandLength
   , maxOutputLines
   , maxLineLength
+  , maxSites
   ) where
 
-import Data.Char (isControl)
+import Data.Char (isAlpha, isControl, isDigit)
+import Data.List (nub)
+import Data.Maybe (mapMaybe, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernel.Error (Error)
@@ -92,6 +96,44 @@ legible = Text.take maxLineLength . Text.filter (not . isControl) . Text.replace
 excerpt :: [Text] -> [Text]
 excerpt = reverse . take maxOutputLines . reverse . filter (not . Text.null) . map legible
 
+maxSites :: Int
+maxSites = 12
+
+number :: Text -> Bool
+number text = not (Text.null text) && Text.all isDigit text
+
+located :: Text -> Maybe Text
+located token = case Text.splitOn ":" (Text.dropAround (`elem` wrapping) token) of
+  path : line : rest
+    | named path && number line ->
+        Just (Text.intercalate ":" (path : line : take 1 (takeWhile number rest)))
+  _ -> Nothing
+  where
+    wrapping = ['(', ')', '[', ']', '"', '\'', ',', ';'] :: [Char]
+    named path =
+      Text.any isAlpha path
+        && Text.any (`elem` ['.', '/']) path
+        && not ("//" `Text.isPrefixOf` path)
+
+traced :: Text -> Maybe Text
+traced line = case Text.breakOn opening line of
+  (_, found)
+    | Just rest <- Text.stripPrefix opening found
+    , (path, after) <- Text.breakOn closing rest
+    , Just position <- Text.stripPrefix closing after
+    , row <- Text.takeWhile isDigit position
+    , not (Text.null path) && not (Text.null row) ->
+        Just (path <> ":" <> row)
+  _ -> Nothing
+  where
+    opening = "File \""
+    closing = "\", line "
+
+sites :: [Text] -> [Text]
+sites = take maxSites . nub . concatMap (found . legible)
+  where
+    found line = maybeToList (traced line) <> mapMaybe located (Text.words line)
+
 verdict :: Command -> Run -> VerificationActivity
 verdict command run = case run.ending of
   Exited 0 -> Activity.Passed {command = shown, seconds = run.seconds}
@@ -101,6 +143,7 @@ verdict command run = case run.ending of
       , status
       , seconds = run.seconds
       , output = excerpt run.output
+      , sites = sites run.output
       }
   Expired -> Activity.Overran {command = shown, seconds = run.seconds}
   where
@@ -108,7 +151,7 @@ verdict command run = case run.ending of
 
 briefing :: VerificationActivity -> Maybe Text
 briefing = \case
-  Activity.Broken {command, status, output} ->
+  Activity.Broken {command, status, output, sites = reported} ->
     Just
       ( Text.intercalate
           "\n"
@@ -121,6 +164,7 @@ briefing = \case
             ]
               <> output
               <> ["```"]
+              <> places reported
           )
       )
   Activity.Overran {command, seconds} ->
@@ -132,6 +176,11 @@ briefing = \case
           <> " seconds."
       )
   _ -> Nothing
+
+places :: [Text] -> [Text]
+places = \case
+  [] -> []
+  reported -> "Places its output points at:" : map ("- " <>) reported
 
 attach :: Maybe Text -> Text -> Text
 attach = \case

@@ -109,6 +109,7 @@ scripts/release.sh
 | | `/runner [확장자 명령\|off]` | `/property`가 테스트를 실행하는 방법(예: `/runner py python3`) |
 | | `/property 주장` | 에이전트가 실제 코드에 대한 속성 테스트를 쓰고, 확인받은 뒤, 하네스가 실행해 반례를 찾는다 |
 | | `/check [명령\|off]` | 프로젝트 검사 명령 설정(예: `/check cabal test all`). 명령 없이 쓰면 지금 실행, `off`는 해제 |
+| | `/repair [N\|off]` | 검사가 실패하면 에이전트에게 고치게 하고 다시 검사하기를 최대 N번(1~5) 되풀이한다. 기본은 꺼짐, 인자 없이 쓰면 현재 설정 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키:
@@ -189,18 +190,34 @@ scripts/release.sh
 
 ## 프로젝트 검사 (`/check`)
 
-에이전트가 코드를 고친 뒤 "테스트가 통과한다"고 말해도 그것은 모델의 말이다. `/check 명령`으로 검사 명령을 정해 두면, 에이전트가 도구를 쓴 턴이 끝날 때마다 하네스가 그 명령을 직접 실행하고 종료 상태로 판정을 보인다.
+에이전트가 코드를 고친 뒤 "테스트가 통과한다"고 말해도 그것은 모델의 말이다. `/check 명령`으로 검사 명령을 정해 두면, 에이전트가 파일을 바꿨을 수 있는 턴이 끝날 때마다 하네스가 그 명령을 직접 실행하고 종료 상태로 판정을 보인다.
 
 ```
 /check cabal test all
 ```
 
 - `✔ Check passed`는 명령이 종료 상태 0으로 끝났다는 뜻이고, `✘ Check failed`는 그 밖의 종료 상태다(출력의 끝 20줄을 함께 보인다). 제한 시간(기본 600초)을 넘기면 `✘ Check did not finish`다.
-- 실패한 검사의 출력은 다음에 보내는 메시지 하나에 붙어 에이전트에게 전달된다. 그래서 "고쳐줘"라고만 써도 에이전트가 무엇이 실패했는지 안다.
+- 자동 실행의 기준은 도구가 파일에 미치는 영향이다. 파일을 고치는 도구(Claude의 `Edit`·`Write`, Codex의 `fileChange`, Antigravity의 `edit`·`delete`·`move`)나 영향을 알 수 없는 도구(셸 명령, MCP 도구 등)가 완료된 턴 뒤에만 돈다. 읽기·검색만 한 턴 뒤에는 돌지 않는다. 고친 파일을 런타임이 알려 주면 도구 줄(`• Edit completed · calc.py`)과 검사 직전의 `Files changed in this turn: …` 안내에 보인다.
+- 실패한 검사의 출력은 다음에 보내는 메시지 하나에 붙어 에이전트에게 전달된다. 그래서 "고쳐줘"라고만 써도 에이전트가 무엇이 실패했는지 안다. 출력에 `파일:줄[:열]`이나 Python의 `File "…", line N` 꼴이 있으면 그 위치를 최대 12개 뽑아 함께 보낸다(화면에 보이는 끝 20줄 밖에 있던 것도 포함한다).
 - 명령은 셸 없이 실행한다. 첫 낱말이 프로그램이고 나머지가 인자다. `&&`나 파이프가 필요하면 스크립트 파일로 만들어 그 경로를 준다.
 - 명령은 **격리 없이 사용자 권한으로** 현재 디렉터리에서 실행된다. 검사를 켜면 에이전트가 고친 코드가 확인 없이 테스트로 실행되므로, 신뢰하지 않는 저장소에서는 켜지 않는다.
 - "통과"는 테스트가 다루는 경우에 대해서만 말한다. 에이전트가 테스트를 약하게 고쳐도 통과로 뜬다.
 - 명령은 실행하는 동안만 유지된다.
+
+### 자동 수리 (`/repair`)
+
+```
+/check cabal test all
+/repair 3
+```
+
+`/repair N`을 켜 두면 검사가 실패했을 때(자동 실행이든 `/check`로 직접 돌렸든) 하네스가 실패 보고를 붙인 수리 요청을 에이전트에게 보내고, 그 턴이 끝나면 검사를 다시 돌린다. 통과하거나 N번을 다 쓸 때까지 되풀이한다.
+
+- `✔ Repaired · the check passes after 2 repair attempts by Claude`는 수리 턴 뒤에 하네스가 돌린 검사가 통과했다는 뜻이다. 에이전트의 말이 아니라 검사의 종료 상태다.
+- `✘ Not repaired`는 두 경우다. 횟수를 다 쓰고도 실패했거나(이때 마지막 실패 보고는 다음에 보내는 메시지에 붙는다), 수리 턴이 파일을 하나도 바꾸지 않았다(같은 검사를 다시 돌려도 결과가 같으므로 멈춘다).
+- 수리 턴은 보통 턴이다. 도구 요청은 평소의 승인 정책대로 사용자에게 묻고, Ctrl-C로 언제든 멈출 수 있다. 취소, 턴 실패, 검사 시간 초과, `/repair off`, `/check off`는 수리를 끝낸다.
+- 수리 요청문은 화면에 안내 한 줄(`Repair attempt 1/3: …`)로만 보이고 질문 이력에는 남지 않는다. 요청문은 테스트를 약하게 고치거나 지우지 말라고 하지만 **하네스가 그것을 강제하지는 못한다.** 무엇이 바뀌었는지는 `Files changed in this turn` 안내와 저장소의 diff로 확인해야 한다.
+- 기본은 꺼짐이다. 켜면 사용자가 시키지 않은 턴이 최대 N번 돌고 그만큼 사용량이 든다. 설정은 실행하는 동안만 유지된다.
 
 ## 반례 탐색 (`/property`)
 
@@ -326,6 +343,8 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
+| `Reasoning.Repair` | reasoning | 자동 수리의 상태 머신(`Resting` ⇄ `Mending{attempt}`), 시도 횟수 값 객체, 수리 요청문 |
+| `Kernel.ToolActivity` | kernel | 도구 활동과 그것이 파일에 미치는 영향(`Inspects` · `Edits [경로]` · `Unclear`) |
 | `Reasoning.PropertyTest` | reasoning | 속성 테스트의 실행 방법·프로그램 값 객체, 요청문, 판정(`Unrefuted`·`Countered`·`Untested`) |
 | `Application.Contexts.TestProperty` | application | 테스트 초안 → 승인 → `Prober m` 역할로 실행 → 판정 이벤트 |
 | `Infrastructure.PropertyTest` | infrastructure | `Prober IO` 구현: 파일을 배타적으로 만들어 실행하고 지운다 |

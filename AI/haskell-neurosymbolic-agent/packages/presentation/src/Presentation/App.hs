@@ -32,6 +32,7 @@ import Chat.ReplyFormat (ReplyFormat)
 import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Char (isControl)
 import Data.Foldable (find)
+import Data.List (nub)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -67,6 +68,8 @@ import Reasoning.Definitions qualified as Definitions
 import Reasoning.ProjectCheck qualified as ProjectCheck
 import Reasoning.Proof qualified as Proof
 import Reasoning.PropertyTest qualified as PropertyTest
+import Reasoning.Repair (Repair)
+import Reasoning.Repair qualified as Repair
 import Reasoning.Statement (Statement)
 import Reasoning.Statement qualified as Statement
 import Reasoning.Verification (Outcome)
@@ -123,8 +126,12 @@ data Model = Model
   , check :: Maybe ProjectCheck.Command
   , runner :: Maybe PropertyTest.Runner
   , touched :: Bool
+  , changed :: [Text]
   , owed :: Bool
   , briefing :: Maybe Text
+  , mending :: Maybe Repair.Limit
+  , repair :: Repair
+  , mend :: Maybe (Int, Int)
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
@@ -159,6 +166,7 @@ data Action
   | SignOut Provider
   | ListModels Provider
   | SendTurn Conversation Text (Maybe Text) Checking
+  | SendRepair Conversation Text Checking
   | RunCheck ProjectCheck.Command
   | TestProperty Conversation PropertyTest.Runner Claim
   | VerifyClaim Conversation Claim
@@ -192,8 +200,12 @@ start provider layoutMap size =
       , check = Nothing
       , runner = Nothing
       , touched = False
+      , changed = []
       , owed = False
       , briefing = Nothing
+      , mending = Nothing
+      , repair = Repair.idle
+      , mend = Nothing
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
@@ -378,6 +390,8 @@ runsOperation = \case
   Command.ShowProof -> False
   Command.SetChecking _ -> False
   Command.SetCheck _ -> False
+  Command.SetRepair _ -> False
+  Command.ShowRepair -> False
   Command.SetRunner _ -> False
   Command.Quit -> False
   Command.Skip -> False
@@ -398,6 +412,8 @@ execute model command
       Command.SetChecking enabled -> (setChecking model enabled, [])
       Command.SetCheck chosen -> (setCheck model chosen, [])
       Command.RunCheck -> runCheck model
+      Command.SetRepair chosen -> (setRepair model chosen, [])
+      Command.ShowRepair -> (notice model (repairSetting model), [])
       Command.SetRunner chosen -> (setRunner model chosen, [])
       Command.Probe text -> probe model text
       Command.Login {deviceCode} ->
@@ -442,9 +458,10 @@ execute model command
 send :: Model -> Text -> (Model, [Action])
 send model text =
   begin
-    (informed (push model (Transcript.User text)))
+    (informed (push (halted model) (Transcript.User text)))
       { reply = Silent
       , touched = False
+      , changed = []
       , briefing = Nothing
       }
     ("Waiting for " <> Provider.displayName model.provider)
@@ -454,9 +471,82 @@ send model text =
       | isJust model.briefing = notice shown "Sent with the result the harness last reported."
       | otherwise = shown
 
+halted :: Model -> Model
+halted model = model {repair = Repair.idle, mend = Nothing}
+
+signalled :: Model -> Repair.Signal -> (Model, Repair.Move)
+signalled model signal = case model.mending of
+  Nothing -> (halted model, Repair.Wait)
+  Just limit -> (model {repair = next}, move)
+    where
+      (next, move) = Repair.step limit model.repair signal
+
+repaired :: Model -> Repair.Signal -> Model
+repaired model signal = case signalled model signal of
+  (next, Repair.Ask {attempt, limit}) -> next {mend = Just (attempt, limit)}
+  (next, Repair.Stop outcome) -> concluded next {mend = Nothing} outcome
+  (next, Repair.Wait) -> next {mend = Nothing}
+
+concluded :: Model -> Repair.Outcome -> Model
+concluded model outcome = push model (entry label)
+  where
+    label = Render.repair (Provider.displayName model.provider) outcome
+    entry = case outcome of
+      Repair.Repaired {} -> Transcript.Verified
+      Repair.Exhausted {} -> Transcript.Failure
+      Repair.Unchanged {} -> Transcript.Failure
+
+repairSetting :: Model -> Text
+repairSetting model = case model.mending of
+  Nothing -> "Automatic repair is off; use /repair N to turn it on."
+  Just limit ->
+    "Automatic repair: when the project check fails, "
+      <> Provider.displayName model.provider
+      <> " is asked to fix it and the check runs again, at most "
+      <> Text.pack (show (Repair.allowed limit))
+      <> " time(s). Tool requests are still put to you."
+      <> unset
+  where
+    unset
+      | isJust model.check = ""
+      | otherwise = " No project check is set yet; use /check COMMAND."
+
+setRepair :: Model -> Maybe Text -> Model
+setRepair model = \case
+  Nothing -> notice (halted model) {mending = Nothing} "Automatic repair is off."
+  Just text -> case Repair.admit text of
+    Left reason -> failure model reason
+    Right limit -> notice chosen (repairSetting chosen)
+      where
+        chosen = model {mending = Just limit}
+
+mended :: Model -> ProjectCheck.Command -> Int -> Int -> (Model, [Action])
+mended model command attempt limit =
+  begin
+    (notice model {mend = Nothing} label)
+      { reply = Silent
+      , touched = False
+      , changed = []
+      , briefing = Nothing
+      }
+    ("Waiting for " <> agent <> " to repair (attempt " <> count <> ")")
+    [ SendRepair
+        model.conversation
+        (ProjectCheck.attach (Just report) (Repair.request attempt limit))
+        model.checking
+    ]
+  where
+    agent = Provider.displayName model.provider
+    count = Text.pack (show attempt) <> "/" <> Text.pack (show limit)
+    label = "Repair attempt " <> count <> ": asking " <> agent <> " to fix the failed check."
+    report =
+      fromMaybe
+        ("The project check `" <> ProjectCheck.toText command <> "` failed.")
+        model.briefing
+
 setCheck :: Model -> Maybe Text -> Model
 setCheck model = \case
-  Nothing -> notice model {check = Nothing, owed = False} "The project check is off."
+  Nothing -> notice (halted model) {check = Nothing, owed = False} "The project check is off."
   Just text -> case ProjectCheck.admit text of
     Left reason -> failure model reason
     Right command ->
@@ -464,7 +554,7 @@ setCheck model = \case
         model {check = Just command}
         ( "Project check: "
             <> ProjectCheck.toText command
-            <> " · runs after a turn in which the agent used tools, and on /check."
+            <> " · runs after a turn in which the agent may have changed files, and on /check."
             <> " It runs as you, without a sandbox."
         )
 
@@ -740,8 +830,14 @@ showTool model reported = case Layout.replaceTool closed.transcript resolved.id 
       model
         { names
         , reply = closeReply model.reply
-        , touched = model.touched || reported.status == ToolActivity.Completed
+        , touched = model.touched || altering
+        , changed
         }
+    finished = reported.status == ToolActivity.Completed
+    altering = finished && ToolActivity.alters resolved
+    changed
+      | finished = nub (model.changed <> ToolActivity.edited resolved)
+      | otherwise = model.changed
 
 retried :: VerificationActivity.Stage -> Int -> Bool
 retried stage attempt =
@@ -765,9 +861,12 @@ verificationEvent model reported = case reported of
   VerificationActivity.Unchecked {} -> notice model label
   VerificationActivity.Unverified {} -> push model (Transcript.Failure label)
   VerificationActivity.Abandoned {} -> notice model label
-  VerificationActivity.Passed {} -> push model {briefing = Nothing} (Transcript.Verified label)
-  VerificationActivity.Broken {} -> push model {briefing} (Transcript.Failure label)
-  VerificationActivity.Overran {} -> push model {briefing} (Transcript.Failure label)
+  VerificationActivity.Passed {} ->
+    repaired (push model {briefing = Nothing} (Transcript.Verified label)) Repair.Fixed
+  VerificationActivity.Broken {} ->
+    repaired (push model {briefing} (Transcript.Failure label)) Repair.Broke
+  VerificationActivity.Overran {} ->
+    repaired (push model {briefing} (Transcript.Failure label)) Repair.Halted
   VerificationActivity.Unrefuted {} -> push model (Transcript.Verified label)
   VerificationActivity.Countered {} ->
     push model {briefing = PropertyTest.briefing reported} (Transcript.Refuted label)
@@ -841,19 +940,30 @@ authResult model provider = \case
 turnFinished :: Model -> Either Error (Conversation, Completion) -> Model
 turnFinished model = \case
   Right (conversation, completion)
-    | streamed || Text.null completion.text -> settled
-    | otherwise ->
-        push settled (Transcript.Assistant (options model).replyFormat completion.text)
+    | owed -> listed shown
+    | otherwise -> repaired shown Repair.Stalled
     where
       streamed = model.reply /= Silent
-      settled =
+      owed = model.touched && isJust model.check
+      answered =
         model
           { conversation
           , reply = closeReply model.reply
-          , owed = model.touched && isJust model.check
+          , owed
           , touched = False
+          , changed = []
           }
-  Left reason -> reportError model {reply = closeReply model.reply, touched = False} reason
+      shown
+        | streamed || Text.null completion.text = answered
+        | otherwise =
+            push answered (Transcript.Assistant (options model).replyFormat completion.text)
+      listed current = case model.changed of
+        [] -> current
+        paths -> notice current ("Files changed in this turn: " <> Render.files paths)
+  Left reason ->
+    reportError
+      (halted model) {reply = closeReply model.reply, touched = False, changed = []}
+      reason
 
 given :: Statement -> Text
 given = maybe "" ((<> "\n\n") . Definitions.toText) . Statement.definitions
@@ -887,7 +997,7 @@ propertyFinished model = \case
   Left reason -> reportError settled reason
   Right conversation -> settled {conversation}
   where
-    settled = model {reply = closeReply model.reply, touched = False}
+    settled = model {reply = closeReply model.reply, touched = False, changed = []}
 
 resized :: Model -> (Int, Int) -> Model
 resized model size =
@@ -923,12 +1033,13 @@ update model = \case
   ModelsListed _ (Left reason) -> (reportError model reason, [])
   TurnFinished result -> (turnFinished model result, [])
   VerificationFinished result -> (verificationFinished model result, [])
-  CheckFinished result -> (either (reportError model) (const model) result, [])
+  CheckFinished result -> (either (reportError (halted model)) (const model) result, [])
   PropertyFinished result -> (propertyFinished model result, [])
-  Finished -> case (model.owed, model.check) of
-    (True, Just command) ->
+  Finished -> case (model.owed, model.check, model.mend) of
+    (True, Just command, _) ->
       begin settled {owed = False} "Running the project check" [RunCheck command]
-    _ -> (settled {phase = Idle, owed = False}, [])
+    (_, Just command, Just (attempt, limit)) -> mended settled command attempt limit
+    _ -> ((halted settled) {phase = Idle, owed = False}, [])
     where
       closed = closeDialog model
       settled = closed {reply = closeReply closed.reply}

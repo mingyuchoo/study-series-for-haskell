@@ -91,8 +91,46 @@ isFailure = \case
   _ -> False
 
 tool :: ToolActivity.Status -> App.Message
-tool status =
-  App.AgentEvent (Event.Tool ToolActivity {id = "t", name = Just "Bash", status})
+tool = acted "Bash" ToolActivity.Unclear
+
+acted :: Text -> ToolActivity.Effect -> ToolActivity.Status -> App.Message
+acted name effect status =
+  App.AgentEvent
+    ( Event.Tool
+        ToolActivity {id = "t-" <> name, name = Just name, status, effect = Just effect}
+    )
+
+edit :: [Text] -> App.Message
+edit paths = acted "Edit" (ToolActivity.Edits paths) ToolActivity.Completed
+
+checkBroken :: App.Message
+checkBroken =
+  App.AgentEvent
+    ( Event.Verification
+        Activity.Broken
+          { command = "make test"
+          , status = 2
+          , seconds = 4
+          , output = ["boom"]
+          , sites = ["calc.py:3"]
+          }
+    )
+
+checkPassed :: App.Message
+checkPassed =
+  App.AgentEvent (Event.Verification Activity.Passed {command = "make test", seconds = 1})
+
+repairsOf :: [App.Action] -> [Text]
+repairsOf actions = [text | App.SendRepair _ text _ <- actions]
+
+mending :: App.Model
+mending = fst (submit (fst (submit idle "/check make test")) "/repair 2")
+
+failedCheck :: App.Model -> Run
+failedCheck model = apply model [checkBroken, App.CheckFinished (Right ()), App.Finished]
+
+repairTurn :: App.Model -> Run
+repairTurn model = apply model [edit ["calc.py"], finishedTurn model, App.Finished]
 
 question :: Text -> Question
 question identifier =
@@ -552,18 +590,11 @@ tests =
       assertEqual "no command" [] (checksOf unset)
       assertEqual "tool use is not carried over" [] (checksOf second)
   , testCase "a failed check is shown and sent with the next message only" $ do
-      let broken =
-            Activity.Broken {command = "make test", status = 2, seconds = 4, output = ["boom"]}
-          (failed, _) = apply idle [App.AgentEvent (Event.Verification broken)]
+      let (failed, _) = apply idle [checkBroken]
           (sent, actions) = submit failed "fix it"
           (_, later) = submit (fst (apply sent [App.Finished])) "thanks"
-          (passed, _) =
-            apply
-              failed
-              [ App.AgentEvent
-                  (Event.Verification Activity.Passed {command = "make test", seconds = 1})
-              ]
-          (_, clean) = submit passed "next"
+          (fixed, _) = apply failed [checkPassed]
+          (_, clean) = submit fixed "next"
       assertBool "failure" (isFailure (newest failed))
       assertBool "report" (maybe False (Text.isInfixOf "boom") (reportOf actions))
       assertEqual "message as typed" (Just "fix it") (sentText actions)
@@ -572,7 +603,7 @@ tests =
         _ -> assertFailure "unexpected transcript"
       assertEqual "once" Nothing (reportOf later)
       assertEqual "a pass clears it" Nothing (reportOf clean)
-      case newest passed of
+      case newest fixed of
         Just (Transcript.Verified _) -> pure ()
         _ -> assertFailure "a pass is not shown as verified"
   , testCase "a property test needs a runner and a claim" $ do
@@ -639,4 +670,133 @@ tests =
           (cancelled, _) = apply idle [App.CheckFinished (Left Error.Cancelled)]
       assertBool "failure" (isFailure (newest failed))
       assertEqual "cancelled" (Just (Transcript.Notice "Cancelled.")) (newest cancelled)
+  , testCase "the check follows edits and unknown tools, not tools that only read" $ do
+      let (set, _) = submit idle "/check make test"
+          (sent, _) = submit set "look"
+          reading = acted "Read" ToolActivity.Inspects ToolActivity.Completed
+          (_, inspected) = apply sent [reading, finishedTurn sent, App.Finished]
+          (answered, _) =
+            apply sent [reading, edit ["a.py"], edit ["b.py", "a.py"], finishedTurn sent]
+          (_, edited) = apply answered [App.Finished]
+          refused = acted "Edit" (ToolActivity.Edits ["a.py"]) ToolActivity.Failed
+          (_, denied) = apply sent [refused, finishedTurn sent, App.Finished]
+      assertEqual "read only" [] (checksOf inspected)
+      assertEqual "edited" ["make test"] (checksOf edited)
+      assertEqual "refused edit" [] (checksOf denied)
+      assertEqual
+        "files"
+        (Just (Transcript.Notice "Files changed in this turn: a.py, b.py"))
+        (newest answered)
+  , testCase "the files a tool edits are remembered from its earlier reports" $ do
+      let (set, _) = submit idle "/check make test"
+          (sent, _) = submit set "edit it"
+          report effect status =
+            App.AgentEvent (Event.Tool ToolActivity {id = "e", name = Nothing, status, effect})
+          (_, actions) =
+            apply
+              sent
+              [ report (Just (ToolActivity.Edits ["a.py"])) ToolActivity.Running
+              , report Nothing ToolActivity.Completed
+              , finishedTurn sent
+              , App.Finished
+              ]
+      assertEqual "run" ["make test"] (checksOf actions)
+  , testCase "automatic repair is off until it is asked for" $ do
+      let (set, _) = submit idle "/check make test"
+          (failed, actions) = failedCheck set
+          (shown, _) = submit idle "/repair"
+          (refused, _) = submit set "/repair 9"
+          (chosen, _) = submit set "/repair 3"
+          (off, _) = submit chosen "/repair off"
+      assertEqual "no repair" [] (repairsOf actions)
+      assertBool "idle" (not (App.busy failed))
+      assertBool "says off" (isNotice (newest shown))
+      assertBool "refused" (isFailure (newest refused))
+      assertBool "nothing chosen" (isNothing refused.mending)
+      assertBool "chosen" (isJust chosen.mending)
+      assertBool "off" (isNothing off.mending)
+  , testCase "a failed check starts a repair turn that carries the report" $ do
+      let (asking, actions) = failedCheck mending
+          (_, typed') = submit mending "/check"
+      assertEqual "manual check" ["make test"] (checksOf typed')
+      case repairsOf actions of
+        [text] -> do
+          assertBool "report" ("boom" `Text.isInfixOf` text)
+          assertBool "places" ("calc.py:3" `Text.isInfixOf` text)
+          assertBool "request" ("attempt 1 of 2" `Text.isInfixOf` text)
+        other -> assertFailure (show other)
+      assertBool "busy" (App.busy asking)
+      assertEqual
+        "notice"
+        (Just (Transcript.Notice "Repair attempt 1/2: asking Claude to fix the failed check."))
+        (newest asking)
+      assertBool "the report is used up" (isNothing asking.briefing)
+  , testCase "a repair that makes the check pass is reported and ends" $ do
+      let (asking, _) = failedCheck mending
+          (checking, actions) = repairTurn asking
+          (done, later) = apply checking [checkPassed, App.CheckFinished (Right ()), App.Finished]
+          (_, next) = failedCheck done
+      assertEqual "check again" ["make test"] (checksOf actions)
+      assertEqual
+        "repaired"
+        ( Just
+            (Transcript.Verified "✔ Repaired · the check passes after 1 repair attempt by Claude")
+        )
+        (newest done)
+      assertEqual "nothing more" [] (repairsOf later)
+      assertBool "idle" (not (App.busy done))
+      assertBool
+        "a later failure starts over"
+        (any ("attempt 1 of 2" `Text.isInfixOf`) (repairsOf next))
+  , testCase "repair stops after the allowed attempts and keeps the report" $ do
+      let (first, _) = failedCheck mending
+          (second, again) = failedCheck (fst (repairTurn first))
+          (stopped, last') = failedCheck (fst (repairTurn second))
+          (_, sent) = submit stopped "what now"
+      assertBool "second attempt" (any ("attempt 2 of 2" `Text.isInfixOf`) (repairsOf again))
+      assertEqual "no third" [] (repairsOf last')
+      assertBool "idle" (not (App.busy stopped))
+      assertEqual
+        "stopped"
+        ( Just
+            ( Transcript.Failure
+                "✘ Not repaired · the check still fails after 2 repair attempts; repair stopped"
+            )
+        )
+        (newest stopped)
+      assertBool "report kept" (maybe False (Text.isInfixOf "boom") (reportOf sent))
+  , testCase "a repair turn that changed nothing stops the repair" $ do
+      let (asking, _) = failedCheck mending
+          (stalled, actions) = apply asking [finishedTurn asking, App.Finished]
+      assertEqual "no check" [] (checksOf actions)
+      assertEqual "no repair" [] (repairsOf actions)
+      assertBool "idle" (not (App.busy stalled))
+      assertEqual
+        "stalled"
+        ( Just
+            ( Transcript.Failure
+                "✘ Not repaired · repair attempt 1 changed no files; repair stopped"
+            )
+        )
+        (newest stalled)
+  , testCase "cancelling, a failed turn or a check that did not finish ends the repair" $ do
+      let (asking, _) = failedCheck mending
+          (cancelled, none) =
+            apply asking [App.TurnFinished (Left Error.Cancelled), App.Finished]
+          (_, restarted) = failedCheck cancelled
+          (checking, _) = repairTurn asking
+          overran =
+            App.AgentEvent (Event.Verification Activity.Overran {command = "make test", seconds = 9})
+          (_, late) = apply checking [overran, App.CheckFinished (Right ()), App.Finished]
+          (_, stopped) = apply checking [App.CheckFinished (Left Error.Cancelled), App.Finished]
+          (_, off) =
+            apply
+              (fst (submit (fst (apply mending [checkBroken])) "/repair off"))
+              [App.CheckFinished (Right ()), App.Finished]
+      assertEqual "cancelled" [] (repairsOf none)
+      assertBool "idle" (not (App.busy cancelled))
+      assertBool "starts over" (any ("attempt 1 of 2" `Text.isInfixOf`) (repairsOf restarted))
+      assertEqual "overran" [] (repairsOf late)
+      assertEqual "cancelled check" [] (repairsOf stopped)
+      assertEqual "turned off meanwhile" [] (repairsOf off)
   ]

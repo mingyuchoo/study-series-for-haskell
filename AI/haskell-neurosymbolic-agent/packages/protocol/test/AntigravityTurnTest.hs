@@ -104,11 +104,11 @@ tests =
         [ "send session/new"
         , "session agy-session"
         , "send session/prompt"
-        , "tool call-1:ls:running"
-        , "tool call-1:ls:pending"
+        , "tool call-1:ls:running:unclear"
+        , "tool call-1:ls:pending:unclear"
         , "reply "
             <> Json.render (Fixture.parse "{'outcome':{'outcome':'selected','optionId':'allow'}}")
-        , "tool call-1:ls:completed"
+        , "tool call-1:ls:completed:unclear"
         , "text Hello "
         , "text 세계"
         ]

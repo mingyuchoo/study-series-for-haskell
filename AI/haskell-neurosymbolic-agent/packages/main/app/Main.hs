@@ -359,6 +359,25 @@ checkTimeout = do
 historyEnabled :: IO Bool
 historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
 
+takeTurn :: Session -> Conversation -> Text -> Command.Checking -> IO ()
+takeTurn session conversation composed checked =
+  runOperation
+    session
+    ( withContext session (Conversation.provider conversation) $ \context ->
+        case checked of
+          Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation composed
+          chosen -> do
+            checker <- lazyVerifier session
+            TakeCheckedTurn.run
+              (chosen == Command.CheckAsked)
+              (chat context)
+              checker
+              (operator session)
+              conversation
+              composed
+    )
+    (session.post . App.TurnFinished)
+
 perform :: Session -> App.Action -> IO Bool
 perform session = \case
   App.LoadHistory provider -> loadHistory session provider >> pure True
@@ -386,29 +405,15 @@ perform session = \case
       (session.post . App.ModelsListed provider)
     pure True
   App.SendTurn conversation text report checked -> do
-    let composed = Check.attach report text
     recordHistory
       session
       (Conversation.provider conversation)
       (Conversation.sessionId conversation)
       text
-    runOperation
-      session
-      ( withContext session (Conversation.provider conversation) $ \context ->
-          case checked of
-            Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation composed
-            chosen -> do
-              checker <- lazyVerifier session
-              TakeCheckedTurn.run
-                (chosen == Command.CheckAsked)
-                (chat context)
-                checker
-                (operator session)
-                conversation
-                composed
-      )
-      (session.post . App.TurnFinished)
+    takeTurn session conversation (Check.attach report text) checked
     pure True
+  App.SendRepair conversation composed checked ->
+    takeTurn session conversation composed checked >> pure True
   App.RunCheck command -> do
     cwd <- getCurrentDirectory
     timeout <- checkTimeout
