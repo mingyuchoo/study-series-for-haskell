@@ -62,6 +62,7 @@ library
     Protocol.QuestionCodec
     Protocol.RuntimeEnvironment
     Protocol.SystemPromptFile
+    Protocol.WorkPath
 
   build-depends:
     aeson,
@@ -95,6 +96,7 @@ test-suite protocol-test
     LeanProtocolTest
     RuntimeEnvironmentTest
     SystemPromptFileTest
+    WorkPathTest
 
   build-depends:
     aeson,

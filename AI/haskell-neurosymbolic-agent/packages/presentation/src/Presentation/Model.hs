@@ -1,0 +1,248 @@
+module Presentation.Model
+  ( Auth (..)
+  , Dialog (..)
+  , Pending (..)
+  , DialogView (..)
+  , Phase (..)
+  , Reply (..)
+  , Model (..)
+  , Message (..)
+  , Action (..)
+  , greeting
+  , layoutWidth
+  , workingIn
+  , activity
+  , dialog
+  , pendingOf
+  , busy
+  , closeReply
+  , entries
+  , authOf
+  , setAuth
+  , push
+  , pushAll
+  , notice
+  , failure
+  , busyNotice
+  , begin
+  , options
+  , withOptions
+  , halted
+  , reportError
+  ) where
+
+import Chat.Completion (Completion)
+import Chat.Conversation (Conversation)
+import Chat.Conversation qualified as Conversation
+import Chat.Interaction qualified as Interaction
+import Chat.Prompt qualified as Prompt
+import Data.Maybe (fromMaybe, isJust)
+import Data.Text (Text)
+import Graphics.Vty.Input.Events (Key (..), Modifier)
+import Identity.AuthStatus (AuthStatus)
+import Identity.Model qualified as Identity
+import Kernel.Error (Error)
+import Kernel.Error qualified as Error
+import Kernel.Event (Event)
+import Kernel.Provider (Provider)
+import Presentation.AppInfo qualified as AppInfo
+import Presentation.Command (Checking)
+import Presentation.Editor (Editor)
+import Presentation.Layout (Layout)
+import Presentation.Layout qualified as Layout
+import Presentation.Render qualified as Render
+import Presentation.ToolNames (ToolNames)
+import Presentation.Transcript qualified as Transcript
+import Reasoning.Claim (Claim)
+import Reasoning.ProjectCheck qualified as ProjectCheck
+import Reasoning.PropertyTest qualified as PropertyTest
+import Reasoning.Repair (Repair)
+import Reasoning.Repair qualified as Repair
+import Reasoning.Verification (Outcome)
+
+data Auth
+  = Unknown
+  | SignedIn AuthStatus
+  | SignedOut
+  | Unavailable
+  deriving stock (Eq, Show)
+
+data Dialog
+  = Permission Interaction.Request
+  | Questions {remaining :: [Interaction.Question], answers :: [(Text, [Text])]}
+  deriving stock (Eq, Show)
+
+data Pending = Pending
+  { dialog :: Dialog
+  , draft :: Editor
+  , serial :: Int
+  , armed :: Bool
+  , offset :: Int
+  }
+  deriving stock (Eq, Show)
+
+data DialogView = DialogView
+  { rows :: [Text]
+  , footer :: Text
+  }
+  deriving stock (Eq, Show)
+
+data Phase
+  = Idle
+  | Working {activity :: Text, pending :: Maybe Pending}
+  deriving stock (Eq, Show)
+
+data Reply = Silent | Streaming | Interrupted
+  deriving stock (Eq, Show)
+
+data Model = Model
+  { provider :: Provider
+  , directory :: Text
+  , conversation :: Conversation
+  , auth :: [(Provider, Auth)]
+  , transcript :: Layout
+  , layoutMap :: Layout.Map
+  , reply :: Reply
+  , names :: ToolNames
+  , editor :: Editor
+  , history :: [Text]
+  , recall :: Maybe Int
+  , proved :: Maybe (Text, Text)
+  , checking :: Checking
+  , check :: Maybe ProjectCheck.Command
+  , runner :: Maybe PropertyTest.Runner
+  , touched :: Bool
+  , changed :: [Text]
+  , owed :: Bool
+  , briefing :: Maybe Text
+  , mending :: Maybe Repair.Limit
+  , repair :: Repair
+  , mend :: Maybe (Int, Int)
+  , phase :: Phase
+  , asks :: Int
+  , scroll :: Int
+  , size :: (Int, Int)
+  }
+
+data Message
+  = Key Key [Modifier]
+  | Pasted Text
+  | Wheel Int
+  | HistoryLoaded Provider [Text]
+  | HistoryFailed Error
+  | Resized Int Int
+  | AgentEvent Event
+  | Asked Interaction.Request
+  | Armed Int
+  | StatusChecked Provider (Either Error AuthStatus)
+  | SignInFinished Provider (Either Error AuthStatus)
+  | SignOutFinished Provider (Either Error ())
+  | ModelsListed Provider (Either Error [Identity.Model])
+  | TurnFinished (Either Error (Conversation, Completion))
+  | VerificationFinished (Either Error (Conversation, Outcome))
+  | CheckFinished (Either Error ())
+  | PropertyFinished (Either Error Conversation)
+  | DirectoryChanged (Either Error Text)
+  | Finished
+  deriving stock (Eq, Show)
+
+data Action
+  = CheckStatus [Provider]
+  | LoadHistory Provider
+  | SignIn Provider Bool
+  | SignOut Provider
+  | ListModels Provider
+  | SendTurn Conversation Text (Maybe Text) Checking
+  | SendRepair Conversation Text Checking
+  | RunCheck ProjectCheck.Command
+  | TestProperty Conversation PropertyTest.Runner Claim
+  | VerifyClaim Conversation Claim
+  | ChangeDirectory Text
+  | Respond Interaction.Response
+  | Arm Int
+  | Cancel
+  | Quit
+  deriving stock (Eq, Show)
+
+greeting :: Text
+greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for commands"
+
+layoutWidth :: (Int, Int) -> Int
+layoutWidth (columns, _) = max 10 columns
+
+workingIn :: Text -> Text
+workingIn directory = "Working directory: " <> directory
+
+activity :: Model -> Maybe Text
+activity model = case model.phase of
+  Idle -> Nothing
+  Working {activity = current} -> Just current
+
+dialog :: Model -> Maybe Dialog
+dialog model = (.dialog) <$> pendingOf model
+
+pendingOf :: Model -> Maybe Pending
+pendingOf model = case model.phase of
+  Working {pending} -> pending
+  Idle -> Nothing
+
+busy :: Model -> Bool
+busy = isJust . activity
+
+closeReply :: Reply -> Reply
+closeReply = \case
+  Streaming -> Interrupted
+  Silent -> Silent
+  Interrupted -> Interrupted
+
+entries :: Model -> [Transcript.Entry]
+entries model = Layout.entries model.transcript
+
+authOf :: Model -> Provider -> Auth
+authOf model provider = fromMaybe Unknown (lookup provider model.auth)
+
+setAuth :: Model -> Provider -> Auth -> Model
+setAuth model provider state =
+  model
+    { auth =
+        [(known, updated known current) | (known, current) <- model.auth]
+    }
+  where
+    updated known current
+      | known == provider = state
+      | otherwise = current
+
+push :: Model -> Transcript.Entry -> Model
+push model entry =
+  model {transcript = Layout.push model.transcript entry, reply = closeReply model.reply}
+
+pushAll :: Model -> [Transcript.Entry] -> Model
+pushAll = foldl push
+
+notice :: Model -> Text -> Model
+notice model text = push model (Transcript.Notice text)
+
+failure :: Model -> Error -> Model
+failure model reason = push model (Transcript.Failure (Render.failure reason))
+
+busyNotice :: Text
+busyNotice = "Busy: wait for the current operation or press Ctrl-C to cancel it."
+
+begin :: Model -> Text -> [Action] -> (Model, [Action])
+begin model label actions =
+  (model {phase = Working {activity = label, pending = Nothing}, scroll = 0}, actions)
+
+options :: Model -> Prompt.Options
+options model = Conversation.options model.conversation
+
+withOptions :: Model -> Prompt.Options -> Model
+withOptions model chosen =
+  model {conversation = Conversation.withOptions model.conversation chosen}
+
+halted :: Model -> Model
+halted model = model {repair = Repair.idle, mend = Nothing}
+
+reportError :: Model -> Error -> Model
+reportError model = \case
+  Error.Cancelled -> notice model "Cancelled."
+  reason -> failure model reason

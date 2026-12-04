@@ -46,11 +46,16 @@ library
     Presentation.App
     Presentation.AppInfo
     Presentation.Approval
+    Presentation.Checks
     Presentation.Command
+    Presentation.Dialog
     Presentation.Editor
+    Presentation.Execute
     Presentation.Highlight
+    Presentation.Input
     Presentation.Layout
     Presentation.Markdown
+    Presentation.Model
     Presentation.Org
     Presentation.Render
     Presentation.Syntax

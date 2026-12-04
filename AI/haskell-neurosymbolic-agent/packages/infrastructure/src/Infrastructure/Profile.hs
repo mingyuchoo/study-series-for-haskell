@@ -1,6 +1,6 @@
 module Infrastructure.Profile
   ( Profile
-  , defaultRoot
+  , root
   , prepare
   , provider
   , home
@@ -19,7 +19,6 @@ import Kernel.Error qualified as Error
 import Kernel.Provider (Provider)
 import Kernel.Provider qualified as Provider
 import System.Directory (doesDirectoryExist, getCurrentDirectory, getHomeDirectory)
-import System.Environment (lookupEnv)
 import System.FilePath (isRelative, takeDirectory, (</>))
 import System.IO (SeekMode (AbsoluteSeek))
 import System.IO.Error
@@ -71,12 +70,8 @@ privatePermissions = 0o700
 lockPermissions :: FileMode
 lockPermissions = 0o600
 
-defaultRoot :: IO FilePath
-defaultRoot = do
-  configured <- lookupEnv "HASKELL_AGENT_HOME"
-  case configured of
-    Just root | not (null root) -> pure root
-    _ -> (</> ".haskell-agent") <$> getHomeDirectory
+root :: Maybe FilePath -> IO FilePath
+root = maybe ((</> ".haskell-agent") <$> getHomeDirectory) pure
 
 absolute :: FilePath -> IO FilePath
 absolute path
@@ -117,8 +112,8 @@ describe :: IOException -> Error
 describe = Error.ProfileUnavailable . Text.pack . show
 
 prepare :: FilePath -> Provider -> IO (Either Error Profile)
-prepare root selected = do
-  directory <- (</> Text.unpack (Provider.name selected)) <$> absolute root
+prepare base selected = do
+  directory <- (</> Text.unpack (Provider.name selected)) <$> absolute base
   created <-
     try $ do
       createPrivateDirectory directory

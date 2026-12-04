@@ -344,6 +344,7 @@ cabal test haskell-agent-reasoning
 | `Application.Roles.*` | application | `AccountKeeper m`, `Agent m`, `Operator m`, `Authorizer m` 역할 레코드 |
 | `Application.Contexts.*` | application | 유스케이스: `SignIn.run`, `ManageAccount.{status,logout,models}`, `TakeTurn.run` |
 | `Application.Operation` | application | 작업 수명주기 (`Idle` → `Running` ⇄ `Asking`) |
+| `Application.Settings` | application | 명령줄 인자와 환경 변수를 실행 설정 값으로 해석(순수). 조합 루트는 읽어서 넘기기만 한다 |
 | `Infrastructure.*Account` / `*Chat` | infrastructure | 제공자별 `AccountKeeper IO` · `Agent IO` 구현 |
 | `Infrastructure.Scope`, `Operation` | infrastructure | 자원 수명 범위(정리 동작 등록)와 제한 시간 |
 | `Infrastructure.Process`, `Profile`, `Rpc` | infrastructure | 자식 프로세스 구동, 격리 프로필과 잠금, JSON-RPC 클라이언트 |
@@ -354,7 +355,8 @@ cabal test haskell-agent-reasoning
 | `Protocol.ExecutablePath` | protocol | `PATH`에서 실행 파일 후보 경로 계산(순수). `Infrastructure.Executable`이 실제 파일을 확인한다 |
 | `Infrastructure.LineChannel`, `JsonConnection` | infrastructure | 자식 프로세스 출력의 줄 단위 채널, 그 위의 JSON 송수신 |
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
-| `Infrastructure.WorkDirectory` | infrastructure | 요청한 작업 디렉터리를 기준 디렉터리에서 풀어(`~`, 상대 경로) 실제로 있는 디렉터리인지 확인한다 |
+| `Protocol.WorkPath` | protocol | 요청한 작업 디렉터리의 경로 계산(순수): `~`와 상대 경로를 푼다 |
+| `Infrastructure.WorkDirectory` | infrastructure | `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
 | `Reasoning.Repair` | reasoning | 자동 수리의 상태 머신(`Resting` ⇄ `Mending{attempt}`), 시도 횟수 값 객체, 수리 요청문 |
@@ -364,7 +366,12 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.PropertyTest` | infrastructure | `Prober IO` 구현: 파일을 배타적으로 만들어 실행하고 지운다 |
 | `Application.Contexts.CheckProject` | application | 검사 명령을 `Checker m` 역할로 실행하고 판정을 이벤트로 낸다 |
 | `Infrastructure.ProjectCheck` | infrastructure | `Checker IO` 구현: 명령을 작업 디렉터리에서 실행하고 출력 끝부분, 종료 상태, 걸린 시간을 모은다 |
-| `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])` |
+| `Presentation.App` | presentation | `update :: Model -> Message -> (Model, [Action])`. 메시지를 아래 모듈로 나눠 보내는 진입점이고, 바깥에서는 이 모듈만 쓴다 |
+| `Presentation.Model` | presentation | UI 상태 머신의 타입(`Model`·`Message`·`Action`·`Phase`·`Dialog`)과 기본 연산(알림 추가, 작업 시작) |
+| `Presentation.Input` | presentation | 키·붙여넣기·휠 → 편집, 이력, 스크롤, 제출 |
+| `Presentation.Execute` | presentation | 명령 실행: 세션·제공자·권한 설정, 메시지 전송, 작업 디렉터리 변경 |
+| `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |
+| `Presentation.Checks` | presentation | 검증·프로젝트 검사·속성 테스트·자동 수리의 설정과 결과 반영 |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |
 | `Presentation.Org` | presentation | 어시스턴트 답변의 Org-mode 구문 강조(같은 줄 단위 인터페이스) |

@@ -15,6 +15,8 @@ import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
 import Application.Roles.Verifier (Verifier (Verifier))
 import Application.Roles.Verifier qualified as Verifier
+import Application.Settings (Settings)
+import Application.Settings qualified as Settings
 import Chat.Conversation (Conversation)
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
@@ -45,12 +47,9 @@ import Control.Exception
   , throwIO
   )
 import Control.Monad (unless, void, when)
-import Data.Bifunctor (bimap)
-import Data.Char (toUpper)
 import Data.Either (fromLeft)
 import Data.Foldable (for_, traverse_)
-import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
-import Data.List (isPrefixOf)
+import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -93,7 +92,7 @@ import Reasoning.Library qualified as Library
 import Reasoning.ProjectCheck qualified as Check
 import Reasoning.Verification (Outcome)
 import System.Directory (getCurrentDirectory)
-import System.Environment (getArgs, lookupEnv)
+import System.Environment (getArgs, getEnvironment)
 import System.Exit (ExitCode (ExitFailure), exitWith)
 import System.IO (stderr)
 import System.Posix.IO (stdInput, stdOutput)
@@ -107,16 +106,15 @@ import System.Posix.Signals
 import System.Posix.Terminal (queryTerminal)
 import Terminal (Terminal)
 import Terminal qualified
-import Text.Read (readMaybe)
 
 data Session = Session
   { scope :: Scope
   , parallel :: Parallel
   , post :: App.Message -> IO ()
   , operation :: IORef (Operation (MVar ()) (MVar Interaction.Response))
-  , history :: Bool
+  , settings :: Settings
+  , root :: FilePath
   , lean :: MVar (Maybe LeanCheck)
-  , directory :: IORef FilePath
   }
 
 defaultTimeout :: Double
@@ -125,41 +123,15 @@ defaultTimeout = 300
 armDelayMicroseconds :: Int
 armDelayMicroseconds = 500000
 
-nonEmpty :: Maybe String -> Maybe String
-nonEmpty = \case
-  Just value | not (null value) -> Just value
-  _ -> Nothing
-
-executableOverride :: Provider -> IO (Maybe String)
-executableOverride provider =
-  nonEmpty
-    <$> lookupEnv
-      ("HASKELL_AGENT_" <> map toUpper (Text.unpack (Provider.name provider)) <> "_EXECUTABLE")
-
-defaultExecutable :: Provider -> String
-defaultExecutable = \case
-  Provider.Antigravity -> "agy"
-  provider -> Text.unpack (Provider.name provider)
-
-workerCount :: IO Int
-workerCount = do
-  configured <- lookupEnv "HASKELL_AGENT_DOMAINS"
-  case configured >>= readMaybe of
-    Just count | count >= 0 -> pure count
-    _ -> Parallel.defaultWorkerCount
-
-runtimeContext :: Session -> Provider -> IO (Either Error RuntimeContext)
-runtimeContext session provider = do
-  root <- Profile.defaultRoot
-  prepared <- Profile.prepare root provider
-  executable <- fromMaybe (defaultExecutable provider) <$> executableOverride provider
-  cwd <- readIORef session.directory
+runtimeContext :: Session -> FilePath -> Provider -> IO (Either Error RuntimeContext)
+runtimeContext session cwd provider = do
+  prepared <- Profile.prepare session.root provider
   pure $ do
     profile <- prepared
     Right
       RuntimeContext
         { profile
-        , executable
+        , executable = Settings.executable session.settings provider
         , cwd
         , timeout = defaultTimeout
         , clientVersion = AppInfo.version
@@ -203,8 +175,13 @@ cancel session = do
     _ -> pure ()
 
 withContext
-  :: Session -> Provider -> (RuntimeContext -> IO (Either Error a)) -> IO (Either Error a)
-withContext session provider use = runtimeContext session provider >>= either (pure . Left) use
+  :: Session
+  -> FilePath
+  -> Provider
+  -> (RuntimeContext -> IO (Either Error a))
+  -> IO (Either Error a)
+withContext session cwd provider use =
+  runtimeContext session cwd provider >>= either (pure . Left) use
 
 unexpected :: SomeException -> IO (Either Error a)
 unexpected failure = case fromException failure of
@@ -235,18 +212,18 @@ ask session request = do
 operator :: Session -> Operator IO
 operator session = Operator {emit = session.post . App.AgentEvent, respond = ask session}
 
-checkAll :: Session -> [Provider] -> IO (Either Error ())
-checkAll session providers = do
+checkAll :: Session -> FilePath -> [Provider] -> IO (Either Error ())
+checkAll session cwd providers = do
   mapConcurrently_ check providers
   pure (Right ())
   where
     check provider = do
-      status <- guarded (withContext session provider (ManageAccount.status . account))
+      status <- guarded (withContext session cwd provider (ManageAccount.status . account))
       session.post (App.StatusChecked provider status)
 
-signIn :: Session -> Provider -> Bool -> IO (Either Error AuthStatus)
-signIn session provider deviceCode =
-  withContext session provider $ \context ->
+signIn :: Session -> FilePath -> Provider -> Bool -> IO (Either Error AuthStatus)
+signIn session cwd provider deviceCode =
+  withContext session cwd provider $ \context ->
     SignIn.run
       (account context)
       SystemBrowser.make
@@ -254,26 +231,22 @@ signIn session provider deviceCode =
       True
       (session.post . App.AgentEvent)
 
-withProfile :: Provider -> (Profile -> IO (Either Error a)) -> IO (Either Error a)
-withProfile provider use = guarded $ do
-  root <- Profile.defaultRoot
-  Profile.prepare root provider >>= either (pure . Left) use
+withProfile
+  :: Session -> Provider -> (Profile -> IO (Either Error a)) -> IO (Either Error a)
+withProfile session provider use =
+  guarded (Profile.prepare session.root provider >>= either (pure . Left) use)
 
 loadHistory :: Session -> Provider -> IO ()
 loadHistory session provider =
-  when session.history $
-    withProfile provider History.recent
+  when session.settings.history $
+    withProfile session provider History.recent
       >>= session.post . either App.HistoryFailed (App.HistoryLoaded provider)
 
-recordHistory :: Session -> Provider -> Maybe Text -> Text -> IO ()
-recordHistory session provider sessionId text =
-  when session.history $ do
-    cwd <- readIORef session.directory
-    withProfile provider (\profile -> History.append profile cwd sessionId text)
+recordHistory :: Session -> FilePath -> Provider -> Maybe Text -> Text -> IO ()
+recordHistory session cwd provider sessionId text =
+  when session.settings.history $
+    withProfile session provider (\profile -> History.append profile cwd sessionId text)
       >>= either (session.post . App.HistoryFailed) pure
-
-leanExecutable :: IO String
-leanExecutable = fromMaybe "lean" . nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_EXECUTABLE"
 
 announceIsolation :: Session -> LeanCheck.Isolation -> IO ()
 announceIsolation session = \case
@@ -282,25 +255,14 @@ announceIsolation session = \case
     session.post
       (App.AgentEvent (Event.Status ("Lean runs without a sandbox: " <> reason <> ".")))
 
-leanProject :: IO (Either Error (LeanCheck.Settings -> LeanCheck.Settings))
-leanProject = do
-  project <- nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_PROJECT"
-  imports <- nonEmpty <$> lookupEnv "HASKELL_AGENT_LEAN_IMPORTS"
-  pure $ case project of
-    Nothing -> Right id
-    Just directory ->
-      bimap
-        (Error.VerifierFailed . ("HASKELL_AGENT_LEAN_IMPORTS: " <>))
-        (LeanCheck.withProject directory)
-        (Library.parse (Text.pack (fromMaybe "Mathlib" imports)))
-
-leanSettings :: IO (Either Error LeanCheck.Settings)
-leanSettings = do
-  root <- Profile.defaultRoot
-  executable <- leanExecutable
-  fmap
-    (\adjust -> adjust (LeanCheck.defaultSettings root) {LeanCheck.executable = executable})
-    <$> leanProject
+leanSettings :: Session -> Either Error LeanCheck.Settings
+leanSettings session = maybe standard located <$> session.settings.leanProject
+  where
+    standard =
+      (LeanCheck.defaultSettings session.root)
+        { LeanCheck.executable = session.settings.leanExecutable
+        }
+    located project = LeanCheck.withProject project.directory project.imports standard
 
 announceLoading :: Session -> LeanCheck.Settings -> IO ()
 announceLoading session settings =
@@ -319,28 +281,26 @@ leanCheck :: Session -> IO (Either Error LeanCheck)
 leanCheck session = modifyMVar session.lean $ \case
   Just ready -> pure (Just ready, Right ready)
   Nothing -> do
-    chosen <- leanSettings
+    let chosen = leanSettings session
     traverse_ (announceLoading session) chosen
     prepared <- either (pure . Left) LeanCheck.prepare chosen
     traverse_ (announceIsolation session . LeanCheck.isolation) prepared
     pure (either (const Nothing) Just prepared, prepared)
 
-lazyVerifier :: Session -> IO (Verifier IO)
-lazyVerifier session = do
-  chosen <- leanSettings
-  pure
-    Verifier
-      { name = "Lean"
-      , libraries = either (const []) (.imports) chosen
-      , check = \inquiry ->
-          leanCheck session
-            >>= either (pure . Left) (\lean -> (LeanCheck.verifier lean).check inquiry)
-      }
+lazyVerifier :: Session -> Verifier IO
+lazyVerifier session =
+  Verifier
+    { name = "Lean"
+    , libraries = either (const []) (.imports) (leanSettings session)
+    , check = \inquiry ->
+        leanCheck session
+          >>= either (pure . Left) (\lean -> (LeanCheck.verifier lean).check inquiry)
+    }
 
 verifyClaim
-  :: Session -> Conversation -> Claim -> IO (Either Error (Conversation, Outcome))
-verifyClaim session conversation claim =
-  withContext session (Conversation.provider conversation) $ \context ->
+  :: Session -> FilePath -> Conversation -> Claim -> IO (Either Error (Conversation, Outcome))
+verifyClaim session cwd conversation claim =
+  withContext session cwd (Conversation.provider conversation) $ \context ->
     leanCheck session
       >>= traverse
         ( \lean ->
@@ -352,78 +312,73 @@ verifyClaim session conversation claim =
               claim
         )
 
-checkTimeout :: IO Double
-checkTimeout = do
-  configured <- lookupEnv "HASKELL_AGENT_CHECK_TIMEOUT"
-  pure $ case configured >>= readMaybe of
-    Just seconds | seconds > 0 -> seconds
-    _ -> ProjectCheck.defaultTimeout
+checkSettings :: Session -> FilePath -> ProjectCheck.Settings
+checkSettings session cwd =
+  ProjectCheck.Settings
+    { cwd
+    , timeout = fromMaybe ProjectCheck.defaultTimeout session.settings.checkTimeout
+    }
 
-historyEnabled :: IO Bool
-historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
-
-takeTurn :: Session -> Conversation -> Text -> Command.Checking -> IO ()
-takeTurn session conversation composed checked =
+takeTurn :: Session -> FilePath -> Conversation -> Text -> Command.Checking -> IO ()
+takeTurn session cwd conversation composed checked =
   runOperation
     session
-    ( withContext session (Conversation.provider conversation) $ \context ->
+    ( withContext session cwd (Conversation.provider conversation) $ \context ->
         case checked of
           Command.NoChecking -> TakeTurn.run (chat context) (operator session) conversation composed
-          chosen -> do
-            checker <- lazyVerifier session
+          chosen ->
             TakeCheckedTurn.run
               (chosen == Command.CheckAsked)
               (chat context)
-              checker
+              (lazyVerifier session)
               (operator session)
               conversation
               composed
     )
     (session.post . App.TurnFinished)
 
-perform :: Session -> App.Action -> IO Bool
-perform session = \case
+perform :: Session -> FilePath -> App.Action -> IO Bool
+perform session cwd = \case
   App.LoadHistory provider -> loadHistory session provider >> pure True
   App.CheckStatus providers -> do
-    runOperation session (checkAll session providers) $ \case
+    runOperation session (checkAll session cwd providers) $ \case
       Right () -> pure ()
       Left failure -> for_ providers (\provider -> session.post (App.StatusChecked provider (Left failure)))
     pure True
   App.SignIn provider deviceCode -> do
     runOperation
       session
-      (signIn session provider deviceCode)
+      (signIn session cwd provider deviceCode)
       (session.post . App.SignInFinished provider)
     pure True
   App.SignOut provider -> do
     runOperation
       session
-      (withContext session provider (ManageAccount.logout . account))
+      (withContext session cwd provider (ManageAccount.logout . account))
       (session.post . App.SignOutFinished provider)
     pure True
   App.ListModels provider -> do
     runOperation
       session
-      (withContext session provider (ManageAccount.models . account))
+      (withContext session cwd provider (ManageAccount.models . account))
       (session.post . App.ModelsListed provider)
     pure True
   App.SendTurn conversation text report checked -> do
     recordHistory
       session
+      cwd
       (Conversation.provider conversation)
       (Conversation.sessionId conversation)
       text
-    takeTurn session conversation (Check.attach report text) checked
+    takeTurn session cwd conversation (Check.attach report text) checked
     pure True
   App.SendRepair conversation composed checked ->
-    takeTurn session conversation composed checked >> pure True
+    takeTurn session cwd conversation composed checked >> pure True
   App.RunCheck command -> do
-    cwd <- readIORef session.directory
-    timeout <- checkTimeout
     runOperation
       session
       ( CheckProject.run
-          (ProjectCheck.make ProjectCheck.Settings {cwd, timeout})
+          (ProjectCheck.make (checkSettings session cwd))
           (operator session)
           command
       )
@@ -432,17 +387,16 @@ perform session = \case
   App.TestProperty conversation runner claim -> do
     recordHistory
       session
+      cwd
       (Conversation.provider conversation)
       (Conversation.sessionId conversation)
       ("/property " <> Claim.toText claim)
-    cwd <- readIORef session.directory
-    timeout <- checkTimeout
     runOperation
       session
-      ( withContext session (Conversation.provider conversation) $ \context ->
+      ( withContext session cwd (Conversation.provider conversation) $ \context ->
           TestProperty.run
             (chat context)
-            (PropertyTest.make ProjectCheck.Settings {cwd, timeout})
+            (PropertyTest.make (checkSettings session cwd))
             (operator session)
             conversation
             runner
@@ -453,23 +407,20 @@ perform session = \case
   App.VerifyClaim conversation claim -> do
     recordHistory
       session
+      cwd
       (Conversation.provider conversation)
       (Conversation.sessionId conversation)
       ("/prove " <> Claim.toText claim)
     runOperation
       session
-      (verifyClaim session conversation claim)
+      (verifyClaim session cwd conversation claim)
       (session.post . App.VerificationFinished)
     pure True
   App.ChangeDirectory requested -> do
-    current <- readIORef session.directory
     runOperation
       session
-      (WorkDirectory.resolve current (Text.unpack requested))
-      ( \resolved -> do
-          traverse_ (writeIORef session.directory) resolved
-          session.post (App.DirectoryChanged (Text.pack <$> resolved))
-      )
+      (WorkDirectory.resolve cwd (Text.unpack requested))
+      (session.post . App.DirectoryChanged . fmap Text.pack)
     pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
@@ -480,20 +431,20 @@ perform session = \case
     pure True
   App.Quit -> pure False
 
-performAll :: Session -> [App.Action] -> IO Bool
-performAll session actions = and <$> traverse (perform session) actions
+performAll :: Session -> App.Model -> [App.Action] -> IO Bool
+performAll session model actions =
+  and <$> traverse (perform session (Text.unpack model.directory)) actions
 
-runUi :: Session -> Terminal -> TQueue App.Message -> IO ()
-runUi session terminal messages = do
+runUi :: Session -> FilePath -> Terminal -> TQueue App.Message -> IO ()
+runUi session directory terminal messages = do
   size <- Terminal.size terminal
-  directory <- readIORef session.directory
   let (model, actions) =
         App.start
           Provider.Claude
           (Text.pack directory)
           (Layout.Map (Parallel.map session.parallel))
           size
-  continue <- performAll session actions
+  continue <- performAll session model actions
   when continue (loop model)
   where
     loop model = do
@@ -505,7 +456,7 @@ runUi session terminal messages = do
       [] -> pure (model, True)
       message : rest -> do
         let (next, actions) = App.update model message
-        continue <- performAll session actions
+        continue <- performAll session next actions
         let following
               | continue = step next rest
               | otherwise = pure (next, False)
@@ -519,14 +470,13 @@ watchSignals = do
     [sigTERM, sigHUP]
   takeMVar received
 
-runApplication :: FilePath -> IO ()
-runApplication chosen = do
-  directory <- newIORef chosen
+runApplication :: Settings -> FilePath -> IO ()
+runApplication settings directory = do
   messages <- newTQueueIO
-  workers <- workerCount
+  workers <- maybe Parallel.defaultWorkerCount pure settings.workers
   operation <- newIORef Operation.idle
-  history <- historyEnabled
   lean <- newMVar Nothing
+  root <- Profile.root settings.home
   let post = atomically . writeTQueue messages
   Terminal.with $ \terminal ->
     Scope.with $ \scope -> do
@@ -536,12 +486,12 @@ runApplication chosen = do
               , parallel = Parallel.create Parallel.offloadThreshold workers
               , post
               , operation
-              , history
+              , settings
+              , root
               , lean
-              , directory
               }
       Scope.fork scope (Terminal.readEvents terminal post)
-      race_ (runUi session terminal messages) watchSignals
+      race_ (runUi session directory terminal messages) watchSignals
 
 usage :: Text
 usage =
@@ -555,27 +505,23 @@ usage =
 refuse :: Text -> IO a
 refuse message = Text.hPutStrLn stderr message >> exitWith (ExitFailure 2)
 
-requestedDirectory :: [String] -> IO (Maybe FilePath)
-requestedDirectory = \case
-  [] -> nonEmpty <$> lookupEnv "HASKELL_AGENT_WORKDIR"
-  [path] | not (null path) && not ("-" `isPrefixOf` path) -> pure (Just path)
-  _ -> refuse usage
-
-workDirectory :: [String] -> IO FilePath
-workDirectory arguments = do
+workDirectory :: Settings -> IO FilePath
+workDirectory settings = do
   launched <- getCurrentDirectory
-  requested <- requestedDirectory arguments
-  case requested of
+  case settings.directory of
     Nothing -> pure launched
     Just path ->
       WorkDirectory.resolve launched path >>= either (refuse . Error.toMessage) pure
 
 main :: IO ()
 main = do
-  directory <- getArgs >>= workDirectory
+  arguments <- getArgs
+  environment <- getEnvironment
+  settings <- maybe (refuse usage) pure (Settings.parse arguments (`lookup` environment))
+  directory <- workDirectory settings
   interactive <- (&&) <$> queryTerminal stdInput <*> queryTerminal stdOutput
   unless interactive $ do
     Text.hPutStrLn stderr (AppInfo.name <> " needs an interactive terminal.")
     exitWith (ExitFailure 1)
   void (installHandler sigPIPE Ignore Nothing)
-  runApplication directory
+  runApplication settings directory

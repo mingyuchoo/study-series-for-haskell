@@ -15,6 +15,7 @@ import LeanProtocolTest qualified
 import RuntimeEnvironmentTest qualified
 import SystemPromptFileTest qualified
 import Test.Tasty (defaultMain, testGroup)
+import WorkPathTest qualified
 
 main :: IO ()
 main =
@@ -35,4 +36,5 @@ main =
       , testGroup "executable path" ExecutablePathTest.tests
       , testGroup "history log" HistoryLogTest.tests
       , testGroup "system prompt file" SystemPromptFileTest.tests
+      , testGroup "work path" WorkPathTest.tests
       ]

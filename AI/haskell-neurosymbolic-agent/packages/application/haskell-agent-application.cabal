@@ -58,6 +58,7 @@ library
     Application.Roles.Operator
     Application.Roles.Prober
     Application.Roles.Verifier
+    Application.Settings
 
   build-depends:
     haskell-agent-chat,
@@ -78,6 +79,7 @@ test-suite application-test
     CheckedTurnTest
     OperationTest
     PropertyTest
+    SettingsTest
     VerificationTest
 
   build-depends:

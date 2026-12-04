@@ -6,6 +6,7 @@ import CheckProjectTest qualified
 import CheckedTurnTest qualified
 import OperationTest qualified
 import PropertyTest qualified
+import SettingsTest qualified
 import Test.Tasty (defaultMain, testGroup)
 import VerificationTest qualified
 
@@ -21,4 +22,5 @@ main =
       , testGroup "verification" VerificationTest.tests
       , testGroup "project check" CheckProjectTest.tests
       , testGroup "property test" PropertyTest.tests
+      , testGroup "settings" SettingsTest.tests
       ]

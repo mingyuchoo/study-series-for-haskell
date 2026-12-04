@@ -68,11 +68,12 @@ haskell-agent/
     │                            RuntimeEnvironment ClaudeProtocol CodexProtocol
     │                            ClaudeTurn CodexTurn CodexRpc Machine(공용 입력·명령·요구 타입)
     │                            AntigravityProtocol AntigravityTurn
-    │                            ExecutablePath HistoryLog SystemPromptFile(파일·경로의 순수 계산)
+    │                            ExecutablePath HistoryLog SystemPromptFile WorkPath(파일·경로의 순수 계산)
     ├── application/             ; DCI: 역할과 컨텍스트. 의존성: kernel identity chat
     │   └── src/Application/     Roles/{Operator,AccountKeeper,Agent,Authorizer}
     │                            Contexts/{SignIn,ManageAccount,TakeTurn}
     │                            Operation(작업 수명주기 상태 머신)
+    │                            Settings(인자·환경 변수 → 실행 설정, 순수)
     ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
     │   ├── src/Infrastructure/  Scope Operation Profile Executable Process LineChannel
     │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver TurnDriver
@@ -83,7 +84,8 @@ haskell-agent/
     │   │                        SystemBrowser
     │   └── fake/Main.hs         ; 테스트용 가짜 런타임(scope: private 실행 파일)
     ├── presentation/            ; 순수 TUI (Elm 방식 model/update/view)
-    │   └── src/Presentation/    App View Layout Command Editor Transcript Render
+    │   └── src/Presentation/    App(진입점) Model Input Execute Dialog Checks
+    │                            View Layout Command Editor Transcript Render
     │                            Approval ToolNames AppInfo
     ├── testkit/                 ; 테스트 전용 도우미. 의존성: kernel tasty-hunit. 제품 패키지는 의존하지 않는다
     │   └── src/Testkit.hs       ok errorMessage checkError
@@ -179,6 +181,7 @@ need :: State -> Need                          -- 다음에 필요한 입력
 - 로그인 해석기(`*Account`)는 공용 `SignInDriver.advance`(전이 + 이벤트 방출)로 `Identity.SignIn`을 돌린다.
 - 조합 루트(`main`)의 취소·승인 응답 슬롯은 `Application.Operation` 값 하나로 표현한다. `main`은 `MVar`를 매개변수로 넣어 `step`을 호출하고, 반환된 `Release`에 담긴 `MVar`만 채운다. 가변 상태는 이 `IORef` 하나뿐이고 UI 스레드와 작업 스레드가 원자적으로 갱신한다.
 - "작업 없이 열린 대화상자"처럼 **불가능한 상태**는 ADT로 표현할 수 없게 했다.
+- `Presentation.App`의 전이 함수는 책임별 모듈로 나뉜다. 의존은 한 방향이다: `Model`(타입과 기본 연산) ← `Dialog`·`Checks` ← `Execute` ← `Input` ← `App`(`start`·`update`). 바깥(`View`, 조합 루트, 테스트)은 타입을 다시 내보내는 `App`만 가져온다.
 
 ### 4.5 도메인 모델 시그니처 (요약)
 
@@ -291,7 +294,7 @@ newtype Authorizer m = Authorizer {openUrl :: Text -> m (Either Text ())}
 - `Operation.run seconds f`: `System.Timeout.timeout` 안에서 `Scope.with f`를 실행한다. 시간 초과·오류·정상 종료 모두 범위 해제로 자식을 정리하고, 시간 초과는 `TimedOut`.
 
 ### 7.2 `Profile`
-- `defaultRoot` = `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`. `prepare root provider`가 `<root>/claude|codex|antigravity`를 만들고 권한을 0700으로 맞춘다. 루트와 제공자 디렉터리가 현재 사용자 소유인지, 제공자 디렉터리가 심볼릭 링크가 아닌 실제 디렉터리인지 확인하고, 잠금 파일은 `O_NOFOLLOW`로 연다. 실패하면 `ProfileUnavailable`.
+- `root` = 설정된 프로필 루트(`Application.Settings`가 읽은 `$HASKELL_AGENT_HOME`) 또는 `~/.haskell-agent`. 조합 루트가 시작할 때 한 번 정한다. `prepare root provider`가 `<root>/claude|codex|antigravity`를 만들고 권한을 0700으로 맞춘다. 루트와 제공자 디렉터리가 현재 사용자 소유인지, 제공자 디렉터리가 심볼릭 링크가 아닌 실제 디렉터리인지 확인하고, 잠금 파일은 `O_NOFOLLOW`로 연다. 실패하면 `ProfileUnavailable`.
 - 디렉터리 생성은 **동시 호출에 안전**하다. 시작 시 세 제공자가 같은 루트를 동시에 준비하므로(4.6), 없는 것을 확인한 뒤 만드는 사이에 다른 스레드나 프로세스가 먼저 만들 수 있다. 그래서 "이미 존재" 오류는 그 경로가 디렉터리이면 성공으로 본다. 같은 이름의 일반 파일이 있으면 그대로 `ProfileUnavailable`이다.
 - `withLock profile f`: `home/.operation.lock`에 `fcntl` 쓰기 잠금(`setLock`). 다른 프로세스가 쥐고 있으면 `ProfileBusy`.
 - `withLockWaiting onWait profile f`: 채팅 턴용. 10 ms 간격으로 재시도하며 처음 기다릴 때 한 번만 `onWait`을 호출한다.
@@ -409,11 +412,14 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
 - `main/app/Main.hs`(조합 루트): `TQueue`에 메시지를 모아 한 번에 처리한 뒤 다시 그린다. 액션마다 최상위 `Scope`에 묶인 작업 스레드를 띄우고 취소 `MVar`와 `race`로 경쟁시킨다. 승인 요청(`Operator.respond`)은 `MVar`를 만들어 `Asked` 메시지를 보낸 뒤 사용자의 `Respond`를 기다린다. SIGTERM·SIGHUP을 받으면 UI 루프를 끝내고, 범위 해제가 남은 작업과 자식 프로세스를 정리한다.
 
 ### 설정
+
+명령줄 인자와 환경 변수의 해석은 순수 함수 `Application.Settings.parse :: [String] -> (String -> Maybe String) -> Maybe Settings` 하나가 맡는다(기본값, 범위 검사, 인자와 변수의 우선순위, 잘못된 인자 거절). 조합 루트는 시작할 때 `getArgs`와 `getEnvironment`를 한 번 읽어 넘기고 결과 값을 세션에 담아 쓴다. 변수 이름과 판단은 `main`에 없다. 자식 프로세스 환경을 거르는 `HASKELL_AGENT_PASS_ENV`만 `Protocol.RuntimeEnvironment`(순수)에 따로 있다.
+
 - 프로필 루트: `$HASKELL_AGENT_HOME` 또는 `~/.haskell-agent`.
 - 런타임 실행 파일: 기본은 `PATH`의 `claude`/`codex`/`agy`. `HASKELL_AGENT_CLAUDE_EXECUTABLE`·`HASKELL_AGENT_CODEX_EXECUTABLE`·`HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE`로 바꿀 수 있다.
 - 작업 디렉터리: 명령줄 인자, `HASKELL_AGENT_WORKDIR`, 실행한 현재 디렉터리 순으로 정하고 실행 중에는 `/cd`로 바꾼다. 작업 제한 시간은 300초.
-  - 조합 루트가 `IORef FilePath`로 들고, `RuntimeContext`·`ProjectCheck.Settings`·질문 이력을 만들 때마다 읽는다. 프로세스의 현재 디렉터리는 바꾸지 않으므로 상대 경로로 준 `HASKELL_AGENT_HOME`과 실행 파일은 계속 실행한 디렉터리 기준이다.
-  - `/cd`는 다른 작업과 같은 경로(`runOperation`)를 탄다. `App.update`는 `ChangeDirectory` 액션만 내고, 조합 루트가 `Infrastructure.WorkDirectory.resolve`로 확인한 뒤 성공했을 때만 `IORef`를 바꾸고 `DirectoryChanged`를 보낸다. 작업 중에는 거절되므로 진행 중인 턴의 디렉터리가 바뀌지 않는다.
+  - 작업 디렉터리는 **순수 모델 `App.Model.directory` 한 곳에만** 있다. 조합 루트는 따로 들지 않고, 액션을 실행할 때마다 `update`가 돌려준 모델의 값을 `perform`에 넘겨 `RuntimeContext`·`ProjectCheck.Settings`·질문 이력을 만든다. 프로세스의 현재 디렉터리는 바꾸지 않으므로 상대 경로로 준 `HASKELL_AGENT_HOME`과 실행 파일은 계속 실행한 디렉터리 기준이다.
+  - `/cd`는 다른 작업과 같은 경로(`runOperation`)를 탄다. `App.update`는 `ChangeDirectory` 액션만 내고, 조합 루트는 경로를 풀어 확인한 결과를 `DirectoryChanged`로 돌려줄 뿐이다. 받아들일지는 `update`가 정한다. 경로 계산은 순수 `Protocol.WorkPath.locate`, 정규화와 존재 확인은 `Infrastructure.WorkDirectory.resolve`가 한다. 작업 중에는 거절되므로 진행 중인 턴의 디렉터리가 바뀌지 않는다.
   - 디렉터리가 바뀌면 `App.update`가 새 세션을 시작하고 이전 디렉터리에 대한 상태(변경 추적, 밀린 검사, 실패 보고, 수리 루프)를 비운다. 런타임의 세션이 디렉터리에 묶여 있어 이어 갈 수 없기 때문이다.
   - 작업 디렉터리는 울타리가 아니다. 쓰기 범위는 런타임의 권한 정책이 정한다.
 - 워커 수: `HASKELL_AGENT_DOMAINS`.
