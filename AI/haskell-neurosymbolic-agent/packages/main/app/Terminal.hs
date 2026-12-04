@@ -3,11 +3,13 @@ module Terminal
   , with
   , size
   , draw
-  , readEvents
+  , suspend
   ) where
 
-import Control.Exception (bracket)
+import Control.Concurrent.Async (Async, async, cancel)
+import Control.Exception (bracket, finally)
 import Control.Monad (forever, when)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Text.Encoding (decodeUtf8With)
 import Data.Text.Encoding.Error (lenientDecode)
 import Graphics.Vty
@@ -31,34 +33,59 @@ import Graphics.Vty
 import Graphics.Vty.CrossPlatform (mkVty)
 import Presentation.App qualified as App
 
-newtype Terminal = Terminal Vty
+data Screen = Screen
+  { vty :: Vty
+  , reader :: Async ()
+  }
 
-open :: IO Terminal
-open = do
+data Terminal = Terminal
+  { screen :: IORef Screen
+  , post :: App.Message -> IO ()
+  }
+
+acquire :: (App.Message -> IO ()) -> IO Screen
+acquire post = do
   vty <- mkVty defaultConfig
   let output = outputIface vty
   when (supportsMode output BracketedPaste) (setMode output BracketedPaste True)
   when (supportsMode output Mouse) (setMode output Mouse True)
-  pure (Terminal vty)
+  reader <- async (readEvents vty post)
+  pure Screen {vty, reader}
+
+release :: Terminal -> IO ()
+release terminal = do
+  current <- readIORef terminal.screen
+  cancel current.reader
+  shutdown current.vty
+
+open :: (App.Message -> IO ()) -> IO Terminal
+open post = do
+  screen <- acquire post >>= newIORef
+  pure Terminal {screen, post}
 
 wheelRows :: Int
 wheelRows = 3
 
-close :: Terminal -> IO ()
-close (Terminal vty) = shutdown vty
+with :: (App.Message -> IO ()) -> (Terminal -> IO a) -> IO a
+with post = bracket (open post) release
 
-with :: (Terminal -> IO a) -> IO a
-with = bracket open close
+suspend :: Terminal -> IO a -> IO a
+suspend terminal action =
+  (release terminal >> action)
+    `finally` (acquire terminal.post >>= writeIORef terminal.screen)
 
 size :: Terminal -> IO (Int, Int)
-size (Terminal vty) = displayBounds (outputIface vty)
+size terminal = do
+  current <- readIORef terminal.screen
+  displayBounds (outputIface current.vty)
 
 draw :: Terminal -> Image -> (Int, Int) -> IO ()
-draw (Terminal vty) image (column, row) =
-  update vty (picForImage image) {picCursor = AbsoluteCursor column row}
+draw terminal image (column, row) = do
+  current <- readIORef terminal.screen
+  update current.vty (picForImage image) {picCursor = AbsoluteCursor column row}
 
-readEvents :: Terminal -> (App.Message -> IO ()) -> IO ()
-readEvents (Terminal vty) post = forever $ do
+readEvents :: Vty -> (App.Message -> IO ()) -> IO ()
+readEvents vty post = forever $ do
   event <- nextEvent vty
   case event of
     EvKey key modifiers -> post (App.Key key modifiers)

@@ -10,6 +10,8 @@ module Presentation.Model
   , Action (..)
   , greeting
   , layoutWidth
+  , transcriptWidth
+  , reflow
   , workingIn
   , activity
   , dialog
@@ -50,6 +52,8 @@ import Presentation.Command (Checking)
 import Presentation.Editor (Editor)
 import Presentation.Layout (Layout)
 import Presentation.Layout qualified as Layout
+import Presentation.Pane (Pane)
+import Presentation.Pane qualified as Pane
 import Presentation.Render qualified as Render
 import Presentation.ToolNames (ToolNames)
 import Presentation.Transcript qualified as Transcript
@@ -102,6 +106,7 @@ data Model = Model
   , auth :: [(Provider, Auth)]
   , transcript :: Layout
   , layoutMap :: Layout.Map
+  , pane :: Maybe Pane
   , reply :: Reply
   , names :: ToolNames
   , editor :: Editor
@@ -144,6 +149,9 @@ data Message
   | PropertyFinished (Either Error Conversation)
   | DirectoryChanged (Either Error Text)
   | DirectoryCompleted Text [Text]
+  | ShellOutput Text
+  | ShellFinished (Either Error Int)
+  | ShellClosed (Either Error Int)
   | Finished
   deriving stock (Eq, Show)
 
@@ -160,6 +168,8 @@ data Action
   | VerifyClaim Conversation Claim
   | ChangeDirectory Text
   | CompleteDirectory Text
+  | RunShell Text
+  | OpenShell
   | Respond Interaction.Response
   | Arm Int
   | Cancel
@@ -171,6 +181,17 @@ greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for command
 
 layoutWidth :: (Int, Int) -> Int
 layoutWidth (columns, _) = max 10 columns
+
+transcriptWidth :: Model -> Int
+transcriptWidth model = case Pane.split model.size model.pane of
+  Pane.Side columns -> max 10 (fst model.size - columns - 1)
+  _ -> layoutWidth model.size
+
+reflow :: Model -> Model
+reflow model =
+  model
+    { transcript = Layout.resize model.layoutMap model.transcript (transcriptWidth model)
+    }
 
 workingIn :: Text -> Text
 workingIn directory = "Working directory: " <> directory

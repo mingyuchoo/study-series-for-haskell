@@ -39,6 +39,7 @@ import Kernel.ToolActivity (ToolActivity)
 import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.Checks qualified as Checks
 import Presentation.Command qualified as Command
+import Presentation.Console qualified as Console
 import Presentation.Dialog (dialogView)
 import Presentation.Dialog qualified as Dialog
 import Presentation.Editor qualified as Editor
@@ -64,6 +65,7 @@ start provider directory layoutMap size =
             (Layout.empty (layoutWidth size))
             [Transcript.Notice greeting, Transcript.Notice (workingIn directory)]
       , layoutMap
+      , pane = Nothing
       , reply = Silent
       , names = ToolNames.empty
       , editor = Editor.empty
@@ -174,11 +176,7 @@ turnFinished model = \case
       reason
 
 resized :: Model -> (Int, Int) -> Model
-resized model size =
-  model
-    { size
-    , transcript = Layout.resize model.layoutMap model.transcript (layoutWidth size)
-    }
+resized model size = reflow model {size}
 
 update :: Model -> Message -> (Model, [Action])
 update model = \case
@@ -211,6 +209,9 @@ update model = \case
   PropertyFinished result -> (Checks.propertyFinished model result, [])
   DirectoryChanged result -> (Execute.directoryChanged model result, [])
   DirectoryCompleted partial names -> (Input.completed model partial names, [])
+  ShellOutput line -> (Console.output model line, [])
+  ShellFinished result -> (Console.finished model result, [])
+  ShellClosed result -> (Console.closed model result, [])
   Finished -> case (model.owed, model.check, model.mend) of
     (True, Just command, _) ->
       begin settled {owed = False} "Running the project check" [RunCheck command]

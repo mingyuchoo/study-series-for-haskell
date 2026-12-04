@@ -32,6 +32,7 @@ data Settings = Settings
   , workers :: Maybe Int
   , checkTimeout :: Maybe Double
   , history :: Bool
+  , shell :: String
   , leanExecutable :: String
   , leanProject :: Either Error (Maybe LeanProject)
   }
@@ -95,6 +96,7 @@ parse arguments environment = configured <$> requested arguments (setting "WORKD
             Just seconds | seconds > 0 -> Just seconds
             _ -> Nothing
         , history = environment (variable "HISTORY") /= Just "off"
+        , shell = fromMaybe "/bin/sh" (nonEmpty (environment "SHELL"))
         , leanExecutable = fromMaybe "lean" (setting "LEAN_EXECUTABLE")
         , leanProject = leanProject (setting "LEAN_PROJECT") (setting "LEAN_IMPORTS")
         }

@@ -7,6 +7,7 @@ import EditorTest qualified
 import LayoutTest qualified
 import MarkdownTest qualified
 import OrgTest qualified
+import PaneTest qualified
 import PathCompletionTest qualified
 import RenderTest qualified
 import Test.Tasty (defaultMain, testGroup)
@@ -26,6 +27,7 @@ main =
       , testGroup "command" CommandTest.tests
       , testGroup "editor" EditorTest.tests
       , testGroup "path completion" PathCompletionTest.tests
+      , testGroup "pane" PaneTest.tests
       , testGroup "transcript" TranscriptTest.tests
       , testGroup "app" AppTest.tests
       , testGroup "view" ViewTest.tests

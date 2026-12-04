@@ -19,6 +19,7 @@ import Kernel.Provider qualified as Provider
 import Presentation.Checks qualified as Checks
 import Presentation.Command (Command)
 import Presentation.Command qualified as Command
+import Presentation.Console qualified as Console
 import Presentation.Model
 import Presentation.Render qualified as Render
 import Presentation.ToolNames qualified as ToolNames
@@ -86,6 +87,7 @@ runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
   Command.ChangeDirectory Nothing -> False
+  Command.TogglePane -> False
   Command.ShowProof -> False
   Command.SetChecking _ -> False
   Command.SetCheck _ -> False
@@ -128,6 +130,9 @@ execute model command
         , []
         )
       Command.ChangeDirectory Nothing -> (notice model (workingIn model.directory), [])
+      Command.Shell line -> Console.run model line
+      Command.OpenShell -> Console.openShell model
+      Command.TogglePane -> (Console.toggle model, [])
       Command.ChangeDirectory (Just path) ->
         begin model "Changing the working directory" [ChangeDirectory path]
       Command.Resume session ->

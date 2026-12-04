@@ -77,7 +77,7 @@ haskell-agent/
     ├── infrastructure/          ; 부수효과 어댑터 = 상태 머신 해석기
     │   ├── src/Infrastructure/  Scope Operation Profile Executable Process LineChannel
     │   │                        JsonConnection Rpc RuntimeContext Parallel SignInDriver TurnDriver
-    │   │                        WorkDirectory
+    │   │                        WorkDirectory Shell
     │   │                        ClaudeCli ClaudeAccount ClaudeChat
     │   │                        CodexConnection CodexAccount CodexChat
     │   │                        AntigravityConnection AntigravityAccount AntigravityChat
@@ -438,6 +438,12 @@ Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며
   - 헤더 끝에 작업 디렉터리를 보인다(화면 폭의 1/3, 최소 12칸까지. 넘으면 끝부분만 남긴다).
   - Tab 완성: 입력이 `/cd `로 시작하면 `Input.key`가 `CompleteDirectory` 액션을 낸다. 조합 루트는 작업 스레드에서 `WorkDirectory.subdirectories`로 후보 이름을 읽어 `DirectoryCompleted`로 돌려준다(걸러 내기와 정렬은 순수 `Protocol.WorkPath.matching`). 무엇을 입력창에 채울지는 순수 `Presentation.PathCompletion.apply`가 정한다. 답이 오기 전에 입력이 바뀌었으면 버린다. 작업 상태(`Phase`)를 바꾸지 않으므로 턴이 진행 중일 때도 쓸 수 있다.
   - 작업 디렉터리는 울타리가 아니다. 쓰기 범위는 런타임의 권한 정책이 정한다.
+- 명령 실행 Pane(`!명령`, `/pane`)과 셸(`/shell`):
+  - Pane의 상태는 순수 `Presentation.Pane`(`Pane {command, rows, status, offset, shown}`, `Status = Running | Exited Int | Stopped Text`)이고 `Model.pane :: Maybe Pane`에 든다. 화면을 어떻게 나눌지도 순수 함수 `Pane.split :: (Int, Int) -> Maybe Pane -> Split`(`Whole` · `Side 폭` · `Below 높이`)이 정하며, `View`와 줄바꿈 폭 계산(`Model.transcriptWidth`)이 같은 함수를 쓴다. Pane이 열리거나 숨겨지면 `reflow`로 대화 기록을 새 폭에 다시 맞춘다.
+  - `!명령`은 다른 작업과 같은 경로를 탄다. `Console.run`이 Pane을 열고 `RunShell` 액션을 내면, 조합 루트가 `runOperation` 안에서 `Infrastructure.Shell.run`을 돌려 줄마다 `ShellOutput`, 끝나면 `ShellFinished (Either Error Int)`를 보낸다. 그래서 취소(Ctrl-C), 제한 시간(1800초), 프로세스 그룹 정리, "작업 중에는 다른 명령 거절"이 그대로 적용된다. `Shell.run`은 `Process` · `LineChannel`을 재사용하고 표준 입력을 닫는다.
+  - 출력 줄은 `Pane.clean`이 터미널 제어 문자열(CSI · OSC)과 `\r` 앞부분을 지운 뒤 보관한다(최근 2000줄). 터미널 에뮬레이터를 만들지 않고 줄 로그로 다루는 것이 의도된 범위다.
+  - 0이 아닌 종료 상태면 `Pane.report`가 만든 보고문을 `Model.briefing`에 넣는다. `/check`의 실패 보고와 같은 통로이므로 다음 턴에 함께 전송된다.
+  - `/shell`은 작업이 아니다. `OpenShell` 액션을 받은 조합 루트가 UI 스레드에서 `Terminal.suspend`로 vty와 입력 스레드를 내리고 `Shell.interactive`(`$SHELL`, 터미널 상속, `delegate_ctlc`)를 기다린 뒤 vty를 다시 만들고 `ShellClosed`와 `Resized`를 보낸다. 그동안 다른 스레드가 보낸 메시지는 큐에 쌓였다가 돌아온 뒤 처리된다. `Terminal`은 이를 위해 vty와 입력 스레드를 `IORef`로 쥔다.
 - 워커 수: `HASKELL_AGENT_DOMAINS`.
 
 ## 9. 오류·보안·신뢰성 규칙

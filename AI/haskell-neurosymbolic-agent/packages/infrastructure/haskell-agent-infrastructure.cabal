@@ -66,6 +66,7 @@ library
     Infrastructure.Rpc
     Infrastructure.RuntimeContext
     Infrastructure.Scope
+    Infrastructure.Shell
     Infrastructure.SignInDriver
     Infrastructure.SystemBrowser
     Infrastructure.SystemPrompt
@@ -125,6 +126,7 @@ test-suite infrastructure-test
     ProjectCheckTest
     PropertyRunTest
     RpcTest
+    ShellTest
     Support
     SystemPromptTest
     WorkDirectoryTest

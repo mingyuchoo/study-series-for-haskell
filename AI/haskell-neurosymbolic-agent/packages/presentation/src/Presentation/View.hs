@@ -18,6 +18,8 @@ import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
+import Presentation.Pane (Pane)
+import Presentation.Pane qualified as Pane
 import Presentation.Render qualified as Render
 import Presentation.Transcript qualified as Transcript
 
@@ -131,6 +133,34 @@ transcript model width height =
     visible = Layout.window model.transcript height model.scroll
     image = Image.vertCat [segmentsImage width line.segments | line <- visible]
 
+paneImage :: Pane -> Int -> Int -> Image
+paneImage shown width height =
+  Image.resizeHeight height (Image.vertCat (heading : map row visible))
+  where
+    heading =
+      bar
+        width
+        (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
+        (Pane.title shown)
+    visible = Pane.window width (height - 1) shown
+    row = Image.resizeWidth width . lineImage width Attributes.defAttr
+
+body :: Model -> Int -> Int -> Image
+body model width height = case (Pane.split model.size model.pane, model.pane) of
+  (Pane.Side columns, Just shown) ->
+    Image.horizCat
+      [ Image.resizeWidth left (transcript model left height)
+      , Image.charFill (foreground Attributes.brightBlack) '│' 1 height
+      , paneImage shown (width - left - 1) height
+      ]
+    where
+      left = max 10 (width - columns - 1)
+  (Pane.Below rows, Just shown) ->
+    Image.vertCat [transcript model width (height - lower), paneImage shown width lower]
+    where
+      lower = max 2 (min rows (height - 1))
+  _ -> transcript model width height
+
 render :: Model -> (Image, (Int, Int))
 render model = (Image.resizeHeight height image, (cursor, height - 1))
   where
@@ -142,6 +172,6 @@ render model = (Image.resizeHeight height image, (cursor, height - 1))
     bodyHeight = max 1 (height - 3 - dialogHeight)
     image =
       Image.vertCat $
-        [header model width, transcript model width bodyHeight]
+        [header model width, body model width bodyHeight]
           <> maybeToList dialog
           <> [statusLine model width, input]

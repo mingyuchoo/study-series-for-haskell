@@ -29,6 +29,7 @@ tests =
       assertEqual "check timeout" Nothing settings.checkTimeout
       assertBool "history" settings.history
       assertEqual "lean" "lean" settings.leanExecutable
+      assertEqual "shell" "/bin/sh" settings.shell
       assertEqual "project" (Right Nothing) settings.leanProject
   , testCase "the argument wins over the variable for the directory" $ do
       configured <- parsed [] [("HASKELL_AGENT_WORKDIR", "/from/variable")]
@@ -40,6 +41,11 @@ tests =
   , testCase "the profile root is read from its variable" $ do
       settings <- parsed [] [("HASKELL_AGENT_HOME", "/profiles")]
       assertEqual "home" (Just "/profiles") settings.home
+  , testCase "the interactive shell is the user's own" $ do
+      settings <- parsed [] [("SHELL", "/usr/bin/fish")]
+      empty <- parsed [] [("SHELL", "")]
+      assertEqual "chosen" "/usr/bin/fish" settings.shell
+      assertEqual "empty" "/bin/sh" empty.shell
   , testCase "options, empty and extra arguments are refused" $ do
       assertBool "option" (refused ["--help"])
       assertBool "empty" (refused [""])

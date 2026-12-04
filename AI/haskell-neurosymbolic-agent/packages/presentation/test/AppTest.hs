@@ -24,6 +24,7 @@ import Presentation.App qualified as App
 import Presentation.Command qualified as Command
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
+import Presentation.Pane qualified as Pane
 import Presentation.Transcript qualified as Transcript
 import Reasoning.Claim qualified as Claim
 import Reasoning.ProjectCheck qualified as ProjectCheck
@@ -861,4 +862,67 @@ tests =
       assertEqual "overran" [] (repairsOf late)
       assertEqual "cancelled check" [] (repairsOf stopped)
       assertEqual "turned off meanwhile" [] (repairsOf off)
+  , testCase "a command line starts with ! and runs in a pane" $ do
+      let (running, actions) = submit idle "!make test"
+          (printed, _) = apply running [App.ShellOutput "\ESC[32mok\ESC[0m", App.ShellOutput "done"]
+      assertEqual "action" [App.RunShell "make test"] actions
+      assertEqual "command" (Just "make test") ((.command) <$> running.pane)
+      assertEqual "busy" True (App.busy running)
+      assertEqual "rows" (Just ["done", "ok"]) ((.rows) <$> printed.pane)
+      assertEqual "output is not a transcript entry" (App.entries running) (App.entries printed)
+  , testCase "a command that passes is noted and nothing is handed to the agent" $ do
+      let (running, _) = submit idle "!make test"
+          (passed, _) = apply running [App.ShellOutput "ok", App.ShellFinished (Right 0), App.Finished]
+          (_, sent) = submit passed "next"
+      assertBool "noted" (isNotice (newest passed))
+      assertEqual "status" (Just (Pane.Exited 0)) ((.status) <$> passed.pane)
+      assertEqual "idle" False (App.busy passed)
+      assertEqual "briefing" [Nothing] [briefing | App.SendTurn _ _ briefing _ <- sent]
+  , testCase "a command that fails hands the end of its output to the next message" $ do
+      let (running, _) = submit idle "!make test"
+          (failed, _) =
+            apply
+              running
+              [App.ShellOutput "Main.hs:3: error", App.ShellFinished (Right 2), App.Finished]
+          (_, sent) = submit failed "fix it"
+          briefings = [briefing | App.SendTurn _ _ (Just briefing) _ <- sent]
+      assertBool "failure" (isFailure (newest failed))
+      assertEqual "status" (Just (Pane.Exited 2)) ((.status) <$> failed.pane)
+      assertBool "output" (any ("Main.hs:3: error" `Text.isInfixOf`) briefings)
+      assertBool "command" (any ("make test" `Text.isInfixOf`) briefings)
+  , testCase "a cancelled or overrunning command says how it stopped" $ do
+      let (running, _) = submit idle "!sleep 99"
+          (cancelled, _) = apply running [App.ShellFinished (Left Error.Cancelled), App.Finished]
+          (overran, _) = apply running [App.ShellFinished (Left Error.TimedOut), App.Finished]
+      assertEqual "cancelled" (Just (Pane.Stopped "cancelled")) ((.status) <$> cancelled.pane)
+      assertEqual "timed out" (Just (Pane.Stopped "timed out")) ((.status) <$> overran.pane)
+      assertEqual "nothing handed over" Nothing cancelled.briefing
+  , testCase "a second command waits for the first" $ do
+      let (running, _) = submit idle "!make test"
+          (refused, actions) = submit running "!ls"
+      assertEqual "no action" [] actions
+      assertEqual "pane kept" (Just "make test") ((.command) <$> refused.pane)
+  , testCase "the pane can be hidden, shown and scrolled" $ do
+      let (running, _) = submit idle "!make test"
+          (printed, _) = apply running (map (App.ShellOutput . Text.pack . show) [1 .. 40 :: Int])
+          (done, _) = apply printed [App.ShellFinished (Right 0), App.Finished]
+          (hidden, _) = submit done "/pane"
+          (shown, _) = submit hidden "/pane"
+          (back, _) = apply done [ctrl 'b']
+          (forward, _) = apply back [ctrl 'f']
+          (nothing, _) = submit idle "/pane"
+      assertEqual "hidden" (Just False) ((.shown) <$> hidden.pane)
+      assertEqual "shown" (Just True) ((.shown) <$> shown.pane)
+      assertBool "scrolled back" (maybe False ((> 0) . (.offset)) back.pane)
+      assertEqual "scrolled forward" (Just 0) ((.offset) <$> forward.pane)
+      assertEqual "no pane" Nothing nothing.pane
+      assertBool "explained" (isNotice (newest nothing))
+  , testCase "the shell is opened by the composition root and its end is noted" $ do
+      let (asking, actions) = submit idle "/shell"
+          (returned, _) = apply asking [App.ShellClosed (Right 0)]
+          (broken, _) = apply asking [App.ShellClosed (Left (Error.InvalidInput "no shell"))]
+      assertEqual "action" [App.OpenShell] actions
+      assertEqual "not busy" False (App.busy asking)
+      assertBool "back" (isNotice (newest returned))
+      assertBool "failed" (isFailure (newest broken))
   ]

@@ -74,6 +74,7 @@ import Infrastructure.RuntimeContext (RuntimeContext (RuntimeContext))
 import Infrastructure.RuntimeContext qualified as RuntimeContext
 import Infrastructure.Scope (Scope)
 import Infrastructure.Scope qualified as Scope
+import Infrastructure.Shell qualified as Shell
 import Infrastructure.SystemBrowser qualified as SystemBrowser
 import Infrastructure.WorkDirectory qualified as WorkDirectory
 import Kernel.Error (Error)
@@ -115,10 +116,14 @@ data Session = Session
   , settings :: Settings
   , root :: FilePath
   , lean :: MVar (Maybe LeanCheck)
+  , terminal :: Terminal
   }
 
 defaultTimeout :: Double
 defaultTimeout = 300
+
+shellTimeout :: Double
+shellTimeout = 1800
 
 armDelayMicroseconds :: Int
 armDelayMicroseconds = 500000
@@ -427,6 +432,21 @@ perform session cwd = \case
       WorkDirectory.subdirectories cwd (Text.unpack partial)
         >>= session.post . App.DirectoryCompleted partial . map Text.pack
     pure True
+  App.RunShell command -> do
+    runOperation
+      session
+      (Shell.run cwd shellTimeout command (session.post . App.ShellOutput))
+      (session.post . App.ShellFinished)
+    pure True
+  App.OpenShell -> do
+    ended <-
+      Terminal.suspend session.terminal . guarded $ do
+        Text.putStrLn ("Type exit to return to " <> AppInfo.name <> ".")
+        Shell.interactive session.settings.shell cwd
+    session.post (App.ShellClosed ended)
+    (columns, rows) <- Terminal.size session.terminal
+    session.post (App.Resized columns rows)
+    pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True
   App.Arm serial -> do
@@ -483,7 +503,7 @@ runApplication settings directory = do
   lean <- newMVar Nothing
   root <- Profile.root settings.home
   let post = atomically . writeTQueue messages
-  Terminal.with $ \terminal ->
+  Terminal.with post $ \terminal ->
     Scope.with $ \scope -> do
       let session =
             Session
@@ -494,8 +514,8 @@ runApplication settings directory = do
               , settings
               , root
               , lean
+              , terminal
               }
-      Scope.fork scope (Terminal.readEvents terminal post)
       race_ (runUi session directory terminal messages) watchSignals
 
 usage :: Text

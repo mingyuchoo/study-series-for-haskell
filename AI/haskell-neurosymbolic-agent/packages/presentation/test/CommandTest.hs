@@ -36,7 +36,14 @@ tests =
   , testCase "help is grouped and complete" $ do
       assertEqual
         "sections"
-        ["Account", "Provider and session", "Model", "Permissions", "Verification", "General"]
+        [ "Account"
+        , "Provider and session"
+        , "Model"
+        , "Permissions"
+        , "Verification"
+        , "Terminal"
+        , "General"
+        ]
         (map (.title) Command.sections)
       for_ Command.sections $ \section -> do
         assertBool
@@ -79,6 +86,10 @@ tests =
         , ("/models", Command.Models)
         , ("/new", Command.NewSession)
         , ("/cd", Command.ChangeDirectory Nothing)
+        , ("!cabal build all", Command.Shell "cabal build all")
+        , ("!  ls -la /tmp ", Command.Shell "ls -la /tmp")
+        , ("/shell", Command.OpenShell)
+        , ("/pane", Command.TogglePane)
         , ("/cd  ../my project ", Command.ChangeDirectory (Just "../my project"))
         , ("/resume abc", Command.Resume "abc")
         , ("/model", Command.SetModel Nothing)

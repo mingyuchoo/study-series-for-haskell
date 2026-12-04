@@ -48,6 +48,7 @@ library
     Presentation.Approval
     Presentation.Checks
     Presentation.Command
+    Presentation.Console
     Presentation.Dialog
     Presentation.Editor
     Presentation.Execute
@@ -57,6 +58,7 @@ library
     Presentation.Markdown
     Presentation.Model
     Presentation.Org
+    Presentation.Pane
     Presentation.PathCompletion
     Presentation.Render
     Presentation.Syntax
@@ -86,6 +88,7 @@ test-suite presentation-test
     LayoutTest
     MarkdownTest
     OrgTest
+    PaneTest
     PathCompletionTest
     RenderTest
     TranscriptTest

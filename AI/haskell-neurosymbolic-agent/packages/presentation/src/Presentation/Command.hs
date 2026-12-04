@@ -30,6 +30,9 @@ data Command
   | SwitchProvider Provider
   | NewSession
   | ChangeDirectory (Maybe Text)
+  | Shell Text
+  | OpenShell
+  | TogglePane
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
@@ -184,6 +187,25 @@ property =
         "have the agent write a test that searches the real code for a counterexample to CLAIM, confirm it, then run it"
     }
 
+shell :: Entry
+shell =
+  Entry
+    { syntax = "!COMMAND"
+    , summary =
+        "run COMMAND with sh in the working directory and show its output in a pane; it runs as you, without a sandbox"
+    }
+
+openShell :: Entry
+openShell =
+  Entry
+    { syntax = "/shell"
+    , summary =
+        "leave the interface for your shell in the working directory; exit it to come back"
+    }
+
+pane :: Entry
+pane = Entry {syntax = "/pane", summary = "hide or show the command pane"}
+
 showProof :: Entry
 showProof = Entry {syntax = "/proof", summary = "show the last verified statement and proof"}
 
@@ -206,6 +228,7 @@ sections =
       { title = "Verification"
       , entries = [prove, showProof, checking, projectCheck, repair, runner, property]
       }
+  , Section {title = "Terminal", entries = [shell, openShell, pane]}
   , Section {title = "General", entries = [showHelp, quit]}
   ]
 
@@ -231,6 +254,10 @@ parseCommand = \case
   ["/status"] -> Status
   ["/models"] -> Models
   ["/new"] -> NewSession
+  ["/shell"] -> OpenShell
+  "/shell" : _ -> usage openShell
+  ["/pane"] -> TogglePane
+  "/pane" : _ -> usage pane
   ["/cd"] -> ChangeDirectory Nothing
   "/cd" : path -> ChangeDirectory (Just (Text.unwords path))
   ["/resume", session] -> Resume session
@@ -297,6 +324,8 @@ parseCommand = \case
 parse :: Text -> Command
 parse line
   | Text.null text = Skip
+  | Just command <- Text.stripPrefix "!" text =
+      if Text.null (Text.strip command) then usage shell else Shell (Text.strip command)
   | "/" `Text.isPrefixOf` text =
       parseCommand (filter (not . Text.null) (Text.splitOn " " text))
   | otherwise = Send text
@@ -318,4 +347,5 @@ help =
        , "  PgUp/PgDn    scroll (also the mouse wheel)"
        , "  Up/Down      recall earlier input"
        , "  Tab          complete the directory after /cd"
+       , "  Ctrl-B/F     scroll the command pane back and forward"
        ]

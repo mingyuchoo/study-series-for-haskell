@@ -11,6 +11,7 @@ import ProfileTest qualified
 import ProjectCheckTest qualified
 import PropertyRunTest qualified
 import RpcTest qualified
+import ShellTest qualified
 import System.Environment (setEnv)
 import SystemPromptTest qualified
 import Test.Tasty (defaultMain, localOption, testGroup)
@@ -36,4 +37,5 @@ main = do
       , testGroup "project check" ProjectCheckTest.tests
       , testGroup "property run" PropertyRunTest.tests
       , testGroup "work directory" WorkDirectoryTest.tests
+      , testGroup "shell" ShellTest.tests
       ]

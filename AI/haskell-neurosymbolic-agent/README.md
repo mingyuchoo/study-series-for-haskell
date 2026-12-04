@@ -22,6 +22,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 - **Org-mode 답변**: `/format org`로 바꾸면 런타임에 Org 문법으로 답하라는 지시를 붙이고, 답변을 Org 규칙(제목 `*`, `#+begin_src` 블록, `*굵게*` `/기울임/` `_밑줄_` `+취소선+` `=verbatim=` `~code~`, `[[대상][설명]]` 링크, `#+키워드`, `TODO`/`DONE`)으로 강조한다. 이미 받은 답변은 받을 때의 형식 그대로 둔다.
 - 제공자별 **질문 이력**: 에이전트에 보낸 질문을 `~/.haskell-agent/<provider>/history.jsonl`에 남기고, 다음 실행 때 ↑/↓로 다시 불러온다(아래 [질문 이력](#질문-이력) 참고).
 - 제공자별 **시스템 프롬프트**: `~/.haskell-agent/<provider>/system-prompt.md`가 있으면 매 턴 읽어 런타임에 넘긴다(아래 [시스템 프롬프트](#시스템-프롬프트) 참고).
+- **명령 실행 Pane과 셸**: `!명령`으로 작업 디렉터리에서 명령을 실행하면 출력이 별도 Pane에 흘러나온다(화면 폭이 100칸 이상이면 오른쪽, 좁으면 아래). 실패한 명령의 출력 끝부분은 다음 메시지와 함께 에이전트에게 전달된다. `/shell`은 화면을 잠시 내려놓고 내 셸을 작업 디렉터리에서 연다(아래 [명령 실행과 셸](#명령-실행과-셸) 참고).
 - 시작하면 세 제공자의 로그인 상태를 동시에 확인한다. 프로필 디렉터리는 이때 처음 만들어지며, 여러 제공자가 같은 루트를 동시에 만들어도 안전하다.
 - 자식 프로세스 환경에서 API 키 계열 변수(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` 등)를 제거해 구독 계정 경로만 쓴다.
 - 모든 작업은 제한 시간 300초 안에서 실행되고, 취소·시간 초과·종료 시 런타임의 프로세스 그룹 전체를 정리한다.
@@ -123,6 +124,9 @@ scripts/release.sh
 | | `/property 주장` | 에이전트가 실제 코드에 대한 속성 테스트를 쓰고, 확인받은 뒤, 하네스가 실행해 반례를 찾는다 |
 | | `/check [명령\|off]` | 프로젝트 검사 명령 설정(예: `/check cabal test all`). 명령 없이 쓰면 지금 실행, `off`는 해제 |
 | | `/repair [N\|off]` | 검사가 실패하면 에이전트에게 고치게 하고 다시 검사하기를 최대 N번(1~5) 되풀이한다. 기본은 꺼짐, 인자 없이 쓰면 현재 설정 |
+| Terminal | `!명령` | 작업 디렉터리에서 명령을 `/bin/sh -c`로 실행하고 출력을 Pane에 보인다 |
+| | `/shell` | 화면을 내려놓고 `$SHELL`을 작업 디렉터리에서 연다. `exit`하면 돌아온다 |
+| | `/pane` | 출력 Pane 숨기기 · 다시 보이기 |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키:
@@ -133,6 +137,7 @@ scripts/release.sh
 | Ctrl-C | 대화상자가 있으면 거절 → 작업 중이면 취소 → 입력이 있으면 지우기 → 아니면 종료 |
 | Ctrl-D | 입력이 비어 있고 작업 중이 아니면 종료, 입력이 있으면 커서 위치의 글자 삭제 |
 | PgUp / PgDn, 마우스 휠 | 대화 기록 스크롤 (휠은 한 칸에 3줄) |
+| Ctrl-B / Ctrl-F | 출력 Pane을 위 / 아래로 스크롤 (Pane이 보일 때만) |
 | ↑ / ↓ | 이전 입력 불러오기 (지난 실행에서 보낸 질문 포함) |
 | Tab | `/cd ` 뒤의 디렉터리 이름 완성. 후보가 하나면 채우고, 여럿이면 공통 부분까지 채운 뒤 후보를 보여 준다. 그 밖의 입력에서는 공백 한 칸 |
 | ← / → / Home / End / Backspace / Delete / Ctrl-A / E / U / K / W | 입력 줄 편집 |
@@ -140,6 +145,16 @@ scripts/release.sh
 마우스 휠을 받으려고 마우스 보고 모드를 켜므로, 텍스트를 선택해 복사할 때는 수정 키를 누른 채 드래그한다(iTerm2 · Terminal.app은 Option, 그 밖의 터미널은 대개 Shift).
 
 도구 승인 대화상자에서는 `y`로 허용, `n` · Enter · Esc로 거절한다. 대화상자가 뜬 직후 0.5초 동안은 미리 친 키를 받지 않는다. 요청 내용이 화면보다 길면 PgUp/PgDn이나 마우스 휠로 넘겨 보며, 끝까지 본 뒤에만 허용할 수 있다. 방향 제어·폭 0 문자는 `<U+202E>`처럼 표기된다. 에이전트가 질문을 하면 선택지 번호나 직접 쓴 답을 입력하고 Enter로 보내며, Esc로 취소한다. 붙여넣은 텍스트는 승인 대화상자에 영향을 주지 않고, 줄바꿈과 탭은 공백으로 바뀐다.
+
+## 명령 실행과 셸
+
+- `!cabal build all`처럼 `!` 뒤에 명령을 쓰면 작업 디렉터리에서 `/bin/sh -c`로 실행한다. 표준 출력과 표준 오류가 줄 단위로 Pane에 나타나고, 제목 줄에 명령과 상태(`running` · `exit N` · `cancelled` · `timed out`)가 보인다.
+- 화면 폭이 100칸 이상이면 Pane이 오른쪽(폭의 2/5)에, 그보다 좁으면 대화 기록 아래(높이의 약 1/3)에 놓인다. `/pane`으로 숨기거나 다시 보이고, Ctrl-B / Ctrl-F로 스크롤한다. 뒤로 스크롤해 둔 동안에는 새 출력이 와도 보던 자리가 유지된다.
+- 실행 중에는 다른 작업처럼 Ctrl-C로 취소한다. 제한 시간은 1800초이고, 취소·시간 초과 시 프로세스 그룹 전체를 정리한다. 명령의 표준 입력은 닫혀 있으므로 입력을 기다리는 프로그램은 `/shell`에서 실행한다.
+- 색·커서 이동 같은 터미널 제어 문자열은 지우고 글자만 보인다. `\r`로 덮어쓰는 진행 표시는 마지막 내용만 남는다. 출력은 최근 2000줄까지 보관한다.
+- 명령이 0이 아닌 상태로 끝나면 출력 끝부분(글자가 있는 마지막 20줄)을 다음 메시지와 함께 에이전트에게 넘긴다. 그래서 `!cabal test all`이 실패한 뒤 "고쳐 줘"라고만 써도 된다. 성공하거나 취소한 명령의 출력은 넘기지 않는다.
+- `/shell`은 TUI를 잠시 끄고 `$SHELL`(없으면 `/bin/sh`)을 작업 디렉터리에서 연다. 에디터나 `git`처럼 터미널 전체가 필요한 일을 하고 `exit`하면 화면이 그대로 돌아온다. 셸에서 한 일은 에이전트에게 전달되지 않는다.
+- `!명령`과 `/shell`은 에이전트 런타임과 달리 실행한 환경 변수를 그대로 물려받고, 런타임의 권한 정책과 무관하게 내 권한으로 실행된다.
 
 ## 주장 검증 (`/prove`)
 
@@ -359,6 +374,7 @@ cabal test haskell-agent-reasoning
 | `Infrastructure.RuntimeContext` | infrastructure | 프로필 · 실행 파일 · 작업 디렉터리 · 제한 시간을 묶은 실행 문맥 |
 | `Protocol.WorkPath` | protocol | 요청한 작업 디렉터리의 경로 계산(순수): `~`와 상대 경로를 푼다 |
 | `Infrastructure.WorkDirectory` | infrastructure | `Protocol.WorkPath`가 계산한 경로를 정규화하고 실제로 있는 디렉터리인지 확인한다 |
+| `Infrastructure.Shell` | infrastructure | `!명령`을 `/bin/sh -c`로 실행해 출력 줄을 넘겨주고 종료 상태를 돌려준다. `/shell`용으로 사용자의 셸을 터미널에 직접 붙여 실행한다 |
 | `Infrastructure.Parallel` | infrastructure | 스파크 기반 순수 병렬 `map`, 큰 JSON 줄(64 KiB 이상)의 별도 스레드 디코딩 |
 | `Reasoning.ProjectCheck` | reasoning | 프로젝트 검사 명령과 판정(종료 상태 → `Passed`·`Broken`·`Overran`), 에이전트에게 보낼 실패 보고 |
 | `Reasoning.Repair` | reasoning | 자동 수리의 상태 머신(`Resting` ⇄ `Mending{attempt}`), 시도 횟수 값 객체, 수리 요청문 |
@@ -374,6 +390,8 @@ cabal test haskell-agent-reasoning
 | `Presentation.Execute` | presentation | 명령 실행: 세션·제공자·권한 설정, 메시지 전송, 작업 디렉터리 변경 |
 | `Presentation.Dialog` | presentation | 승인·질문 대화상자: 열기, 응답, 스크롤, 화면에 보일 줄 계산 |
 | `Presentation.PathCompletion` | presentation | `/cd` 경로 완성의 판단(순수): 후보 없음 · 하나로 채움 · 공통 부분까지 좁힘 |
+| `Presentation.Pane` | presentation | 명령 출력 Pane(순수): 줄 보관, 제어 문자열 제거, 스크롤, 화면 분할 방식(`Whole` · `Side` · `Below`), 실패 보고문 |
+| `Presentation.Console` | presentation | `!명령` · `/pane` · `/shell`의 전이: Pane 열기, 출력 반영, 종료 결과 알림과 실패 보고 전달 |
 | `Presentation.Checks` | presentation | 검증·프로젝트 검사·속성 테스트·자동 수리의 설정과 결과 반영 |
 | `Presentation.View`, `Layout`, `Transcript` | presentation | 화면 렌더링, 줄바꿈 캐시 |
 | `Presentation.Markdown` | presentation | 어시스턴트 답변의 Markdown 구문 강조(줄 단위, 코드 블록 상태를 줄 사이로 전달) |

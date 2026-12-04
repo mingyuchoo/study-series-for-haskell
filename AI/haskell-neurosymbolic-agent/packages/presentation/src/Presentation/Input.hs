@@ -12,12 +12,14 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
 import Presentation.Command qualified as Command
+import Presentation.Console qualified as Console
 import Presentation.Dialog qualified as Dialog
 import Presentation.Editor (Editor)
 import Presentation.Editor qualified as Editor
 import Presentation.Execute qualified as Execute
 import Presentation.Layout qualified as Layout
 import Presentation.Model
+import Presentation.Pane qualified as Pane
 import Presentation.PathCompletion qualified as PathCompletion
 
 remember :: [Text] -> Text -> [Text]
@@ -57,7 +59,9 @@ recall model step = case target of
         | otherwise -> Just (min (index + step) (length model.history - 1))
 
 transcriptHeight :: Model -> Int
-transcriptHeight model = max 1 (snd model.size - 3)
+transcriptHeight model = case Pane.split model.size model.pane of
+  Pane.Below rows -> max 1 (snd model.size - 3 - rows)
+  _ -> max 1 (snd model.size - 3)
 
 scroll :: Model -> Int -> Model
 scroll model step = model {scroll = max 0 (min limit (model.scroll + step))}
@@ -140,6 +144,8 @@ key model pressed modifiers = case (pressed, dialog model) of
   (KPageDown, _) | Just pending <- overflowing -> (Dialog.scrollDialog model pending 1, [])
   (KPageUp, _) -> (scroll model (page model), [])
   (KPageDown, _) -> (scroll model (negate (page model)), [])
+  (KChar 'b', _) | isCtrl modifiers && paned -> (Console.scrolled model 1, [])
+  (KChar 'f', _) | isCtrl modifiers && paned -> (Console.scrolled model (-1), [])
   (_, Just (Permission request)) -> Dialog.permissionKey model request pressed modifiers
   (KEsc, Just current@Questions {}) -> Dialog.cancelDialog model current
   (KEnter, Just Questions {remaining, answers}) -> Dialog.answerQuestion model remaining answers
@@ -153,3 +159,4 @@ key model pressed modifiers = case (pressed, dialog model) of
   _ -> (edit model pressed modifiers, [])
   where
     overflowing = find (Dialog.dialogOverflows model) (pendingOf model)
+    paned = Pane.split model.size model.pane /= Pane.Whole
