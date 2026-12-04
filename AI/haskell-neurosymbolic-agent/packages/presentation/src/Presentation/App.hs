@@ -184,7 +184,7 @@ update :: Model -> Message -> (Model, [Action])
 update model = \case
   Key pressed modifiers -> Input.key model pressed modifiers
   Pasted text -> (Input.pasted model text, [])
-  Wheel rows -> (Input.wheel model rows, [])
+  Wheel rows place -> (Input.wheel model rows place, [])
   HistoryLoaded provider items
     | provider == model.provider -> (model {history = items, recall = Nothing}, [])
     | otherwise -> (model, [])

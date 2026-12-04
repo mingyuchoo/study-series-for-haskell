@@ -5,6 +5,8 @@ module Presentation.Console
   , toggle
   , setAuto
   , scrolled
+  , scrolledLines
+  , followed
   , openShell
   , closed
   , agentRan
@@ -113,6 +115,12 @@ agentRan model tool = case tool.command of
       (ToolActivity.Failed, _) -> Pane.record key (ending Pane.Failed) whole
       (_, Just (ToolActivity.Piece piece)) -> Pane.feed key piece
       _ -> Prelude.id
+
+scrolledLines :: Model -> Int -> Model
+scrolledLines model rows = withPane model (Pane.scroll rows)
+
+followed :: Model -> Model
+followed model = withPane model (\pane -> pane {Pane.offset = 0})
 
 openShell :: Model -> (Model, [Action])
 openShell model = (model, [OpenShell])

@@ -365,8 +365,11 @@ help =
     <> concatMap sectionLines sections
     <> [ "Keys:"
        , "  Ctrl-C       cancel the running operation (quit when idle)"
-       , "  PgUp/PgDn    scroll (also the mouse wheel)"
+       , "  PgUp/PgDn    scroll the conversation"
+       , "  Home/End     oldest / newest, while the input line is empty"
+       , "  Mouse wheel  scroll what is under the pointer: the conversation or the command pane"
        , "  Up/Down      recall earlier input"
        , "  Tab          complete the directory after /cd"
        , "  Ctrl-B/F     scroll the command pane back and forward"
+       , "               (also Alt- or Shift-PgUp/PgDn, and Alt-Up/Down for one line)"
        ]

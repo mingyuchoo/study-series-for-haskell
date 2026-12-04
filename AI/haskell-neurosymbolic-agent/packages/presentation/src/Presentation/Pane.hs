@@ -22,6 +22,9 @@ module Presentation.Pane
   , window
   , report
   , split
+  , beside
+  , beneath
+  , covers
   , maxRows
   , maxRuns
   , minSideColumns
@@ -286,3 +289,17 @@ split (columns, rows) = \case
     | pane.shown && columns >= minSideColumns -> Side (columns * 2 `div` 5)
     | pane.shown -> Below (max 3 ((rows - 3) `div` 3))
   _ -> Whole
+
+beside :: Int -> Int -> Int
+beside width columns = max 10 (width - columns - 1)
+
+beneath :: Int -> Int -> Int
+beneath height rows = max 2 (min rows (height - 1))
+
+covers :: Int -> Int -> Split -> (Int, Int) -> Bool
+covers width height place (column, row) = case place of
+  Whole -> False
+  Side columns -> inside && column > beside width columns
+  Below rows -> inside && row > height - beneath height rows
+  where
+    inside = row >= 1 && row <= height

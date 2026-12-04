@@ -11,6 +11,8 @@ module Presentation.Model
   , greeting
   , layoutWidth
   , transcriptWidth
+  , bodyHeight
+  , overPane
   , reflow
   , workingIn
   , activity
@@ -133,7 +135,7 @@ data Model = Model
 data Message
   = Key Key [Modifier]
   | Pasted Text
-  | Wheel Int
+  | Wheel Int (Int, Int)
   | HistoryLoaded Provider [Text]
   | HistoryFailed Error
   | Resized Int Int
@@ -187,6 +189,16 @@ transcriptWidth :: Model -> Int
 transcriptWidth model = case Pane.split model.size model.pane of
   Pane.Side columns -> max 10 (fst model.size - columns - 1)
   _ -> layoutWidth model.size
+
+bodyHeight :: Model -> Int -> Int
+bodyHeight model dialogRows = max 1 (max 4 (snd model.size) - 3 - dialogRows)
+
+overPane :: Model -> Int -> (Int, Int) -> Bool
+overPane model dialogRows =
+  Pane.covers
+    (max 10 (fst model.size))
+    (bodyHeight model dialogRows)
+    (Pane.split model.size model.pane)
 
 reflow :: Model -> Model
 reflow model =

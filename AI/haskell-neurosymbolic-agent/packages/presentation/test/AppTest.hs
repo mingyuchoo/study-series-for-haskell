@@ -12,7 +12,7 @@ import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
+import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl, MMeta, MShift))
 import Identity.AuthStatus (AuthStatus (AuthStatus))
 import Identity.AuthStatus qualified as AuthStatus
 import Kernel.Error qualified as Error
@@ -353,11 +353,11 @@ tests =
       let reply = Text.intercalate "\n" (replicate 100 "line")
           (sent, _) = submit idle "hi"
           (shown, _) = apply sent [App.AgentEvent (Event.Text reply), App.Finished]
-          (up, actions) = apply shown [App.Wheel 3, App.Wheel 3]
-          (down, _) = apply up [App.Wheel (-3)]
-          (bottom, _) = apply down [App.Wheel (-50)]
-          (top, _) = apply shown [App.Wheel 10000]
-          (short, _) = apply idle [App.Wheel 3]
+          (up, actions) = apply shown [App.Wheel 3 (1, 5), App.Wheel 3 (1, 5)]
+          (down, _) = apply up [App.Wheel (-3) (1, 5)]
+          (bottom, _) = apply down [App.Wheel (-50) (1, 5)]
+          (top, _) = apply shown [App.Wheel 10000 (1, 5)]
+          (short, _) = apply idle [App.Wheel 3 (1, 5)]
       assertEqual "no actions" [] actions
       assertEqual "up" 6 up.scroll
       assertEqual "down" 3 down.scroll
@@ -373,8 +373,8 @@ tests =
           request = Interaction.CommandApproval {command = Just command, reason = Nothing}
           (asked, _) = apply sent [App.Asked request, App.Armed 1]
           rows = maybe [] (.rows) . App.dialogView
-          (moved, _) = apply asked [App.Wheel (-3)]
-          (back, _) = apply moved [App.Wheel 3]
+          (moved, _) = apply asked [App.Wheel (-3) (1, 5)]
+          (back, _) = apply moved [App.Wheel 3 (1, 5)]
       assertEqual
         "three lines further"
         (drop 3 (rows asked))
@@ -1104,4 +1104,75 @@ tests =
         | App.SendTurn conversation _ _ _ <- sent
         ]
       assertBool "other provider" (isFailure (newest refused))
+  , testCase "the wheel scrolls what is under the pointer" $ do
+      let wide = fst (App.update idle (App.Resized 120 30))
+          (helped, _) = apply wide (concat (replicate 3 (typed "/help" <> [enter])))
+          (running, _) = submit helped "!seq 200"
+          (printed, _) =
+            apply
+              running
+              ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
+                  <> [App.ShellFinished (Right 0), App.Finished]
+              )
+          offsetOf model = (.offset) <$> model.pane
+          (overPane, _) = apply printed [App.Wheel 3 (100, 10)]
+          (overText, _) = apply printed [App.Wheel 3 (10, 10)]
+          (overInput, _) = apply printed [App.Wheel 3 (100, 29)]
+          (hidden, _) = submit printed "/pane"
+          (noPane, _) = apply hidden [App.Wheel 3 (100, 10)]
+      assertEqual "pane moved" (Just 3) (offsetOf overPane)
+      assertEqual "transcript kept" 0 overPane.scroll
+      assertEqual "transcript moved" 3 overText.scroll
+      assertEqual "pane kept" (Just 0) (offsetOf overText)
+      assertEqual "the input line is not the pane" (Just 0) (offsetOf overInput)
+      assertEqual "a hidden pane is not scrolled" (Just 0) (offsetOf noPane)
+      assertEqual "the transcript takes it" 3 noPane.scroll
+  , testCase "a pane below the transcript takes the wheel only on its own rows" $ do
+      let (running, _) = submit idle "!seq 200"
+          (printed, _) =
+            apply
+              running
+              ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
+                  <> [App.ShellFinished (Right 0), App.Finished]
+              )
+          offsetOf model = (.offset) <$> model.pane
+          (above, _) = apply printed [App.Wheel 3 (10, 5)]
+          (below, _) = apply printed [App.Wheel 3 (10, 18)]
+      assertEqual "above" (Just 0) (offsetOf above)
+      assertEqual "below" (Just 3) (offsetOf below)
+  , testCase "the pane has keys that a terminal multiplexer leaves alone" $ do
+      let (running, _) = submit idle "!seq 200"
+          (printed, _) =
+            apply
+              running
+              ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
+                  <> [App.ShellFinished (Right 0), App.Finished]
+              )
+          offsetOf model = (.offset) <$> model.pane
+          pressed pressedKey modifiers = fst (apply printed [App.Key pressedKey modifiers])
+          (hidden, _) = submit printed "/pane"
+          (plainPage, _) = apply hidden [App.Key KPageUp [MShift]]
+      assertBool "shift page up" (maybe False (> 0) (offsetOf (pressed KPageUp [MShift])))
+      assertBool "alt page up" (maybe False (> 0) (offsetOf (pressed KPageUp [MMeta])))
+      assertEqual "alt up" (Just 1) (offsetOf (pressed KUp [MMeta]))
+      assertEqual "plain page up is the transcript's" (Just 0) (offsetOf (pressed KPageUp []))
+      assertEqual "without a pane it is the transcript's too" (Just 0) (offsetOf plainPage)
+  , testCase "home and end jump when nothing is being typed" $ do
+      let (helped, _) = apply idle (concat (replicate 3 (typed "/help" <> [enter])))
+          (running, _) = submit helped "!seq 200"
+          (printed, _) =
+            apply
+              running
+              ( map (App.ShellOutput . Text.pack . show) [1 .. 200 :: Int]
+                  <> [App.ShellFinished (Right 0), App.Finished]
+              )
+          (up, _) = apply printed [App.Key KHome [], ctrl 'b']
+          (down, _) = apply up [App.Key KEnd []]
+          (typing, _) = apply up (typed "ab" <> [App.Key KHome [], App.Key KEnd []])
+      assertBool "top" (up.scroll > 0)
+      assertBool "pane up" (maybe False ((> 0) . (.offset)) up.pane)
+      assertEqual "newest" 0 down.scroll
+      assertEqual "pane newest" (Just 0) ((.offset) <$> down.pane)
+      assertEqual "typing keeps the view" up.scroll typing.scroll
+      assertEqual "and edits the line" "ab" (Editor.contents typing.editor)
   ]

@@ -10,7 +10,7 @@ import Data.Foldable (find)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
+import Graphics.Vty.Input.Events (Key (..), Modifier (MAlt, MCtrl, MMeta, MShift))
 import Presentation.Command qualified as Command
 import Presentation.Console qualified as Console
 import Presentation.Dialog qualified as Dialog
@@ -120,10 +120,27 @@ interrupt model = case dialog model of
 page :: Model -> Int
 page model = max 1 (transcriptHeight model `div` 2)
 
-wheel :: Model -> Int -> Model
-wheel model rows = case find (Dialog.dialogOverflows model) (pendingOf model) of
+dialogRows :: Model -> Int
+dialogRows model = maybe 0 (\shown -> length shown.rows + 2) (Dialog.dialogView model)
+
+wheel :: Model -> Int -> (Int, Int) -> Model
+wheel model rows place = case find (Dialog.dialogOverflows model) (pendingOf model) of
   Just pending -> Dialog.scrollDialogLines model pending (negate rows)
-  Nothing -> scroll model rows
+  Nothing
+    | overPane model (dialogRows model) place -> Console.scrolledLines model rows
+    | otherwise -> scroll model rows
+
+modified :: [Modifier] -> Bool
+modified = any (`elem` [MShift, MAlt, MMeta, MCtrl])
+
+sideways :: [Modifier] -> Bool
+sideways = any (`elem` [MAlt, MMeta])
+
+top :: Model -> Model
+top model = scroll model (Layout.total model.transcript)
+
+bottom :: Model -> Model
+bottom model = Console.followed model {scroll = 0}
 
 completed :: Model -> Text -> [Text] -> Model
 completed model partial names
@@ -142,8 +159,14 @@ key model pressed modifiers = case (pressed, dialog model) of
     | isCtrl modifiers && Editor.isEmpty model.editor && not (busy model) -> (model, [Quit])
   (KPageUp, _) | Just pending <- overflowing -> (Dialog.scrollDialog model pending (-1), [])
   (KPageDown, _) | Just pending <- overflowing -> (Dialog.scrollDialog model pending 1, [])
+  (KPageUp, _) | modified modifiers && paned -> (Console.scrolled model 1, [])
+  (KPageDown, _) | modified modifiers && paned -> (Console.scrolled model (-1), [])
+  (KUp, _) | sideways modifiers && paned -> (Console.scrolledLines model 1, [])
+  (KDown, _) | sideways modifiers && paned -> (Console.scrolledLines model (-1), [])
   (KPageUp, _) -> (scroll model (page model), [])
   (KPageDown, _) -> (scroll model (negate (page model)), [])
+  (KHome, Nothing) | resting -> (top model, [])
+  (KEnd, Nothing) | resting -> (bottom model, [])
   (KChar 'b', _) | isCtrl modifiers && paned -> (Console.scrolled model 1, [])
   (KChar 'f', _) | isCtrl modifiers && paned -> (Console.scrolled model (-1), [])
   (_, Just (Permission request)) -> Dialog.permissionKey model request pressed modifiers
@@ -160,3 +183,4 @@ key model pressed modifiers = case (pressed, dialog model) of
   where
     overflowing = find (Dialog.dialogOverflows model) (pendingOf model)
     paned = Pane.split model.size model.pane /= Pane.Whole
+    resting = Editor.isEmpty model.editor

@@ -1,5 +1,7 @@
 module Presentation.View
   ( render
+  , statusText
+  , paneTitle
   ) where
 
 import Chat.Conversation qualified as Conversation
@@ -94,13 +96,28 @@ statusLine model width =
     (foreground Attributes.brightBlack `Attributes.withStyle` Attributes.reverseVideo)
     text
   where
-    text = case (App.dialog model, App.activity model) of
-      (Just _, _) -> " Waiting for your answer"
-      (Nothing, Just activity) -> " " <> activity <> "… (Ctrl-C to cancel)"
-      (Nothing, Nothing)
-        | model.scroll > 0 ->
-            " Scrolled up " <> Text.pack (show model.scroll) <> " lines (PgDn to return)"
-        | otherwise -> " Enter: send · /help: commands · Ctrl-C: quit"
+    text = statusText model
+
+scrolledUp :: Model -> Text
+scrolledUp model = "↑ " <> Text.pack (show model.scroll) <> " lines up (PgDn: down · End: newest)"
+
+statusText :: Model -> Text
+statusText model = case (App.dialog model, App.activity model) of
+  (Just _, _) -> " Waiting for your answer"
+  (Nothing, Just activity)
+    | model.scroll > 0 -> " " <> activity <> "… · " <> scrolledUp model
+    | otherwise -> " " <> activity <> "… (Ctrl-C to cancel)"
+  (Nothing, Nothing)
+    | model.scroll > 0 -> " " <> scrolledUp model
+    | paned -> " Enter: send · PgUp/PgDn: scroll · Ctrl-B/F: pane · /help · Ctrl-C: quit"
+    | otherwise -> " Enter: send · PgUp/PgDn: scroll · /help: commands · Ctrl-C: quit"
+  where
+    paned = Pane.split model.size model.pane /= Pane.Whole
+
+paneTitle :: Pane -> Text
+paneTitle shown
+  | shown.offset > 0 = Pane.title shown
+  | otherwise = Pane.title shown <> " · wheel or Ctrl-B/F: scroll"
 
 prompt :: Text
 prompt = "› "
@@ -141,7 +158,7 @@ paneImage shown width height =
       bar
         width
         (Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo)
-        (Pane.title shown)
+        (paneTitle shown)
     visible = Pane.window width (height - 1) shown
     row = Image.resizeWidth width . segmentsImage width
 
@@ -154,11 +171,11 @@ body model width height = case (Pane.split model.size model.pane, model.pane) of
       , paneImage shown (width - left - 1) height
       ]
     where
-      left = max 10 (width - columns - 1)
+      left = Pane.beside width columns
   (Pane.Below rows, Just shown) ->
     Image.vertCat [transcript model width (height - lower), paneImage shown width lower]
     where
-      lower = max 2 (min rows (height - 1))
+      lower = Pane.beneath height rows
   _ -> transcript model width height
 
 render :: Model -> (Image, (Int, Int))

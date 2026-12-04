@@ -17,9 +17,12 @@ import Graphics.Vty
   , Cursor (AbsoluteCursor)
   , Event (EvKey, EvMouseDown, EvPaste, EvResize)
   , Image
+  , Key (KPageDown, KPageUp)
   , Mode (BracketedPaste, Mouse)
+  , Modifier (MCtrl, MMeta, MShift)
   , Picture (picCursor)
   , Vty
+  , configInputMap
   , defaultConfig
   , displayBounds
   , nextEvent
@@ -45,7 +48,7 @@ data Terminal = Terminal
 
 acquire :: (App.Message -> IO ()) -> IO Screen
 acquire post = do
-  vty <- mkVty defaultConfig
+  vty <- mkVty defaultConfig {configInputMap = pagingKeys}
   let output = outputIface vty
   when (supportsMode output BracketedPaste) (setMode output BracketedPaste True)
   when (supportsMode output Mouse) (setMode output Mouse True)
@@ -62,6 +65,13 @@ open :: (App.Message -> IO ()) -> IO Terminal
 open post = do
   screen <- acquire post >>= newIORef
   pure Terminal {screen, post}
+
+pagingKeys :: [(Maybe String, String, Event)]
+pagingKeys =
+  [ (Nothing, "\ESC[" <> page <> ";" <> code <> "~", EvKey key [modifier])
+  | (page, key) <- [("5", KPageUp), ("6", KPageDown)]
+  , (code, modifier) <- [("2", MShift), ("3", MMeta), ("5", MCtrl)]
+  ]
 
 wheelRows :: Int
 wheelRows = 3
@@ -91,6 +101,6 @@ readEvents vty post = forever $ do
     EvKey key modifiers -> post (App.Key key modifiers)
     EvPaste bytes -> post (App.Pasted (decodeUtf8With lenientDecode bytes))
     EvResize columns rows -> post (App.Resized columns rows)
-    EvMouseDown _ _ BScrollUp _ -> post (App.Wheel wheelRows)
-    EvMouseDown _ _ BScrollDown _ -> post (App.Wheel (negate wheelRows))
+    EvMouseDown column row BScrollUp _ -> post (App.Wheel wheelRows (column, row))
+    EvMouseDown column row BScrollDown _ -> post (App.Wheel (negate wheelRows) (column, row))
     _ -> pure ()
