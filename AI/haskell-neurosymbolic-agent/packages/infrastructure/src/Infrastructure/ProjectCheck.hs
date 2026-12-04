@@ -8,6 +8,7 @@ import Application.Roles.Checker (Checker (Checker))
 import Application.Roles.Checker qualified as Checker
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (ExceptT), runExceptT)
+import Data.Bifunctor (bimap, first)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8Lenient)
@@ -19,13 +20,17 @@ import Infrastructure.Operation qualified as Operation
 import Infrastructure.Process qualified as Process
 import Kernel.Error (Error)
 import Kernel.Error qualified as Error
+import Protocol.Bubblewrap qualified as Bubblewrap
+import Protocol.RuntimeEnvironment qualified as RuntimeEnvironment
 import Reasoning.ProjectCheck (Command, Run (Run))
 import Reasoning.ProjectCheck qualified as ProjectCheck
+import System.Directory (canonicalizePath, doesDirectoryExist)
 import System.Environment (getEnvironment)
 
 data Settings = Settings
   { cwd :: FilePath
   , timeout :: Double
+  , sandbox :: Maybe String
   }
   deriving stock (Eq, Show)
 
@@ -62,19 +67,80 @@ collect channel = gather [] (2 :: Int)
             LineChannel.Closed _ -> gather held (open - 1)
             LineChannel.Failed failure -> pure (Left failure)
 
+type Launcher = FilePath -> [String] -> (FilePath, [String])
+
+refusal :: String -> Text -> Error
+refusal name reason =
+  Error.InvalidInput
+    ( Text.pack name
+        <> " "
+        <> reason
+        <> ", and the command is not run without a sandbox. Install bubblewrap, or set "
+        <> "HASKELL_AGENT_SANDBOX=off to run it as you"
+    )
+
+probeSeconds :: Double
+probeSeconds = 10
+
+confine :: Settings -> [(String, String)] -> IO (Either Error Launcher)
+confine settings environment = case settings.sandbox of
+  Nothing -> pure (Right (,))
+  Just name -> runExceptT $ do
+    bubblewrap <-
+      ExceptT
+        (first (const (refusal name "was not found")) <$> Executable.resolve environment name)
+    home <- lift (traverse canonicalizePath (lookup "HOME" environment) >>= existing)
+    directory <- lift (canonicalizePath settings.cwd)
+    let wrapped program arguments =
+          ( bubblewrap
+          , map Text.unpack $
+              Bubblewrap.workspace
+                (Text.pack <$> home)
+                (Text.pack directory)
+                (Text.pack program)
+                (map Text.pack arguments)
+          )
+    started <- lift (probe (wrapped bubblewrap ["--version"]))
+    if started
+      then pure wrapped
+      else ExceptT (pure (Left (refusal name "could not start a sandbox")))
+  where
+    existing = \case
+      Just path -> (\found -> if found then Just path else Nothing) <$> doesDirectoryExist path
+      Nothing -> pure Nothing
+    probe (executable, arguments) = do
+      ended <- Operation.run probeSeconds $ \scope -> runExceptT $ do
+        process <-
+          ExceptT
+            ( Process.spawn
+                scope
+                Process.Spec {executable, arguments, cwd = settings.cwd, environment}
+            )
+        lift (Process.closeStdin process)
+        channel <- lift (LineChannel.start scope maxLineBytes (const False) process)
+        _ <- ExceptT (collect channel)
+        ExceptT (Process.awaitExit process)
+      pure (ended == Right 0)
+
 execute :: Settings -> Command -> IO (Either Error (Int, [Text]))
 execute settings command = do
-  environment <- getEnvironment
+  inherited <- getEnvironment
+  let environment =
+        map (bimap Text.unpack Text.unpack) $
+          RuntimeEnvironment.reduced (map (bimap Text.pack Text.pack) inherited)
   Operation.run settings.timeout $ \scope -> runExceptT $ do
-    executable <-
+    program <-
       ExceptT (Executable.resolve environment (Text.unpack (ProjectCheck.program command)))
+    launcher <- ExceptT (confine settings environment)
+    let (executable, arguments) =
+          launcher program (map Text.unpack (ProjectCheck.arguments command))
     process <-
       ExceptT
         ( Process.spawn
             scope
             Process.Spec
               { executable
-              , arguments = map Text.unpack (ProjectCheck.arguments command)
+              , arguments
               , cwd = settings.cwd
               , environment
               }

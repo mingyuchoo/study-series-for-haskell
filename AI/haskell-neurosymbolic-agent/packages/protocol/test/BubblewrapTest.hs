@@ -46,4 +46,21 @@ tests =
       assertBool
         "working directory"
         (["--chdir", Bubblewrap.workingDirectory] `isInfixOf` wrapped)
+  , testCase "a workspace keeps writes to its directory and discards the rest" $ do
+      let made = Bubblewrap.workspace (Just "/home/me") "/home/me/work" "/usr/bin/make" ["test"]
+      assertBool "no namespace is shared" ("--unshare-all" `elem` made)
+      assertBool "no network is shared" ("--share-net" `notElem` made)
+      assertBool "read-only root" (["--ro-bind", "/", "/"] `isInfixOf` made)
+      assertBool "sockets are hidden" (["--tmpfs", "/run"] `isInfixOf` made)
+      assertBool
+        "home is overlaid"
+        (["--overlay-src", "/home/me", "--tmp-overlay", "/home/me"] `isInfixOf` made)
+      assertBool
+        "the directory is writable"
+        (["--bind", "/home/me/work", "/home/me/work"] `isInfixOf` made)
+      assertBool "after the overlay" (elemIndex "--tmp-overlay" made < elemIndex "--bind" made)
+      assertEqual "command" ["--", "/usr/bin/make", "test"] (dropWhile (/= "--") made)
+      assertBool
+        "no overlay without a home"
+        ("--tmp-overlay" `notElem` Bubblewrap.workspace Nothing "/w" "/bin/true" [])
   ]

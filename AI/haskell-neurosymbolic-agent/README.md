@@ -321,7 +321,8 @@ scripts/release.sh
 
 - Lean은 증명이 **명제**에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 승인 대화상자에서 직접 판단해야 한다.
 - 기본은 코어 Lean이다(자연수·명제 논리 수준). `HASKELL_AGENT_LEAN_PROJECT`에 **이미 빌드한** Lake 프로젝트를 지정하면 그 프로젝트의 라이브러리(기본 `Mathlib`)를 가져와 실수·대수 등의 주장도 검사한다. 프로젝트를 빌드하지는 않으므로 먼저 `lake exe cache get`이나 `lake build`를 해 두어야 한다. 첫 검사는 Mathlib을 읽느라 20초쯤 걸릴 수 있고 이후는 검사당 3초쯤이다.
-- `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
+- Lean은 `bwrap`으로 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). `bwrap`이 없거나 격리를 시작하지 못하면 **실행을 거부**한다. 격리 없이 쓰려면 `HASKELL_AGENT_SANDBOX=off`로 실행하고, 그때는 그 사실을 알린다.
+- 프로젝트 검사(`/check`)와 속성 테스트(`/property`)도 같은 방식으로 격리한다. 네트워크가 없고, 작업 디렉터리에 쓴 것만 남는다. 홈 디렉터리는 쓸 수 있는 것처럼 보이지만 쓴 내용은 명령이 끝나면 버려진다(빌드 도구가 캐시·로그를 쓸 수 있게 하기 위해서다). `/tmp`와 `/run`은 비어 있다. 환경 변수는 런타임과 같은 허용 목록만 넘기므로 `JAVA_HOME`, `GOPATH`, `VIRTUAL_ENV` 같은 변수가 필요하면 `HASKELL_AGENT_PASS_ENV`에 적는다. 네트워크가 필요한 검사는 `HASKELL_AGENT_SANDBOX=off`로만 돌릴 수 있다. `!명령`과 `/shell`은 사용자가 직접 실행하는 것이라 격리하지 않는다.
 - 실제 Claude · Codex · Antigravity 계정으로 코어 Lean과 Mathlib 양쪽에서 확인했다. `/prove`가 도는 동안 에이전트가 도구나 명령을 쓰겠다고 하면 묻지 않고 거절한다. 사용자에게 묻는 것은 명제 승인 하나다.
 
 코드에 대한 주장도 `/prove`로 다룰 수 있다(예: `/prove the Haskell function rev [] = [] ; rev (x:xs) = rev xs ++ [x] satisfies rev (rev xs) = xs`). 에이전트가 코드를 Lean 정의로 옮기고, 승인 대화상자가 정의와 명제를 함께 보여 준다. 이때 Lean이 보증하는 것은 **승인한 Lean 정의**의 성질이지 원래 코드의 성질이 아니다. 정의가 원래 코드와 같은지는 승인할 때 직접 확인해야 하고, 결과 줄에도 그 사실이 표시된다. 순수 함수의 성질에만 맞다.
@@ -435,7 +436,8 @@ scripts/release.sh
 | `HASKELL_AGENT_CLAUDE_EXECUTABLE` | `claude` | Claude 런타임 실행 파일 |
 | `HASKELL_AGENT_CODEX_EXECUTABLE` | `codex` | Codex 런타임 실행 파일 |
 | `HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE` | `agy` | Antigravity 런타임 실행 파일 |
-| `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다 |
+| `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임과 프로젝트 검사에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다. `SSH_AUTH_SOCK`은 기본으로 넘기지 않으므로 에이전트가 SSH 키를 써야 하면 여기에 적는다 |
+| `HASKELL_AGENT_SANDBOX` | (켜짐) | `off`이면 Lean, 프로젝트 검사, 속성 테스트를 격리 없이 사용자 권한으로 실행한다. 켜져 있는데 `bwrap`을 쓸 수 없으면 실행을 거부한다 |
 | `HASKELL_AGENT_HISTORY` | (켜짐) | `off`이면 질문 이력을 읽지도 쓰지도 않는다 |
 | `HASKELL_AGENT_LEAN_EXECUTABLE` | `lean` | `/prove`가 쓰는 Lean 4 실행 파일 |
 | `HASKELL_AGENT_LEAN_PROJECT` | (없음) | 빌드된 Lake 프로젝트 디렉터리. 주면 그 라이브러리를 가져와 검사한다(제한 120초 · 16 GiB) |
@@ -656,7 +658,8 @@ BSD-3-Clause. [LICENSE](LICENSE)를 참고한다.
 
 - Lean은 증명이 **명제**에 맞는지만 확인한다. 명제가 주장과 같은 뜻인지는 승인 대화상자에서 직접 판단해야 한다.
 - 기본은 코어 Lean이다(자연수·명제 논리 수준). `HASKELL_AGENT_LEAN_PROJECT`에 **이미 빌드한** Lake 프로젝트를 지정하면 그 프로젝트의 라이브러리(기본 `Mathlib`)를 가져와 실수·대수 등의 주장도 검사한다. 프로젝트를 빌드하지는 않으므로 먼저 `lake exe cache get`이나 `lake build`를 해 두어야 한다. 첫 검사는 Mathlib을 읽느라 20초쯤 걸릴 수 있고 이후는 검사당 3초쯤이다.
-- `bwrap`이 있으면 Lean을 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). 없으면 격리 없이 실행하고 그 사실을 알린다.
+- Lean은 `bwrap`으로 격리해 실행한다(네트워크 없음, 홈 디렉터리 숨김). `bwrap`이 없거나 격리를 시작하지 못하면 **실행을 거부**한다. 격리 없이 쓰려면 `HASKELL_AGENT_SANDBOX=off`로 실행하고, 그때는 그 사실을 알린다.
+- 프로젝트 검사(`/check`)와 속성 테스트(`/property`)도 같은 방식으로 격리한다. 네트워크가 없고, 작업 디렉터리에 쓴 것만 남는다. 홈 디렉터리는 쓸 수 있는 것처럼 보이지만 쓴 내용은 명령이 끝나면 버려진다(빌드 도구가 캐시·로그를 쓸 수 있게 하기 위해서다). `/tmp`와 `/run`은 비어 있다. 환경 변수는 런타임과 같은 허용 목록만 넘기므로 `JAVA_HOME`, `GOPATH`, `VIRTUAL_ENV` 같은 변수가 필요하면 `HASKELL_AGENT_PASS_ENV`에 적는다. 네트워크가 필요한 검사는 `HASKELL_AGENT_SANDBOX=off`로만 돌릴 수 있다. `!명령`과 `/shell`은 사용자가 직접 실행하는 것이라 격리하지 않는다.
 - 실제 Claude · Codex · Antigravity 계정으로 코어 Lean과 Mathlib 양쪽에서 확인했다. `/prove`가 도는 동안 에이전트가 도구나 명령을 쓰겠다고 하면 묻지 않고 거절한다. 사용자에게 묻는 것은 명제 승인 하나다.
 
 코드에 대한 주장도 `/prove`로 다룰 수 있다(예: `/prove the Haskell function rev [] = [] ; rev (x:xs) = rev xs ++ [x] satisfies rev (rev xs) = xs`). 에이전트가 코드를 Lean 정의로 옮기고, 승인 대화상자가 정의와 명제를 함께 보여 준다. 이때 Lean이 보증하는 것은 **승인한 Lean 정의**의 성질이지 원래 코드의 성질이 아니다. 정의가 원래 코드와 같은지는 승인할 때 직접 확인해야 하고, 결과 줄에도 그 사실이 표시된다. 순수 함수의 성질에만 맞다.
@@ -770,7 +773,8 @@ BSD-3-Clause. [LICENSE](LICENSE)를 참고한다.
 | `HASKELL_AGENT_CLAUDE_EXECUTABLE` | `claude` | Claude 런타임 실행 파일 |
 | `HASKELL_AGENT_CODEX_EXECUTABLE` | `codex` | Codex 런타임 실행 파일 |
 | `HASKELL_AGENT_ANTIGRAVITY_EXECUTABLE` | `agy` | Antigravity 런타임 실행 파일 |
-| `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다 |
+| `HASKELL_AGENT_PASS_ENV` | (없음) | 런타임과 프로젝트 검사에 추가로 넘길 환경 변수 이름(쉼표로 구분). 기본으로는 `PATH`·`HOME`·로캘·프록시 등 허용 목록만 넘긴다. `SSH_AUTH_SOCK`은 기본으로 넘기지 않으므로 에이전트가 SSH 키를 써야 하면 여기에 적는다 |
+| `HASKELL_AGENT_SANDBOX` | (켜짐) | `off`이면 Lean, 프로젝트 검사, 속성 테스트를 격리 없이 사용자 권한으로 실행한다. 켜져 있는데 `bwrap`을 쓸 수 없으면 실행을 거부한다 |
 | `HASKELL_AGENT_HISTORY` | (켜짐) | `off`이면 질문 이력을 읽지도 쓰지도 않는다 |
 | `HASKELL_AGENT_LEAN_EXECUTABLE` | `lean` | `/prove`가 쓰는 Lean 4 실행 파일 |
 | `HASKELL_AGENT_LEAN_PROJECT` | (없음) | 빌드된 Lake 프로젝트 디렉터리. 주면 그 라이브러리를 가져와 검사한다(제한 120초 · 16 GiB) |

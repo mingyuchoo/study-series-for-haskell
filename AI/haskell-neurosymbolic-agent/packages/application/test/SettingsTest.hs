@@ -29,6 +29,7 @@ tests =
       assertEqual "workers" Nothing settings.workers
       assertEqual "check timeout" Nothing settings.checkTimeout
       assertEqual "history" KeepHistory.Kept settings.history
+      assertEqual "sandbox" Settings.Sandboxed settings.sandbox
       assertEqual "lean" "lean" settings.leanExecutable
       assertEqual "shell" "/bin/sh" settings.shell
       assertEqual "project" (Right Nothing) settings.leanProject
@@ -95,4 +96,9 @@ tests =
           []
           [("HASKELL_AGENT_LEAN_PROJECT", "/lake"), ("HASKELL_AGENT_LEAN_IMPORTS", "1bad")]
       assertBool "error" (isLeft settings.leanProject)
+  , testCase "the sandbox is only turned off by off" $ do
+      off <- parsed [] [("HASKELL_AGENT_SANDBOX", "off")]
+      other <- parsed [] [("HASKELL_AGENT_SANDBOX", "0")]
+      assertEqual "off" Settings.Unsandboxed off.sandbox
+      assertEqual "other" Settings.Sandboxed other.sandbox
   ]

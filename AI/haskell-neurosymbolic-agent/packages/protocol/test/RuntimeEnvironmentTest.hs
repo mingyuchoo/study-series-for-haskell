@@ -63,4 +63,19 @@ tests =
             , ("OPENAI_API_KEY", "x")
             ]
         )
+  , testCase "the SSH agent socket is not handed to a runtime unless asked for" $ do
+      let offered = [("PATH", "/usr/bin"), ("SSH_AUTH_SOCK", "/run/agent")]
+          asked = offered <> [("HASKELL_AGENT_PASS_ENV", "SSH_AUTH_SOCK")]
+      assertEqual
+        "dropped"
+        [("PATH", "/usr/bin")]
+        (RuntimeEnvironment.prepare Provider.Antigravity "/profile" offered)
+      assertEqual
+        "passed on request"
+        offered
+        (RuntimeEnvironment.prepare Provider.Antigravity "/profile" asked)
+      assertEqual
+        "the same list serves checks"
+        [("PATH", "/usr/bin")]
+        (RuntimeEnvironment.reduced offered)
   ]

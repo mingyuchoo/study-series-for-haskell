@@ -68,7 +68,7 @@ describe = \case
   Interaction.PropertyApproval {claim, invocation, program} ->
     [ "Property test to run"
     , "  claim: " <> reveal claim
-    , "  runs as you, without a sandbox: " <> reveal invocation
+    , "  runs in the working directory: " <> reveal invocation
     , "  program:"
     ]
       <> map (("    " <>) . reveal) (Text.lines program)

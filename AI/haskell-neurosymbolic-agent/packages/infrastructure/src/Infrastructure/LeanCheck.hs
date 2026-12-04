@@ -189,12 +189,22 @@ confine
   -> [FilePath]
   -> FilePath
   -> [(String, String)]
-  -> IO (Launcher, Isolation)
+  -> IO (Either Error (Launcher, Isolation))
 confine settings binary visible cwd environment = case settings.sandbox of
-  Nothing -> pure (direct binary, Unconfined "sandboxing is turned off")
+  Nothing -> pure (Right (direct binary, Unconfined "sandboxing is turned off"))
   Just name -> Executable.resolve environment name >>= either (const missing) attempt
     where
-      missing = pure (direct binary, Unconfined (Text.pack name <> " was not found"))
+      refused reason =
+        Left
+          ( Error.VerifierFailed
+              ( Text.pack name
+                  <> " "
+                  <> reason
+                  <> ", and Lean is not run without a sandbox. Install bubblewrap, or set "
+                  <> "HASKELL_AGENT_SANDBOX=off to run it unconfined"
+              )
+          )
+      missing = pure (refused "was not found")
       attempt bubblewrap = do
         hidden <-
           filterM
@@ -203,8 +213,8 @@ confine settings binary visible cwd environment = case settings.sandbox of
         let launcher = confined bubblewrap hidden visible binary
         started <- exchange setupSeconds (command launcher cwd environment ["--version"]) ""
         pure $ case started of
-          Right (_, 0) -> (launcher, Confined)
-          _ -> (direct binary, Unconfined (Text.pack name <> " could not start a sandbox"))
+          Right (_, 0) -> Right (launcher, Confined)
+          _ -> refused "could not start a sandbox"
 
 data Workspace = Workspace
   { directory :: FilePath
@@ -276,7 +286,7 @@ prepare settings = runExceptT $ do
       libraries = maybe [] (.libraries) found
       environment = reduced <> searchPath libraries
       visible = fromMaybe (takeDirectory located) installed : libraries
-  (launcher, shield) <- lift (confine settings binary visible workDirectory environment)
+  (launcher, shield) <- ExceptT (confine settings binary visible workDirectory environment)
   let lean = LeanCheck {settings, launcher, workDirectory, environment, isolation = shield}
   ExceptT (load lean)
   pure lean

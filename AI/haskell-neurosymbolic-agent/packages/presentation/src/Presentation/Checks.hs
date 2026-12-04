@@ -131,7 +131,7 @@ setCheck model = \case
         ( "Project check: "
             <> ProjectCheck.toText command
             <> " · runs after a turn in which the agent may have changed files, and on /check."
-            <> " It runs as you, without a sandbox."
+            <> " It runs in a sandbox: no network, and only the working directory keeps what it writes."
         )
 
 runCheck :: Model -> (Model, [Action])
@@ -152,7 +152,7 @@ setRunner model = \case
         (inspected model (\current -> current {runner = Just chosen}))
         ( "Property tests run as: "
             <> PropertyTest.runnerText chosen
-            <> " · in the working directory, as you, without a sandbox, after you confirm each one."
+            <> " · in the working directory, in a sandbox without network access, after you confirm each one."
         )
 
 probe :: Model -> Text -> (Model, [Action])

@@ -18,7 +18,7 @@ import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
 probe :: FilePath -> Double -> Text -> IO (Either Error Run)
 probe cwd timeout program =
-  (PropertyTest.make ProjectCheck.Settings {cwd, timeout}).run
+  (PropertyTest.make ProjectCheck.Settings {cwd, timeout, sandbox = Nothing}).run
     (either (error . show) id (Property.admitRunner "sh sh"))
     (either (error . Text.unpack) id (Property.admitProgram program))
 

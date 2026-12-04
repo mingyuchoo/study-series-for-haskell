@@ -4,6 +4,7 @@ module Protocol.RuntimeEnvironment
   , passedPrefixes
   , passVariable
   , providedVariables
+  , reduced
   , prepare
   ) where
 
@@ -55,7 +56,6 @@ passedVariables =
   , "TEMP"
   , "DISPLAY"
   , "WAYLAND_DISPLAY"
-  , "SSH_AUTH_SOCK"
   , "HTTP_PROXY"
   , "HTTPS_PROXY"
   , "ALL_PROXY"
@@ -94,12 +94,16 @@ sameName :: Text -> Text -> Bool
 sameName left right = Text.toLower left == Text.toLower right
 
 prepare :: Provider -> Text -> [(Text, Text)] -> [(Text, Text)]
-prepare provider home inherited = filter kept inherited <> provided
+prepare provider home inherited = filter kept (reduced inherited) <> provided
   where
     provided = providedVariables provider home
     replaced = removedVariables provider <> map fst provided
+    kept (name, _) = not (any (sameName name) replaced)
+
+reduced :: [(Text, Text)] -> [(Text, Text)]
+reduced inherited = filter (allowed . fst) inherited
+  where
     passed = passedVariables <> requestedVariables inherited
     allowed name =
       any (sameName name) passed
         || any (`Text.isPrefixOf` Text.toUpper name) passedPrefixes
-    kept (name, _) = allowed name && not (any (sameName name) replaced)

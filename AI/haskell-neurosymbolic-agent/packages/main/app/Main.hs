@@ -282,6 +282,7 @@ leanSettings session = maybe standard located <$> session.settings.leanProject
     standard =
       (LeanCheck.defaultSettings session.root)
         { LeanCheck.executable = session.settings.leanExecutable
+        , LeanCheck.sandbox = sandboxProgram session
         }
     located project = LeanCheck.withProject project.directory project.imports standard
 
@@ -333,11 +334,26 @@ verifyClaim session cwd conversation claim =
               claim
         )
 
+sandboxProgram :: Session -> Maybe String
+sandboxProgram session = case session.settings.sandbox of
+  Settings.Sandboxed -> Just "bwrap"
+  Settings.Unsandboxed -> Nothing
+
+announceExposure :: Session -> IO ()
+announceExposure session = case session.settings.sandbox of
+  Settings.Sandboxed -> pure ()
+  Settings.Unsandboxed ->
+    session.post
+      ( App.AgentEvent
+          (Event.Status "This runs as you, without a sandbox (HASKELL_AGENT_SANDBOX=off).")
+      )
+
 checkSettings :: Session -> FilePath -> ProjectCheck.Settings
 checkSettings session cwd =
   ProjectCheck.Settings
     { cwd
     , timeout = fromMaybe ProjectCheck.defaultTimeout session.settings.checkTimeout
+    , sandbox = sandboxProgram session
     }
 
 takeTurn :: Session -> FilePath -> Conversation -> Text -> Command.Checking -> IO ()
@@ -398,6 +414,7 @@ act session cwd = \case
   App.SendRepair conversation composed checked ->
     takeTurn session cwd conversation composed checked >> pure Continue
   App.RunCheck command -> do
+    announceExposure session
     runOperation
       session
       ( CheckProject.run
@@ -408,6 +425,7 @@ act session cwd = \case
       (session.post . App.CheckFinished . void)
     pure Continue
   App.TestProperty conversation runner claim -> do
+    announceExposure session
     runOperation
       session
       ( withContext session cwd (Conversation.provider conversation) $ \context ->

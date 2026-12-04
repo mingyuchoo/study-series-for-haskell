@@ -188,16 +188,15 @@ tests =
         "missing"
         (Error.VerifierNotFound "./missing-lean.exe")
         (LeanCheck.isolation <$> result)
-  , testCase "a missing sandbox falls back to unconfined checks" $ do
+  , testCase "a missing sandbox refuses to run lean" $ do
       base <- settings "lean-unconfined"
-      lean <-
-        Support.ok <$> LeanCheck.prepare base {LeanCheck.sandbox = Just "./missing-bwrap.exe"}
-      assertEqual
-        "isolation"
-        (LeanCheck.Unconfined "./missing-bwrap.exe was not found")
-        (LeanCheck.isolation lean)
-      result <- Support.ok <$> check lean (holds "trivial")
-      assertEqual "verdict" Verdict.Verified {axioms = ["propext"]} (Policy.judge result)
+      result <- LeanCheck.prepare base {LeanCheck.sandbox = Just "./missing-bwrap.exe"}
+      assertBool
+        "refused"
+        ( Text.isInfixOf
+            "./missing-bwrap.exe was not found, and Lean is not run without a sandbox"
+            (Support.errorMessage (LeanCheck.isolation <$> result))
+        )
   , testCase "sandboxing that is turned off is reported" $ do
       lean <- prepared "lean-off"
       assertEqual

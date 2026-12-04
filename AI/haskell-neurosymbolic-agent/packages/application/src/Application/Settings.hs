@@ -1,5 +1,6 @@
 module Application.Settings
-  ( Settings (..)
+  ( Sandboxing (..)
+  , Settings (..)
   , LeanProject (..)
   , parse
   , executable
@@ -20,6 +21,11 @@ import Reasoning.Library (Library)
 import Reasoning.Library qualified as Library
 import Text.Read (readMaybe)
 
+data Sandboxing
+  = Sandboxed
+  | Unsandboxed
+  deriving stock (Eq, Show)
+
 data LeanProject = LeanProject
   { directory :: String
   , imports :: [Library]
@@ -33,6 +39,7 @@ data Settings = Settings
   , workers :: Maybe Int
   , checkTimeout :: Maybe Double
   , history :: Keeping
+  , sandbox :: Sandboxing
   , shell :: String
   , leanExecutable :: String
   , leanProject :: Either Error (Maybe LeanProject)
@@ -97,6 +104,7 @@ parse arguments environment = configured <$> requested arguments (setting "WORKD
             Just seconds | seconds > 0 -> Just seconds
             _ -> Nothing
         , history = keeping (environment (variable "HISTORY"))
+        , sandbox = sandboxing (environment (variable "SANDBOX"))
         , shell = fromMaybe "/bin/sh" (nonEmpty (environment "SHELL"))
         , leanExecutable = fromMaybe "lean" (setting "LEAN_EXECUTABLE")
         , leanProject = leanProject (setting "LEAN_PROJECT") (setting "LEAN_IMPORTS")
@@ -106,3 +114,8 @@ keeping :: Maybe String -> Keeping
 keeping chosen
   | chosen == Just "off" = Forgotten
   | otherwise = Kept
+
+sandboxing :: Maybe String -> Sandboxing
+sandboxing chosen
+  | chosen == Just "off" = Unsandboxed
+  | otherwise = Sandboxed

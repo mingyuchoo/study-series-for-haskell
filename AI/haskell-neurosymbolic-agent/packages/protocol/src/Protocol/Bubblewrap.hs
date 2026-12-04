@@ -3,6 +3,7 @@ module Protocol.Bubblewrap
   , candidates
   , workingDirectory
   , arguments
+  , workspace
   ) where
 
 import Data.Text (Text)
@@ -35,4 +36,25 @@ arguments confinement command rest =
     <> concatMap (\directory -> ["--tmpfs", directory]) confinement.hidden
     <> concatMap (\directory -> ["--ro-bind", directory, directory]) confinement.visible
     <> ["--chdir", workingDirectory, "--", command]
+    <> rest
+
+workspace :: Maybe Text -> Text -> Text -> [Text] -> [Text]
+workspace home directory command rest =
+  [ "--unshare-all"
+  , "--die-with-parent"
+  , "--new-session"
+  , "--ro-bind"
+  , "/"
+  , "/"
+  , "--dev"
+  , "/dev"
+  , "--proc"
+  , "/proc"
+  , "--tmpfs"
+  , "/tmp"
+  , "--tmpfs"
+  , "/run"
+  ]
+    <> maybe [] (\owned -> ["--overlay-src", owned, "--tmp-overlay", owned]) home
+    <> ["--bind", directory, directory, "--chdir", directory, "--", command]
     <> rest

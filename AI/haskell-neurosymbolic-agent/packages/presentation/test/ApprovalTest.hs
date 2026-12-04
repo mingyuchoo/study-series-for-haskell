@@ -72,7 +72,7 @@ tests =
         "property test"
         [ "Property test to run"
         , "  claim: mean is bounded"
-        , "  runs as you, without a sandbox: python3 haskell-agent-property.py"
+        , "  runs in the working directory: python3 haskell-agent-property.py"
         , "  program:"
         , "    import calc"
         , "    print(1)"
