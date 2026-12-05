@@ -140,16 +140,17 @@ numbered source = case Text.span isDigit source of
   _ -> Nothing
 
 location :: Text -> Maybe (Text, Text)
-location written = do
-  let (path, rest) = Text.break (== ':') written
-  after <- Text.stripPrefix ":" rest
-  line <- numbered after
-  let beyond = Text.drop (Text.length line) after
-      column = fromMaybe Text.empty (numbered beyond)
-      prefix = path <> ":" <> line <> column
-  if Text.null path || Text.any isSpace path || Text.all isDigit path
-    then Nothing
-    else Just (prefix, Text.drop (Text.length prefix) written)
+location written
+  | Text.null path || Text.any isSpace path || Text.all isDigit path = Nothing
+  | otherwise = do
+      after <- Text.stripPrefix ":" rest
+      line <- numbered after
+      let beyond = Text.drop (Text.length line) after
+          column = fromMaybe Text.empty (numbered beyond)
+          prefix = path <> ":" <> line <> column
+      Just (prefix, Text.drop (Text.length prefix) written)
+  where
+    (path, rest) = Text.break (== ':') written
 
 output :: Mark -> Text -> [Segment]
 output mark written = case (mark, changes written) of

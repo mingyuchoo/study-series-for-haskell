@@ -481,9 +481,12 @@ act session cwd = \case
   App.Quit -> pure Stop
 
 performAll :: Session -> App.Model -> [App.Action] -> IO Step
-performAll session model actions = do
-  steps <- traverse (perform session (Text.unpack model.directory)) actions
-  pure (if Stop `elem` steps then Stop else Continue)
+performAll session model actions =
+  combine <$> traverse (perform session (Text.unpack model.directory)) actions
+  where
+    combine steps
+      | Stop `elem` steps = Stop
+      | otherwise = Continue
 
 runUi :: Session -> FilePath -> Terminal -> TQueue App.Message -> IO ()
 runUi session directory terminal messages = do

@@ -168,9 +168,12 @@ installation located cwd environment = do
     Right (output, 0)
       | Just line <- find (not . JsonLine.isBlank) output -> do
           let directory = Text.unpack (Text.strip (decodeUtf8Lenient line))
-          found <- doesFileExist (directory </> "bin" </> "lean")
-          pure (if found then Just directory else Nothing)
+          select directory <$> doesFileExist (directory </> "bin" </> "lean")
     _ -> pure Nothing
+  where
+    select directory found
+      | found = Just directory
+      | otherwise = Nothing
 
 confined :: FilePath -> [FilePath] -> [FilePath] -> FilePath -> Launcher
 confined bubblewrap hidden visible binary =
@@ -240,11 +243,11 @@ workspace project = do
               Text.unpack
               (Lean.libraryDirectories (Text.pack directory) (map Text.pack packages))
           )
-      pure $
-        if null libraries || ':' `elem` directory
-          then Left (missing directory)
-          else Right Workspace {directory, libraries}
+      pure (admit directory libraries)
   where
+    admit directory libraries
+      | null libraries || ':' `elem` directory = Left (missing directory)
+      | otherwise = Right Workspace {directory, libraries}
     missing path =
       Error.VerifierFailed
         ("no built Lean libraries were found in " <> Text.pack path <> "; build that project first")
@@ -313,11 +316,12 @@ elaborate lean source = do
           (Lean.arguments lean.settings.memoryMegabytes)
       )
       (encodeUtf8 source)
-  pure $ do
-    (output, status) <- answered
-    if status `elem` [0, 1]
-      then traverse decodeLine (filter (not . JsonLine.isBlank) output)
-      else Left (Error.VerifierFailed ("Lean exited with status " <> Text.pack (show status)))
+  pure $ case answered of
+    Left failure -> Left failure
+    Right (output, status)
+      | status `elem` [0, 1] -> traverse decodeLine (filter (not . JsonLine.isBlank) output)
+      | otherwise ->
+          Left (Error.VerifierFailed ("Lean exited with status " <> Text.pack (show status)))
 
 check :: LeanCheck -> Inquiry -> IO (Either Error Report)
 check lean inquiry = do

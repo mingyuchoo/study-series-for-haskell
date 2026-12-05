@@ -101,13 +101,17 @@ confine settings environment = case settings.sandbox of
                 (map Text.pack arguments)
           )
     started <- lift (probe (wrapped bubblewrap ["--version"]))
-    if started
-      then pure wrapped
-      else ExceptT (pure (Left (refusal name "could not start a sandbox")))
+    verify name wrapped started
   where
+    verify name launcher started
+      | started = pure launcher
+      | otherwise = ExceptT (pure (Left (refusal name "could not start a sandbox")))
     existing = \case
-      Just path -> (\found -> if found then Just path else Nothing) <$> doesDirectoryExist path
+      Just path -> keep path <$> doesDirectoryExist path
       Nothing -> pure Nothing
+    keep path found
+      | found = Just path
+      | otherwise = Nothing
     probe (executable, arguments) = do
       ended <- Operation.run probeSeconds $ \scope -> runExceptT $ do
         process <-

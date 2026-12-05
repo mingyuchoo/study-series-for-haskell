@@ -346,13 +346,15 @@ parseCommand = \case
 parse :: Text -> Command
 parse line
   | Text.null text = Skip
-  | Just command <- Text.stripPrefix "!" text =
-      if Text.null (Text.strip command) then usage shell else Shell (Text.strip command)
+  | Just command <- Text.stripPrefix "!" text = shellCommand (Text.strip command)
   | "/" `Text.isPrefixOf` text =
       parseCommand (filter (not . Text.null) (Text.splitOn " " text))
   | otherwise = Send text
   where
     text = Text.strip line
+    shellCommand trimmed
+      | Text.null trimmed = usage shell
+      | otherwise = Shell trimmed
 
 entryLines :: Entry -> [Text]
 entryLines entry = ["  " <> entry.syntax, "      " <> entry.summary]

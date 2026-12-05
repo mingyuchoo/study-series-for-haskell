@@ -37,12 +37,11 @@ resolve base requested = do
   resolved <- try (canonicalizePath located)
   case resolved of
     Left (_ :: IOException) -> pure (Left (refusal located))
-    Right path -> do
-      exists <- doesDirectoryExist path
-      pure $
-        if exists
-          then Right (dropTrailingPathSeparator path)
-          else Left (refusal located)
+    Right path -> admit located path <$> doesDirectoryExist path
+  where
+    admit located path exists
+      | exists = Right (dropTrailingPathSeparator path)
+      | otherwise = Left (refusal located)
 
 subdirectories :: FilePath -> FilePath -> IO [FilePath]
 subdirectories base partial = do

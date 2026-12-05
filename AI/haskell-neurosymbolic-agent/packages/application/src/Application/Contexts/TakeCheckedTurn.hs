@@ -113,9 +113,8 @@ run asking agent verifier operator conversation text = do
     Right completion -> do
       let recorded = Conversation.record conversation text completion
           stated = Audit.assertions completion.text
-      (continued, found) <-
-        if asking && null stated
-          then elicit agent verifier operator recorded
-          else pure (recorded, stated)
+      (continued, found) <- case (asking, stated) of
+        (True, []) -> elicit agent verifier operator recorded
+        _ -> pure (recorded, stated)
       inspect verifier operator (length found) (zip [1 ..] found)
       pure (Right (continued, completion))
