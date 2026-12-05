@@ -83,13 +83,12 @@ detokenize llm tokenIds =
       unwords filtered
 
 forwardLLM :: LLM -> [Int] -> (LLM, Matrix Float)
-forwardLLM llm tokenIds =
-  if null tokenIds
-    then
+forwardLLM llm tokenIds
+  | null tokenIds =
       let vocabSz = vocabSize (llmVocab llm)
           emptyOutput = konst 0 (1, vocabSz)
        in (llm, emptyOutput)
-    else
+  | otherwise =
       let
         truncatedIds = take maxSeqLen tokenIds
         seqLen = length truncatedIds
@@ -129,40 +128,32 @@ predict :: LLM -> String -> String
 predict llm inputText
   | null inputText = ""
   | otherwise =
-      let
-        tokenIds = tokenize llm inputText
-       in
-        if null tokenIds
-          then ""
-          else
-            let
-              (llm', logits) = forwardLLM llm tokenIds
+      case tokenize llm inputText of
+        [] -> ""
+        tokenIds ->
+          let
+            (llm', logits) = forwardLLM llm tokenIds
 
-              probs = softmax logits
+            probs = softmax logits
 
-              predictedIds = greedyDecode probs
+            predictedIds = greedyDecode probs
 
-              outputText = detokenize llm' predictedIds
-             in
-              outputText
+            outputText = detokenize llm' predictedIds
+           in
+            outputText
 
 crossEntropyLoss :: Matrix Float -> [Int] -> Float
 crossEntropyLoss probs targets =
   let epsilon = 1e-15
       probRows = LA.toRows probs
-      losses =
-        zipWith
-          ( \row target ->
-              let probList = LA.toList row
-                  prob =
-                    if target >= 0 && target < length probList
-                      then probList !! target
-                      else epsilon
-                  stableProb = max prob epsilon
-               in -log stableProb
-          )
-          probRows
-          targets
+      rowLoss row target =
+        let probList = LA.toList row
+            prob
+              | target >= 0 && target < length probList = probList !! target
+              | otherwise = epsilon
+            stableProb = max prob epsilon
+         in -log stableProb
+      losses = zipWith rowLoss probRows targets
       totalLoss = sum losses
       avgLoss = totalLoss / fromIntegral (length targets)
    in avgLoss
@@ -174,13 +165,10 @@ computeGradients probs targets =
         zipWith
           ( \row target ->
               let rowList = LA.toList row
-                  gradList =
-                    zipWith
-                      ( \i p ->
-                          if i == target then p - 1.0 else p
-                      )
-                      [0 ..]
-                      rowList
+                  gradAt i p
+                    | i == target = p - 1.0
+                    | otherwise = p
+                  gradList = zipWith gradAt [0 ..] rowList
                in LA.fromList gradList
           )
           probRows
@@ -189,35 +177,34 @@ computeGradients probs targets =
 
 trainStep :: LLM -> String -> Float -> (LLM, Float)
 trainStep llm text lr =
-  let tokenIds = tokenize llm text
-   in if null tokenIds
-        then (llm, 0.0)
-        else
-          let
-            (llm', logits) = forwardLLM llm tokenIds
+  case tokenize llm text of
+    [] -> (llm, 0.0)
+    tokenIds ->
+      let
+        (llm', logits) = forwardLLM llm tokenIds
 
-            probs = softmax logits
+        probs = softmax logits
 
-            targets =
-              if length tokenIds > 1
-                then tail tokenIds
-                else tokenIds
+        targets =
+          case tokenIds of
+            (_ : rest@(_ : _)) -> rest
+            _ -> tokenIds
 
-            seqLen = min (rows probs) (length targets)
-            probs' = LA.takeRows seqLen probs
-            targets' = take seqLen targets
+        seqLen = min (rows probs) (length targets)
+        probs' = LA.takeRows seqLen probs
+        targets' = take seqLen targets
 
-            loss = crossEntropyLoss probs' targets'
+        loss = crossEntropyLoss probs' targets'
 
-            grads = computeGradients probs' targets'
+        grads = computeGradients probs' targets'
 
-            clippedGrads = clipGradients grads 5.0
+        clippedGrads = clipGradients grads 5.0
 
-            (updatedLayers, _) = foldr backwardLayer ([], clippedGrads) (llmNetwork llm')
+        (updatedLayers, _) = foldr backwardLayer ([], clippedGrads) (llmNetwork llm')
 
-            llm'' = llm' {llmNetwork = updatedLayers}
-           in
-            (llm'', loss)
+        llm'' = llm' {llmNetwork = updatedLayers}
+       in
+        (llm'', loss)
   where
     backwardLayer layer (accLayers, currentGrads) =
       let (layer', inputGrads) = backward layer currentGrads lr
@@ -232,7 +219,10 @@ train llm texts epochs lr = do
 
       (model', losses) <- foldM trainText (model, []) texts
 
-      let avgLoss = if null losses then 0.0 else sum losses / fromIntegral (length losses)
+      let avgLoss =
+            case losses of
+              [] -> 0.0
+              _ -> sum losses / fromIntegral (length losses)
       putStrLn $ "  Average Loss: " ++ show avgLoss
 
       return model'

@@ -31,11 +31,14 @@ initPositionalEmbeddings :: Int -> Int -> Matrix Float
 initPositionalEmbeddings maxSeq embDim =
   let positions = [0 .. maxSeq - 1]
       dims = [0 .. embDim - 1]
-      posEnc pos dim =
-        let angle = fromIntegral pos / (10000 ** (fromIntegral (2 * (dim `div` 2)) / fromIntegral embDim))
-         in if even dim then sin angle else cos angle
       values = [posEnc pos dim | pos <- positions, dim <- dims]
    in (maxSeq >< embDim) values
+  where
+    posEnc pos dim
+      | even dim = sin angle
+      | otherwise = cos angle
+      where
+        angle = fromIntegral pos / (10000 ** (fromIntegral (2 * (dim `div` 2)) / fromIntegral embDim))
 
 newEmbeddings :: Vocab -> IO Embeddings
 newEmbeddings vocab = do
@@ -96,18 +99,18 @@ instance Layer Embeddings where
 
           tokenGrads = konst 0 (vocabSz, embDim)
 
+          accumulateGrad tg (idx, gradRow)
+            | idx >= 0 && idx < vocabSz =
+                let rows' = LA.toRows tg
+                    currentRow = rows' !! idx
+                    updatedRow = currentRow + gradRow
+                    newRows = take idx rows' ++ [updatedRow] ++ drop (idx + 1) rows'
+                 in LA.fromRows newRows
+            | otherwise = tg
+
           tokenGrads' =
             foldl
-              ( \tg (idx, gradRow) ->
-                  if idx >= 0 && idx < vocabSz
-                    then
-                      let rows' = LA.toRows tg
-                          currentRow = rows' !! idx
-                          updatedRow = currentRow + gradRow
-                          newRows = take idx rows' ++ [updatedRow] ++ drop (idx + 1) rows'
-                       in LA.fromRows newRows
-                    else tg
-              )
+              accumulateGrad
               tokenGrads
               (zip tokenIds (LA.toRows grads))
 

@@ -73,8 +73,8 @@ l2Norm :: Matrix Float -> Float
 l2Norm m = sqrt $ sumElements $ cmap (** 2) m
 
 clipGradients :: Matrix Float -> Float -> Matrix Float
-clipGradients grads maxNorm =
-  let norm = l2Norm grads
-   in if norm > maxNorm
-        then LA.scale (maxNorm / norm) grads
-        else grads
+clipGradients grads maxNorm
+  | norm > maxNorm = LA.scale (maxNorm / norm) grads
+  | otherwise = grads
+  where
+    norm = l2Norm grads

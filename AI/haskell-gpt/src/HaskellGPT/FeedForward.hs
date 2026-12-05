@@ -60,7 +60,11 @@ relu :: Matrix Float -> Matrix Float
 relu = cmap (\x -> max 0 x)
 
 reluDerivative :: Matrix Float -> Matrix Float
-reluDerivative = cmap (\x -> if x > 0 then 1 else 0)
+reluDerivative = cmap deriv
+  where
+    deriv x
+      | x > 0 = 1
+      | otherwise = 0
 
 addBias :: Matrix Float -> Matrix Float -> Matrix Float
 addBias input bias =

@@ -76,7 +76,6 @@ loadFromCSV filePath = do
           return $ Right texts
   where
     extractFirstColumn :: V.Vector BL.ByteString -> String
-    extractFirstColumn row =
-      if V.null row
-        then ""
-        else T.unpack $ TE.decodeUtf8 $ BL.toStrict $ V.head row
+    extractFirstColumn row
+      | V.null row = ""
+      | otherwise = T.unpack $ TE.decodeUtf8 $ BL.toStrict $ V.head row
