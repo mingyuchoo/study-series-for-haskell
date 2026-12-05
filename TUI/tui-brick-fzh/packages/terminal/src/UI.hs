@@ -47,10 +47,10 @@ drawUI st = [ui]
     (termWidth, termHeight) = stTerminalSize st
     cfg = stConfig st
 
-    ui =
-      if isTerminalSizeSufficient (termWidth, termHeight)
-        then renderNormalUI st termWidth termHeight cfg
-        else renderWarningUI st
+    ui
+      | isTerminalSizeSufficient (termWidth, termHeight) =
+          renderNormalUI st termWidth termHeight cfg
+      | otherwise = renderWarningUI st
 
 renderNormalUI :: AppState -> Int -> Int -> AppConfig -> Widget Name
 renderNormalUI st termWidth termHeight cfg =

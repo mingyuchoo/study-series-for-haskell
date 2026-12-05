@@ -33,7 +33,9 @@ workflowPorts =
   WorkflowPorts
     { detectSource = attempt $ do
         terminal <- hIsTerminalDevice stdin
-        pure (if terminal then FileSystem "." else StandardInput)
+        pure $ case terminal of
+          True  -> FileSystem "."
+          False -> StandardInput
     , gatherInput = \source -> attempt $ case source of
         FileSystem root -> listFilesRecursive root
         StandardInput   -> map T.unpack . T.lines <$> TIO.getContents

@@ -33,10 +33,10 @@ listFilesWithIssues root = uncurry run (Discovery.startDiscovery root)
       result <- attempt $ do
         symbolic <- pathIsSymbolicLink path
         directory <- doesDirectoryExist path
-        pure $
-          if directory
-            then if symbolic then Discovery.SymbolicLink else Discovery.Directory
-            else Discovery.RegularFile
+        pure $ case (directory, symbolic) of
+          (True, True)  -> Discovery.SymbolicLink
+          (True, False) -> Discovery.Directory
+          (False, _)    -> Discovery.RegularFile
       pure (Discovery.PathInspected path result)
 
 attempt :: IO a -> IO (Either String a)

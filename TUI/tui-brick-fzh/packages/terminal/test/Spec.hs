@@ -165,7 +165,9 @@ spec = do
         files <- listFilesRecursive testDir
 
         dirExists <- doesDirectoryExist testDir
-        if dirExists then removeDirectoryRecursive testDir else return ()
+        case dirExists of
+          True  -> removeDirectoryRecursive testDir
+          False -> pure ()
 
         files `shouldBe` [testDir </> "src/Main.hs"]
 
