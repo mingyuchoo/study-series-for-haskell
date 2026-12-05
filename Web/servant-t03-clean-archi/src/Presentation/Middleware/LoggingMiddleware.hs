@@ -74,16 +74,17 @@ logResponseInfo res = do
 
 logBodyContent :: ByteString -> IO ()
 logBodyContent body = do
-  let logLine prefix value = putStrLn <| "  " <> prefix <> ": " <> value
   logLine "Body Length" <| show (BS.length body) <> " bytes"
-
-  if BS.null body
-    then logLine "Body" "<empty>"
-    else do
-      result <- try (pure $! TE.decodeUtf8 body) :: IO (Either SomeException Text)
-      case result of
-        Right text -> logLine "Body" <| T.unpack text
-        Left _     -> logLine "Body" "<binary data>"
+  logDecodedBody body
+  where
+    logLine prefix value = putStrLn <| "  " <> prefix <> ": " <> value
+    logDecodedBody content
+      | BS.null content = logLine "Body" "<empty>"
+      | otherwise = do
+          result <- try (pure $! TE.decodeUtf8 content) :: IO (Either SomeException Text)
+          case result of
+            Right text -> logLine "Body" <| T.unpack text
+            Left _     -> logLine "Body" "<binary data>"
 
 captureRequestBody :: Request -> IO (Request, ByteString)
 captureRequestBody req = do
@@ -103,9 +104,9 @@ readRequestBodyChunks = go []
     go :: [ByteString] -> Request -> IO [ByteString]
     go acc req = do
       chunk <- requestBody req
-      if BS.null chunk
-        then pure (reverse acc)
-        else go (chunk : acc) req
+      case BS.null chunk of
+        True  -> pure (reverse acc)
+        False -> go (chunk : acc) req
 
 getBodyChunk :: IORef [ByteString] -> IO ByteString
 getBodyChunk ref = do

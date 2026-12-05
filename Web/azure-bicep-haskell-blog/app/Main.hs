@@ -43,12 +43,12 @@ main = do
       hPutStrLn stderr ("설정 오류: " ++ err)
       exitFailure
     Right cfg -> do
-      if configInsecureKey cfg
-        then
+      case configInsecureKey cfg of
+        True ->
           hPutStrLn
             stderr
             "경고: ALLOW_INSECURE_SECRET 로 개발용 기본키를 사용 중입니다 — 프로덕션에서는 절대 사용하지 말고 PREVIEW_SECRET 를 설정하세요."
-        else pure ()
+        False -> pure ()
       pool <- newDbPool (configDatabaseUrl cfg)
       runMigrations pool
       sender <- resolveSender (configAcs cfg)

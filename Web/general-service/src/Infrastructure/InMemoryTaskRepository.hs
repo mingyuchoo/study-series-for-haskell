@@ -51,19 +51,20 @@ newInMemoryTaskRepository initialTasks = do
           Store _ outcomes <- readMVar store
           pure outcomes
       , createStoredOutcome = \input ->
-          modifyMVar store $ \(Store storedTasks outcomes) ->
-            let selectedTasks =
-                  filter (\task -> taskId task `elem` inputSourceTaskIds input) storedTasks
-             in if length selectedTasks /= length (inputSourceTaskIds input)
-                  then pure (Store storedTasks outcomes, Left TaskNotApproved)
-                  else case assembleOutcome (nextOutcomeId outcomes) input selectedTasks of
-                    Left err -> pure (Store storedTasks outcomes, Left err)
-                    Right outcome ->
-                      pure
-                        ( Store storedTasks (outcomes <> [outcome])
-                        , Right outcome
-                        )
+          modifyMVar store (pure . createOutcomeInStore input)
       }
+
+createOutcomeInStore :: OutcomeInput -> Store -> (Store, Either TaskError Outcome)
+createOutcomeInStore input store@(Store storedTasks outcomes)
+  | length selectedTasks /= length (inputSourceTaskIds input) =
+      (store, Left TaskNotApproved)
+  | otherwise =
+      case assembleOutcome (nextOutcomeId outcomes) input selectedTasks of
+        Left err      -> (store, Left err)
+        Right outcome -> (Store storedTasks (outcomes <> [outcome]), Right outcome)
+  where
+    selectedTasks =
+      filter (\task -> taskId task `elem` inputSourceTaskIds input) storedTasks
 
 nextId :: [TaskItem] -> Int
 nextId []    = 1

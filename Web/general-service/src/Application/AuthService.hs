@@ -59,10 +59,10 @@ login repository email password = do
   found <- Repository.findUserByEmail repository email
   case found of
     Nothing -> pure (Left InvalidCredentials)
-    Just user ->
-      if validatePassword (Text.encodeUtf8 (userPasswordHash user)) (Text.encodeUtf8 password)
-        then createSession repository (userProfile user)
-        else pure (Left InvalidCredentials)
+    Just user
+      | validatePassword (Text.encodeUtf8 (userPasswordHash user)) (Text.encodeUtf8 password) ->
+          createSession repository (userProfile user)
+      | otherwise -> pure (Left InvalidCredentials)
 
 currentUser :: UserRepository IO -> Text -> IO (Either AuthError UserProfile)
 currentUser repository token = do

@@ -77,9 +77,9 @@ authNav :: Viewer -> Html
 authNav (Just vi) =
   H.div ! A.class_ "auth-nav" $ do
     H.a ! A.href R.profile ! A.class_ "viewer" $ H.toHtml (viewerName vi)
-    H.form ! A.method "post" ! A.action R.logout $
-      H.button ! A.type_ "submit" ! A.class_ "btn btn-link" $
-        "로그아웃"
+    H.form ! A.method "post" ! A.action R.logout
+      $ H.button ! A.type_ "submit" ! A.class_ "btn btn-link"
+      $ "로그아웃"
 authNav Nothing =
   H.div ! A.class_ "auth-nav" $ do
     H.a ! A.href R.login ! A.class_ "btn btn-link" $ "로그인"
@@ -102,13 +102,13 @@ renderIndex :: Viewer -> [PostView] -> Int -> Bool -> Html
 renderIndex viewer posts page hasNext = layout viewer "Haskell Blog" $ do
   case viewer of
     Just _ ->
-      H.div ! A.class_ "toolbar" $
-        H.a ! A.href R.postsNew ! A.class_ "btn btn-primary" $
-          "새 글 작성"
+      H.div ! A.class_ "toolbar"
+        $ H.a ! A.href R.postsNew ! A.class_ "btn btn-primary"
+        $ "새 글 작성"
     Nothing -> mempty
-  if null posts
-    then H.p ! A.class_ "muted" $ "아직 작성된 글이 없습니다."
-    else do
+  case posts of
+    [] -> H.p ! A.class_ "muted" $ "아직 작성된 글이 없습니다."
+    _ -> do
       H.ul ! A.class_ "posts" $ mapM_ postItem posts
       pagination page hasNext
   where
@@ -124,13 +124,15 @@ renderIndex viewer posts page hasNext = layout viewer "Haskell Blog" $ do
 pagination :: Int -> Bool -> Html
 pagination page hasNext =
   H.nav ! A.class_ "pagination" $ do
-    if page > 1
-      then H.a ! A.class_ "btn btn-link" ! A.href (pageHref (page - 1)) $ "← 이전"
-      else mempty
-    if hasNext
-      then H.a ! A.class_ "btn btn-link" ! A.href (pageHref (page + 1)) $ "다음 →"
-      else mempty
+    prevLink
+    nextLink
   where
+    prevLink
+      | page > 1 = H.a ! A.class_ "btn btn-link" ! A.href (pageHref (page - 1)) $ "← 이전"
+      | otherwise = mempty
+    nextLink
+      | hasNext = H.a ! A.class_ "btn btn-link" ! A.href (pageHref (page + 1)) $ "다음 →"
+      | otherwise = mempty
     pageHref :: Int -> H.AttributeValue
     pageHref n = H.toValue (R.home <> "?page=" <> T.pack (show n) :: Text)
 
@@ -142,20 +144,22 @@ renderPost viewer pv@(PostView p _) = layout viewer (postTitle p) $ do
       authorLink pv
       H.toHtml (" · " <> formatCreated (postCreatedAt p))
     H.div ! A.class_ "body" $ renderOrg (postBody p)
-  if isOwner viewer pv
-    then H.div ! A.class_ "actions" $ do
-      H.a
-        ! A.href (R.postEditPath (postId p))
-        ! A.class_ "btn"
-        $ "수정"
-      H.form
-        ! A.method "post"
-        ! A.action (R.postDeletePath (postId p))
-        ! A.onsubmit "return confirm('정말 삭제하시겠습니까?')"
-        $ H.button ! A.type_ "submit" ! A.class_ "btn btn-danger"
-        $ "삭제"
-    else mempty
+  ownerActions
   H.p $ H.a ! A.href R.home ! A.class_ "backlink" $ "← 목록으로"
+  where
+    ownerActions
+      | isOwner viewer pv = H.div ! A.class_ "actions" $ do
+          H.a
+            ! A.href (R.postEditPath (postId p))
+            ! A.class_ "btn"
+            $ "수정"
+          H.form
+            ! A.method "post"
+            ! A.action (R.postDeletePath (postId p))
+            ! A.onsubmit "return confirm('정말 삭제하시겠습니까?')"
+            $ H.button ! A.type_ "submit" ! A.class_ "btn btn-danger"
+            $ "삭제"
+      | otherwise = mempty
 
 renderNewForm :: Viewer -> Text -> Text -> Html
 renderNewForm viewer titleVal bodyVal = layout viewer "새 글 작성" $ do
@@ -238,22 +242,24 @@ renderProfile viewer user posts editable mErr = layout viewer (userName user) $ 
   H.section ! A.class_ "profile" $ do
     H.h2 (H.toHtml (userName user))
     H.p ! A.class_ "meta" $ H.toHtml ("가입: " <> formatCreated (userCreatedAt user))
-    if T.null (T.strip (userBio user))
-      then H.p ! A.class_ "muted" $ "소개가 없습니다."
-      else H.p ! A.class_ "bio" $ H.toHtml (userBio user)
-    if editable
-      then do
-        errorNote mErr
-        profileEditForm user
-        passwordForm
-        themeForm (userTheme user)
-      else mempty
+    bioBlock
+    editBlock
   H.h3 "작성한 글"
-  if null posts
-    then H.p ! A.class_ "muted" $ "아직 작성한 글이 없습니다."
-    else H.ul ! A.class_ "posts" $ mapM_ postLink posts
+  case posts of
+    [] -> H.p ! A.class_ "muted" $ "아직 작성한 글이 없습니다."
+    _  -> H.ul ! A.class_ "posts" $ mapM_ postLink posts
   H.p $ H.a ! A.href R.home ! A.class_ "backlink" $ "← 목록으로"
   where
+    bioBlock
+      | T.null (T.strip (userBio user)) = H.p ! A.class_ "muted" $ "소개가 없습니다."
+      | otherwise = H.p ! A.class_ "bio" $ H.toHtml (userBio user)
+    editBlock
+      | editable = do
+          errorNote mErr
+          profileEditForm user
+          passwordForm
+          themeForm (userTheme user)
+      | otherwise = mempty
     postLink (PostView p _) = H.li $ do
       H.a ! A.href (R.postPath (postId p)) $
         H.toHtml (postTitle p)
@@ -273,9 +279,9 @@ profileEditForm user =
     H.div ! A.class_ "field" $ do
       H.label ! A.for "bio" $ "소개"
       H.textarea ! A.name "bio" ! A.id "bio" ! A.rows "4" $ H.toHtml (userBio user)
-    H.div ! A.class_ "actions" $
-      H.button ! A.type_ "submit" ! A.class_ "btn btn-primary" $
-        "프로필 저장"
+    H.div ! A.class_ "actions"
+      $ H.button ! A.type_ "submit" ! A.class_ "btn btn-primary"
+      $ "프로필 저장"
 
 passwordForm :: Html
 passwordForm =
@@ -307,9 +313,9 @@ passwordForm =
         ! A.required "required"
         ! customAttribute "minlength" "8"
         ! A.autocomplete "new-password"
-    H.div ! A.class_ "actions" $
-      H.button ! A.type_ "submit" ! A.class_ "btn btn-primary" $
-        "비밀번호 변경"
+    H.div ! A.class_ "actions"
+      $ H.button ! A.type_ "submit" ! A.class_ "btn btn-primary"
+      $ "비밀번호 변경"
 
 themeForm :: Theme -> Html
 themeForm current =
@@ -319,16 +325,20 @@ themeForm current =
     H.div ! A.class_ "field" $ do
       themeRadio "light" "라이트" (current == Light)
       themeRadio "dark" "다크" (current == Dark)
-    H.div ! A.class_ "actions" $
-      H.button ! A.type_ "submit" ! A.class_ "btn btn-primary" $
-        "테마 저장"
+    H.div ! A.class_ "actions"
+      $ H.button ! A.type_ "submit" ! A.class_ "btn btn-primary"
+      $ "테마 저장"
   where
     themeRadio :: H.AttributeValue -> Text -> Bool -> Html
     themeRadio val label checked =
       H.label ! A.class_ "theme-option" $ do
-        let radio = H.input ! A.type_ "radio" ! A.name "theme" ! A.value val
-        if checked then radio ! A.checked "checked" else radio
+        radioEl
         H.toHtml label
+      where
+        radio = H.input ! A.type_ "radio" ! A.name "theme" ! A.value val
+        radioEl
+          | checked = radio ! A.checked "checked"
+          | otherwise = radio
 
 renderSignup :: Viewer -> Maybe Text -> Html
 renderSignup viewer mErr = layout viewer "회원가입" $ do
@@ -371,9 +381,9 @@ renderVerify email mErr = layout Nothing "이메일 인증" $ do
         ! customAttribute "inputmode" "numeric"
         ! customAttribute "pattern" "[0-9]{6}"
         ! customAttribute "maxlength" "6"
-    H.div ! A.class_ "actions" $
-      H.button ! A.type_ "submit" ! A.class_ "btn btn-primary" $
-        "인증하고 가입 완료"
+    H.div ! A.class_ "actions"
+      $ H.button ! A.type_ "submit" ! A.class_ "btn btn-primary"
+      $ "인증하고 가입 완료"
   H.form ! A.method "post" ! A.action R.signupResend $ do
     H.input ! A.type_ "hidden" ! A.name "email" ! A.value (H.toValue email)
     H.button ! A.type_ "submit" ! A.class_ "btn btn-link" $ "코드 다시 보내기"

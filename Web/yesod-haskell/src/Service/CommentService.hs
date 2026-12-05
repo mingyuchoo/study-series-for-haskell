@@ -1,5 +1,5 @@
 module Service.CommentService
-  where
+where
 
 import Import
 
@@ -21,8 +21,8 @@ deleteCommentIfAuthorized commentId currentUserId = do
       mPost <- get (commentPostId comment)
       let isCommentAuthor = commentAuthorId comment == currentUserId
           isPostAuthor = maybe False (\p -> postAuthorId p == currentUserId) mPost
-      if isCommentAuthor || isPostAuthor
-        then do
+      case isCommentAuthor || isPostAuthor of
+        True -> do
           delete commentId
           return True
-        else return False
+        False -> return False

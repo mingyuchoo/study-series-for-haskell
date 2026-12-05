@@ -43,21 +43,25 @@ renderHomePage urls = renderHtml $
         H.input H.! A.type_ "submit" H.! A.value "Shorten URL" H.! A.style "padding: 5px 10px;"
       H.br
       H.h2 "Shortened URLs"
-      if M.null urls
-        then H.p "No URLs have been shortened yet."
-        else H.table $ do
+      case M.toList urls of
+        [] -> H.p "No URLs have been shortened yet."
+        urlEntries -> H.table $ do
           H.thead $ H.tr $ do
             H.th "ID"
             H.th "Original URL"
             H.th "Short URL"
             H.th "Created At"
           H.tbody $
-            for_ (M.toList urls) $ \(_, url) ->
+            for_ urlEntries $ \(_, url) ->
               H.tr $ do
                 H.td (H.toHtml $ urlId url)
                 H.td $
                   H.a H.! A.href (H.textValue $ originalUrl url) H.! A.target "_blank" $
-                    H.text $
-                      T.take 50 (originalUrl url) <> if T.length (originalUrl url) > 50 then "..." else ""
+                    H.text (truncateUrl (originalUrl url))
                 H.td $ H.a H.! A.href (H.textValue $ shortUrl url) $ H.text $ shortUrl url
                 H.td (H.text $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S" (createdAt url))
+
+truncateUrl :: T.Text -> T.Text
+truncateUrl url
+  | T.length url > 50 = T.take 50 url <> "..."
+  | otherwise = url

@@ -41,7 +41,7 @@ import Luck.Types.Common (MessageResp (..))
 import Luck.Web.Dto (userRowToDTO)
 import Luck.Web.Error (toServerError)
 
-verificationTtlSeconds :: Num a => a
+verificationTtlSeconds :: (Num a) => a
 verificationTtlSeconds = 15 * 60
 
 maxVerifyAttempts :: Int
@@ -103,13 +103,20 @@ signupVerifyH VerifyReq {..} = do
   now <- liftIO getCurrentTime
   let codeMismatch = vrCode row /= T.strip veCode
       expired = vrExpiresAt row < now
+      mismatchTag
+        | codeMismatch = " codeMismatch"
+        | otherwise = ""
+      expiredTag
+        | expired = " expired"
+        | otherwise = ""
   when (codeMismatch || expired) $ do
     liftIO $
       putStrLn
-        ("[VERIFY] reject for "
-           <> T.unpack email
-           <> (if codeMismatch then " codeMismatch" else "")
-           <> (if expired then " expired" else ""))
+        ( "[VERIFY] reject for "
+            <> T.unpack email
+            <> mismatchTag
+            <> expiredTag
+        )
     throwError (toServerError badCode)
   uid <- liftIO nextRandom
   admins <- cfgAdminEmails . envConfig <$> ask
@@ -117,7 +124,16 @@ signupVerifyH VerifyReq {..} = do
   inserted <-
     liftEither
       =<< runDB
-        (\p -> insertUser p uid (vrEmail row) (vrPasswordHash row) (vrDisplayName row) (agExplicit grant) (agFirstUserFallback grant))
+        ( \p ->
+            insertUser
+              p
+              uid
+              (vrEmail row)
+              (vrPasswordHash row)
+              (vrDisplayName row)
+              (agExplicit grant)
+              (agFirstUserFallback grant)
+        )
   runDB (\p -> deleteVerification p email)
   mkAuthResp inserted
 

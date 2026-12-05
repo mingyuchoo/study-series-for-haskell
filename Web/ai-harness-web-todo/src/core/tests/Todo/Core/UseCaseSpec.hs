@@ -1,10 +1,10 @@
-{-# LANGUAGE DerivingStrategies         #-}
+{-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings          #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Core.UseCaseSpec
-  ( spec
-  ) where
+module Todo.Core.UseCaseSpec (
+  spec,
+) where
 
 import Control.Monad.State.Strict (State, evalState, gets, modify')
 import Data.Map.Strict (Map)
@@ -16,31 +16,30 @@ import Todo.Core.Filter (SortOrder (..), emptyFilter)
 import Todo.Core.Gen (fixedNow)
 import Todo.Core.Repository (NewTodo (..), TodoRepository (..), emptyPatch, patchTitle)
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types
-  ( ListId (..)
-  , Priority (..)
-  , Status (..)
-  , Title (..)
-  , Todo (..)
-  , TodoId (..)
-  )
-import Todo.Core.UseCase
-  ( StatusChange (..)
-  , UseCaseError (..)
-  , addTodo
-  , archiveTodo
-  , completeTodo
-  , deleteTodo
-  , getTodo
-  , listTodos
-  , startTodo
-  , updateTodo
-  )
-
+import Todo.Core.Types (
+  ListId (..),
+  Priority (..),
+  Status (..),
+  Title (..),
+  Todo (..),
+  TodoId (..),
+ )
+import Todo.Core.UseCase (
+  StatusChange (..),
+  UseCaseError (..),
+  addTodo,
+  archiveTodo,
+  completeTodo,
+  deleteTodo,
+  getTodo,
+  listTodos,
+  startTodo,
+  updateTodo,
+ )
 
 data StoreState = StoreState
   { storeNextId :: Int
-  , storeTodos  :: Map Int Todo
+  , storeTodos :: Map Int Todo
   }
 
 newtype FakeStore a = FakeStore (State StoreState a)
@@ -81,11 +80,11 @@ instance TodoRepository FakeStore where
   replaceTodo todo = liftFake $ do
     let TodoId tid = todoId todo
     exists <- gets (Map.member tid . storeTodos)
-    if exists
-      then do
+    case exists of
+      True -> do
         modify' $ \s -> s{storeTodos = Map.insert tid todo (storeTodos s)}
         pure True
-      else pure False
+      False -> pure False
 
   removeTodo (TodoId tid) = liftFake $ do
     exists <- gets (Map.member tid . storeTodos)

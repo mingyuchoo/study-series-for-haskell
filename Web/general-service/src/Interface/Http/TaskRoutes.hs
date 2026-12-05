@@ -254,9 +254,9 @@ application repository userRepository request respond =
     ["api", "task", rawId] | requestMethod request == methodDelete ->
       withId rawId respond $ \identifier -> do
         wasDeleted <- TaskService.deleteTask repository identifier
-        if wasDeleted
-          then respond (responseLBS status204 [] "")
-          else respond notFound
+        case wasDeleted of
+          True  -> respond (responseLBS status204 [] "")
+          False -> respond notFound
     ["api", "outcome"] | requestMethod request == methodGet -> do
       outcomes <- TaskService.listOutcomes repository
       respond (json status200 (map outcomeToResponse outcomes))

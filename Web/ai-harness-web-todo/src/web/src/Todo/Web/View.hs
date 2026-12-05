@@ -1,15 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.View
-  ( deleteConfirmSection
-  , filterBar
-  , messageSection
-  , page
-  , priorityLabel
-  , statusLabel
-  , todoDetailSection
-  , todoListSection
-  ) where
+module Todo.Web.View (
+  deleteConfirmSection,
+  filterBar,
+  messageSection,
+  page,
+  priorityLabel,
+  statusLabel,
+  todoDetailSection,
+  todoListSection,
+) where
 
 import Data.Maybe (isNothing)
 import Data.Set (Set)
@@ -17,17 +17,17 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Lucid
-import Todo.Core.Types
-  ( ListId (..)
-  , Priority (..)
-  , Status (..)
-  , Tag (..)
-  , Title (..)
-  , Todo (..)
-  , TodoId (..)
-  , priorityName
-  , statusName
-  )
+import Todo.Core.Types (
+  ListId (..),
+  Priority (..),
+  Status (..),
+  Tag (..),
+  Title (..),
+  Todo (..),
+  TodoId (..),
+  priorityName,
+  statusName,
+ )
 
 page :: Text -> Html () -> Html ()
 page title body_' = doctypehtml_ $ do
@@ -73,16 +73,16 @@ studioWindow winTitle content =
 
 statusLabel :: Status -> Text
 statusLabel status = case status of
-  Pending    -> "대기"
+  Pending -> "대기"
   InProgress -> "진행 중"
-  Done       -> "완료"
-  Archived   -> "보관"
+  Done -> "완료"
+  Archived -> "보관"
 
 priorityLabel :: Priority -> Text
 priorityLabel priority = case priority of
-  Low    -> "낮음"
+  Low -> "낮음"
   Normal -> "보통"
-  High   -> "높음"
+  High -> "높음"
   Urgent -> "긴급"
 
 filterBar :: Maybe Status -> Bool -> Html ()
@@ -118,8 +118,11 @@ prioritySelect selected = select_ [name_ "priority", class_ "select-priority"] (
   option :: Priority -> Html ()
   option priority =
     let attributes = [value_ (priorityName priority)]
-        chosen = if priority == selected then (selected_ "selected" :) else id
      in option_ (chosen attributes) (toHtml (priorityLabel priority))
+   where
+    chosen
+      | priority == selected = (selected_ "selected" :)
+      | otherwise = id
 
 todoListSection :: Html () -> [Todo] -> Html ()
 todoListSection bar todos = do
@@ -129,20 +132,19 @@ todoListSection bar todos = do
     p_ [class_ "hero-subtitle"] "A dark-first, high-conviction task harness backed by SQLite and pure domain rules."
   studioWindow "NEW_TASK_ENTRY" createForm
   bar
-  studioWindow "TASKS_REGISTRY.table" $
-    if null todos
-      then p_ [class_ "empty"] "조건에 맞는 할 일이 없습니다."
-      else div_ [class_ "table-responsive"] $
-        table_ [class_ "task-table"] $ do
-          thead_ $
-            tr_ $ do
-              th_ "번호"
-              th_ "상태"
-              th_ "제목"
-              th_ "우선순위"
-              th_ "태그"
-              th_ "마감"
-          tbody_ (mapM_ todoRow todos)
+  studioWindow "TASKS_REGISTRY.table" $ case todos of
+    [] -> p_ [class_ "empty"] "조건에 맞는 할 일이 없습니다."
+    _ -> div_ [class_ "table-responsive"] $
+      table_ [class_ "task-table"] $ do
+        thead_ $
+          tr_ $ do
+            th_ "번호"
+            th_ "상태"
+            th_ "제목"
+            th_ "우선순위"
+            th_ "태그"
+            th_ "마감"
+        tbody_ (mapM_ todoRow todos)
 
 todoRow :: Todo -> Html ()
 todoRow todo = tr_ [class_ "task-row"] $ do
@@ -150,10 +152,9 @@ todoRow todo = tr_ [class_ "task-row"] $ do
   td_ [class_ "col-status"] (span_ [class_ ("status-badge status-" <> statusName (todoStatus todo))] (toHtml (statusLabel (todoStatus todo))))
   td_ [class_ "col-title"] (a_ [href_ (detailPath todo), class_ "task-link"] (toHtml (unTitle (todoTitle todo))))
   td_ [class_ "col-priority"] (span_ [class_ ("priority-badge priority-" <> priorityName (todoPriority todo))] (toHtml (priorityLabel (todoPriority todo))))
-  td_ [class_ "col-tags"] $
-    if Set.null (todoTags todo)
-      then span_ [class_ "tags-empty"] "-"
-      else div_ [class_ "tags-list"] $ mapM_ (span_ [class_ "tag-chip"] . toHtml . unTag) (Set.toAscList (todoTags todo))
+  td_ [class_ "col-tags"] $ case Set.toAscList (todoTags todo) of
+    [] -> span_ [class_ "tags-empty"] "-"
+    tags -> div_ [class_ "tags-list"] $ mapM_ (span_ [class_ "tag-chip"] . toHtml . unTag) tags
   td_ [class_ "col-due"] (span_ [class_ "mono-due"] (toHtml (dueText todo)))
 
 todoDetailSection :: [Status] -> Todo -> Html ()
@@ -239,7 +240,6 @@ messageSection message =
       p_ [class_ "actions"] $
         a_ [href_ "/", class_ "button-primary"] "목록으로"
 
-
 todoIdText :: Todo -> Text
 todoIdText = T.pack . show . unTodoId . todoId
 
@@ -256,7 +256,7 @@ tagsText tags
 
 dueText :: Todo -> Text
 dueText todo = case todoDueOn todo of
-  Nothing  -> "-"
+  Nothing -> "-"
   Just day -> T.pack (show day)
 
 dueValue :: Todo -> Text

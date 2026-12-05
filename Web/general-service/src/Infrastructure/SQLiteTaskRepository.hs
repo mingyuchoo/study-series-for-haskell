@@ -131,37 +131,44 @@ seedInitialTasks database tasks =
         execute
           connection
           "INSERT INTO app_metadata (key, value) VALUES ('seed.initial_tasks.v1', ?)"
-          (Only (if taskCount == 0 then ("inserted" :: Text) else "skipped"))
+          (Only (seedMarkerValue taskCount))
+
+seedMarkerValue :: Int -> Text
+seedMarkerValue 0 = "inserted"
+seedMarkerValue _ = "skipped"
 
 createOutcome :: Connection -> OutcomeInput -> IO (Either TaskError Outcome)
 createOutcome connection input = do
   storedTasks <- queryAllTasks connection
   let selectedTasks =
         filter (\task -> taskId task `elem` inputSourceTaskIds input) storedTasks
-  if length selectedTasks /= length (inputSourceTaskIds input)
-    then pure (Left TaskNotApproved)
-    else case assembleOutcome 0 input selectedTasks of
-      Left err -> pure (Left err)
-      Right candidate -> do
+  case assembleSelectedOutcome input selectedTasks of
+    Left err -> pure (Left err)
+    Right candidate -> do
+      execute
+        connection
+        "INSERT INTO outcomes (description, outcome_owner, status) VALUES (?, ?, ?)"
+        ( outcomeDescription candidate
+        , unwrapOutcomeOwner (outcomeOwner candidate)
+        , enumText (outcomeStatus candidate)
+        )
+      identifier <- fromIntegral <$> lastInsertRowId connection
+      forM_ (zip [0 :: Int ..] (sourceTaskIds candidate)) $ \(position, sourceId) ->
         execute
           connection
-          "INSERT INTO outcomes (description, outcome_owner, status) VALUES (?, ?, ?)"
-          ( outcomeDescription candidate
-          , unwrapOutcomeOwner (outcomeOwner candidate)
-          , enumText (outcomeStatus candidate)
-          )
-        identifier <- fromIntegral <$> lastInsertRowId connection
-        forM_ (zip [0 :: Int ..] (sourceTaskIds candidate)) $ \(position, sourceId) ->
-          execute
-            connection
-            "INSERT INTO outcome_task_ids (outcome_id, position, task_id) VALUES (?, ?, ?)"
-            (identifier, position, sourceId)
-        forM_ (zip [0 :: Int ..] (outcomeResults candidate)) $ \(position, result) ->
-          execute
-            connection
-            "INSERT INTO outcome_results (outcome_id, position, result) VALUES (?, ?, ?)"
-            (identifier, position, result)
-        pure (Right candidate {outcomeId = identifier})
+          "INSERT INTO outcome_task_ids (outcome_id, position, task_id) VALUES (?, ?, ?)"
+          (identifier, position, sourceId)
+      forM_ (zip [0 :: Int ..] (outcomeResults candidate)) $ \(position, result) ->
+        execute
+          connection
+          "INSERT INTO outcome_results (outcome_id, position, result) VALUES (?, ?, ?)"
+          (identifier, position, result)
+      pure (Right candidate {outcomeId = identifier})
+  where
+    assembleSelectedOutcome :: OutcomeInput -> [TaskItem] -> Either TaskError Outcome
+    assembleSelectedOutcome outcomeInput selected
+      | length selected /= length (inputSourceTaskIds outcomeInput) = Left TaskNotApproved
+      | otherwise = assembleOutcome 0 outcomeInput selected
 
 queryAllTasks :: Connection -> IO [TaskItem]
 queryAllTasks connection = map fromTaskRow <$> query_ connection taskSelectAll

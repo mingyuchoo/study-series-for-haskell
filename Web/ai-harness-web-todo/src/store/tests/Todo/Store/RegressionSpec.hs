@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Store.RegressionSpec
-  ( spec
-  ) where
+module Todo.Store.RegressionSpec (
+  spec,
+) where
 
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
@@ -132,7 +132,9 @@ spec = describe "INC-2026-001 회귀" $ do
       remaining <- newIORef (3 :: Int)
       value <- withBusyRetry $ do
         left <- atomicModifyIORef' remaining (\n -> (max 0 (n - 1), n))
-        if left > 0 then throwIO (busyError "database is locked") else pure "성공"
+        case left > 0 of
+          True -> throwIO (busyError "database is locked")
+          False -> pure "성공"
       value `shouldBe` ("성공" :: String)
       readIORef remaining >>= (`shouldBe` 0)
 
@@ -140,9 +142,9 @@ spec = describe "INC-2026-001 회귀" $ do
       tried <- newIORef (2 :: Int)
       value <- withBusyRetry $ do
         left <- atomicModifyIORef' tried (\n -> (max 0 (n - 1), n))
-        if left > 0
-          then throwIO ((busyError "table is locked"){sqlError = ErrorLocked})
-          else pure ("성공" :: String)
+        case left > 0 of
+          True -> throwIO ((busyError "table is locked"){sqlError = ErrorLocked})
+          False -> pure ("성공" :: String)
       value `shouldBe` "성공"
 
     it "다른 오류는 재시도하지 않고 그대로 올린다" $ do

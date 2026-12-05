@@ -40,7 +40,6 @@ lookupUser = pure . Just . sampleUser
 securityTests :: Test
 securityTests = TestList [articleTests, sessionTests, passwordTests, secretTests, checkCodeTests]
 
-
 articleTests :: Test
 articleTests =
   TestList
@@ -80,7 +79,6 @@ articleTests =
           (articleTitle <$> verifyPreviewed "other" NewTarget "t" "b" sig)
     ]
 
-
 resolvedId :: Maybe AuthUser -> Maybe Int
 resolvedId = fmap (userId . authedUser)
 
@@ -97,7 +95,13 @@ sessionTests =
         assertEqual "expired" Nothing (resolvedId mAuth)
     , TestLabel "변조된 쿠키는 복원되지 않는다" . TestCase $ do
         let val = makeSessionValue "k" 42 (mkTime 2030 1 1)
-            tampered = T.snoc (T.init val) (if T.last val == '0' then '1' else '0')
+            tampered =
+              T.snoc
+                (T.init val)
+                ( case T.last val of
+                    '0' -> '1'
+                    _   -> '0'
+                )
         mAuth <- resolveSession "k" (mkTime 2026 6 20) lookupUser tampered
         assertEqual "tampered" Nothing (resolvedId mAuth)
     , TestLabel "다른 키로는 세션이 복원되지 않는다" . TestCase $ do
@@ -105,7 +109,6 @@ sessionTests =
         mAuth <- resolveSession "other" (mkTime 2026 6 20) lookupUser val
         assertEqual "wrong key" Nothing (resolvedId mAuth)
     ]
-
 
 passwordTests :: Test
 passwordTests =
@@ -115,7 +118,6 @@ passwordTests =
         assertBool "match" (verifyPassword "secret12" h)
         assertBool "mismatch" (not (verifyPassword "wrong-pw" h))
     ]
-
 
 secretTests :: Test
 secretTests =
@@ -129,7 +131,6 @@ secretTests =
           (tokenKey (deriveKeys "master"))
         assertBool "master matters" (tokenKey (deriveKeys "a") /= tokenKey (deriveKeys "b"))
     ]
-
 
 pendingWith :: UTCTime -> Int -> PendingSignup
 pendingWith expires attempts = PendingSignup "a@b.com" "Alice" "pwhash" "CODEHASH" expires attempts

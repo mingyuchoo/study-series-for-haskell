@@ -37,11 +37,12 @@ authView model =
                 ]
             , h2 []
                 [ text
-                    (if model.authMode == SignIn then
-                        "다시 만나서 반갑습니다"
+                    (case model.authMode of
+                        SignIn ->
+                            "다시 만나서 반갑습니다"
 
-                     else
-                        "계정을 만들어 시작하세요"
+                        SignUp ->
+                            "계정을 만들어 시작하세요"
                     )
                 ]
             , p [ class "auth-copy" ] [ text "업무 보드를 사용하려면 로그인해 주세요." ]
@@ -55,15 +56,16 @@ authView model =
                     , input [ id "auth-email", type_ "email", value model.authEmail, placeholder "name@example.com", onInput EditAuthEmail ] []
                     ]
                  ]
-                    ++ (if model.authMode == SignUp then
-                            [ div [ class "field" ]
-                                [ label [ for "auth-display-name" ] [ text "표시 이름" ]
-                                , input [ id "auth-display-name", value model.authDisplayName, placeholder "보드에 표시할 이름", onInput EditAuthDisplayName ] []
+                    ++ (case model.authMode of
+                            SignUp ->
+                                [ div [ class "field" ]
+                                    [ label [ for "auth-display-name" ] [ text "표시 이름" ]
+                                    , input [ id "auth-display-name", value model.authDisplayName, placeholder "보드에 표시할 이름", onInput EditAuthDisplayName ] []
+                                    ]
                                 ]
-                            ]
 
-                        else
-                            []
+                            SignIn ->
+                                []
                        )
                     ++ [ div [ class "field" ]
                             [ label [ for "auth-password" ] [ text "비밀번호" ]
@@ -73,11 +75,12 @@ authView model =
                 )
             , button [ class "button primary auth-submit", type_ "button", disabled model.loading, onClick SubmitAuthentication ]
                 [ text
-                    (if model.authMode == SignIn then
-                        "로그인"
+                    (case model.authMode of
+                        SignIn ->
+                            "로그인"
 
-                     else
-                        "회원가입하고 시작하기"
+                        SignUp ->
+                            "회원가입하고 시작하기"
                     )
                 ]
             , p [ class "auth-footnote" ] [ text "개발용 계정은 이 서버가 실행되는 동안에만 유지됩니다." ]
@@ -88,11 +91,12 @@ authView model =
 authTabClass : Bool -> String
 authTabClass active =
     "auth-tab"
-        ++ (if active then
-                " is-active"
+        ++ (case active of
+                True ->
+                    " is-active"
 
-            else
-                ""
+                False ->
+                    ""
            )
 
 
@@ -154,53 +158,53 @@ toastView model =
 
 editorView : Model -> Html Msg
 editorView model =
-    if model.editorOpen then
-        div [ class "detail-layer editor-layer" ]
-            [ div [ class "detail-backdrop", onClick CloseEditor ] []
-            , aside
-                [ class "detail-panel editor-panel"
-                , attribute "role" "dialog"
-                , attribute "aria-modal" "true"
-                , attribute "aria-label"
-                    (if model.editing /= Nothing then
-                        "업무 수정"
+    case model.editorOpen of
+        True ->
+            div [ class "detail-layer editor-layer" ]
+                [ div [ class "detail-backdrop", onClick CloseEditor ] []
+                , aside
+                    [ class "detail-panel editor-panel"
+                    , attribute "role" "dialog"
+                    , attribute "aria-modal" "true"
+                    , attribute "aria-label"
+                        (case model.editing of
+                            Just _ ->
+                                "업무 수정"
 
-                     else
-                        "새 업무 등록"
-                    )
+                            Nothing ->
+                                "새 업무 등록"
+                        )
+                    ]
+                    [ formView model ]
                 ]
-                [ formView model ]
-            ]
 
-    else
-        text ""
+        False ->
+            text ""
 
 
 formView : Model -> Html Msg
 formView model =
-    let
-        isEditing =
-            model.editing /= Nothing
-    in
     div [ class "card editor" ]
         [ div [ class "section-heading" ]
             [ div []
                 [ h2 []
                     [ text
-                        (if isEditing then
-                            "업무 수정"
+                        (case model.editing of
+                            Just _ ->
+                                "업무 수정"
 
-                         else
-                            "새 업무 등록"
+                            Nothing ->
+                                "새 업무 등록"
                         )
                     ]
                 , span []
                     [ text
-                        (if isEditing then
-                            "변경 내용을 저장하세요"
+                        (case model.editing of
+                            Just _ ->
+                                "변경 내용을 저장하세요"
 
-                         else
-                            "업무를 흐름에 추가하세요"
+                            Nothing ->
+                                "업무를 흐름에 추가하세요"
                         )
                     ]
                 ]
@@ -224,25 +228,27 @@ formView model =
             , div
                 [ class
                     ("field title-field"
-                        ++ (if isEditing then
-                                ""
+                        ++ (case model.editing of
+                                Just _ ->
+                                    ""
 
-                            else
-                                " full-width"
+                                Nothing ->
+                                    " full-width"
                            )
                     )
                 ]
                 [ label [ for "title" ] [ text "업무 제목" ]
                 , input [ id "title", value model.draft.title, placeholder "예: 2026년 4분기 계약 갱신", onInput EditTitle ] []
                 ]
-            , if isEditing then
-                div [ class "field" ]
-                    [ label [ for "status" ] [ text "현재 상태" ]
-                    , select [ id "status", onInput EditStatus ] (List.map (statusOption model.draft.status) Task.allStatuses)
-                    ]
+            , case model.editing of
+                Just _ ->
+                    div [ class "field" ]
+                        [ label [ for "status" ] [ text "현재 상태" ]
+                        , select [ id "status", onInput EditStatus ] (List.map (statusOption model.draft.status) Task.allStatuses)
+                        ]
 
-              else
-                text ""
+                Nothing ->
+                    text ""
             , div [ class "field description-field" ]
                 [ label [ for "expected-result" ] [ text "기대 결과물" ]
                 , textarea [ id "expected-result", value model.draft.expectedResult, placeholder "Outcome Owner가 원하는 결과물을 정의하세요.", onInput EditExpectedResult ] []
@@ -261,18 +267,20 @@ formView model =
                 ]
             ]
         , div [ class "actions" ]
-            [ if isEditing then
-                button [ class "button secondary", type_ "button", onClick CancelEdit ] [ text "취소" ]
+            [ case model.editing of
+                Just _ ->
+                    button [ class "button secondary", type_ "button", onClick CancelEdit ] [ text "취소" ]
 
-              else
-                text ""
+                Nothing ->
+                    text ""
             , button [ class "button primary", type_ "button", disabled model.loading, onClick SubmitTask ]
                 [ text
-                    (if isEditing then
-                        "변경 저장"
+                    (case model.editing of
+                        Just _ ->
+                            "변경 저장"
 
-                     else
-                        "업무 등록"
+                        Nothing ->
+                            "업무 등록"
                     )
                 ]
             ]
@@ -320,11 +328,12 @@ kanbanBoard model =
             [ h3 [] [ text "진행 상태 스윔레인" ]
             , p [] [ text "카드를 원하는 상태로 끌어 옮겨 도메인 진행 상태를 변경하세요." ]
             ]
-        , if model.loading && List.isEmpty model.tasks then
-            p [ class "empty board-empty" ] [ text "업무를 불러오는 중입니다…" ]
+        , case ( model.loading, model.tasks ) of
+            ( True, [] ) ->
+                p [ class "empty board-empty" ] [ text "업무를 불러오는 중입니다…" ]
 
-          else
-            div [ class "kanban-board" ] (List.map (kanbanColumn model) Task.allStatuses)
+            _ ->
+                div [ class "kanban-board" ] (List.map (kanbanColumn model) Task.allStatuses)
         ]
 
 
@@ -335,11 +344,12 @@ kanbanColumn model taskStatus =
             List.filter (\task -> task.status == taskStatus) model.tasks
 
         dropTargetClass =
-            if model.dropTarget == Just taskStatus then
-                " is-drop-target"
+            case model.dropTarget == Just taskStatus of
+                True ->
+                    " is-drop-target"
 
-            else
-                ""
+                False ->
+                    ""
     in
     div
         [ class ("kanban-column " ++ Task.statusClass taskStatus ++ dropTargetClass)
@@ -351,11 +361,12 @@ kanbanColumn model taskStatus =
             , span [ class "column-count" ] [ text (String.fromInt (List.length statusTasks)) ]
             ]
         , div [ class "kanban-cards" ]
-            (if List.isEmpty statusTasks then
-                [ div [ class "column-empty" ] [ text "등록된 업무가 없습니다" ] ]
+            (case statusTasks of
+                [] ->
+                    [ div [ class "column-empty" ] [ text "등록된 업무가 없습니다" ] ]
 
-             else
-                List.map (taskCard model) statusTasks
+                _ ->
+                    List.map (taskCard model) statusTasks
             )
         ]
 
@@ -365,25 +376,28 @@ taskCard model task =
     div
         [ class
             ("task-card"
-                ++ (if model.draggedTaskId == Just task.taskId then
-                        " is-dragging"
+                ++ (case model.draggedTaskId == Just task.taskId of
+                        True ->
+                            " is-dragging"
 
-                    else
-                        ""
+                        False ->
+                            ""
                    )
-                ++ (if model.selectedTaskId == Just task.taskId then
-                        " is-selected"
+                ++ (case model.selectedTaskId == Just task.taskId of
+                        True ->
+                            " is-selected"
 
-                    else
-                        ""
+                        False ->
+                            ""
                    )
             )
         , attribute "draggable"
-            (if model.loading then
-                "false"
+            (case model.loading of
+                True ->
+                    "false"
 
-             else
-                "true"
+                False ->
+                    "true"
             )
         , on "dragstart" (Decode.succeed (DragStarted task.taskId))
         , on "dragend" (Decode.succeed DragEnded)
@@ -403,11 +417,12 @@ taskCard model task =
             ]
         , p [ class "task-summary" ]
             [ text
-                (if task.description == "" then
-                    "등록된 설명이 없습니다."
+                (case task.description of
+                    "" ->
+                        "등록된 설명이 없습니다."
 
-                 else
-                    task.description
+                    description ->
+                        description
                 )
             ]
         , p [ class "card-owner" ]
@@ -429,11 +444,15 @@ onEnterKey message =
         (Decode.field "key" Decode.string
             |> Decode.andThen
                 (\key ->
-                    if key == "Enter" || key == " " then
-                        Decode.succeed message
+                    case key of
+                        "Enter" ->
+                            Decode.succeed message
 
-                    else
-                        Decode.fail "ignored"
+                        " " ->
+                            Decode.succeed message
+
+                        _ ->
+                            Decode.fail "ignored"
                 )
         )
 
@@ -504,67 +523,69 @@ detailSection heading body =
 
 nonEmpty : String -> String -> String
 nonEmpty fallback raw =
-    if String.trim raw == "" then
-        fallback
+    case String.trim raw of
+        "" ->
+            fallback
 
-    else
-        raw
+        _ ->
+            raw
 
 
 workflowSection : Model -> Task -> Html Msg
 workflowSection model task =
-    if Task.canSubmitResult task then
-        div [ class "detail-section workflow-section" ]
-            [ h3 [] [ text "결과물 제출" ]
-            , p [ class "workflow-hint" ] [ text ("Task Owner " ++ task.taskOwner ++ " 명의로 제출합니다. 제출하면 업무가 제출됨 상태로 이동합니다.") ]
-            , textarea
-                [ id "submission"
-                , value model.submissionDraft
-                , placeholder "기대 결과물에 맞춰 완료한 결과물을 적어 주세요."
-                , onInput EditSubmission
+    case ( Task.canSubmitResult task, Task.canReviewResult task ) of
+        ( True, _ ) ->
+            div [ class "detail-section workflow-section" ]
+                [ h3 [] [ text "결과물 제출" ]
+                , p [ class "workflow-hint" ] [ text ("Task Owner " ++ task.taskOwner ++ " 명의로 제출합니다. 제출하면 업무가 제출됨 상태로 이동합니다.") ]
+                , textarea
+                    [ id "submission"
+                    , value model.submissionDraft
+                    , placeholder "기대 결과물에 맞춰 완료한 결과물을 적어 주세요."
+                    , onInput EditSubmission
+                    ]
+                    []
+                , div [ class "workflow-actions" ]
+                    [ button [ class "button primary", type_ "button", disabled model.loading, onClick (SubmitResult task.taskId) ] [ text "결과물 제출" ] ]
                 ]
-                []
-            , div [ class "workflow-actions" ]
-                [ button [ class "button primary", type_ "button", disabled model.loading, onClick (SubmitResult task.taskId) ] [ text "결과물 제출" ] ]
-            ]
 
-    else if Task.canReviewResult task then
-        div [ class "detail-section workflow-section" ]
-            [ h3 [] [ text "결과물 리뷰" ]
-            , p [ class "workflow-hint" ] [ text ("Outcome Owner " ++ task.outcomeOwner ++ " 명의로 처리합니다. 승인하면 승인됨, 수정 요청하면 검토 완료 상태로 이동합니다.") ]
-            , textarea
-                [ id "review-comment"
-                , value model.reviewDraft
-                , placeholder "리뷰 코멘트 (선택)"
-                , onInput EditReviewComment
+        ( False, True ) ->
+            div [ class "detail-section workflow-section" ]
+                [ h3 [] [ text "결과물 리뷰" ]
+                , p [ class "workflow-hint" ] [ text ("Outcome Owner " ++ task.outcomeOwner ++ " 명의로 처리합니다. 승인하면 승인됨, 수정 요청하면 검토 완료 상태로 이동합니다.") ]
+                , textarea
+                    [ id "review-comment"
+                    , value model.reviewDraft
+                    , placeholder "리뷰 코멘트 (선택)"
+                    , onInput EditReviewComment
+                    ]
+                    []
+                , div [ class "workflow-actions" ]
+                    [ button [ class "button secondary", type_ "button", disabled model.loading, onClick (RequestRevision task.taskId) ] [ text "수정 요청" ]
+                    , button [ class "button primary", type_ "button", disabled model.loading, onClick (ApproveResult task.taskId) ] [ text "승인" ]
+                    ]
                 ]
-                []
-            , div [ class "workflow-actions" ]
-                [ button [ class "button secondary", type_ "button", disabled model.loading, onClick (RequestRevision task.taskId) ] [ text "수정 요청" ]
-                , button [ class "button primary", type_ "button", disabled model.loading, onClick (ApproveResult task.taskId) ] [ text "승인" ]
+
+        ( False, False ) ->
+            div [ class "detail-section workflow-section" ]
+                [ h3 [] [ text "다음 단계" ]
+                , p [ class "workflow-hint" ]
+                    [ text
+                        (case task.status of
+                            Task.Submitted ->
+                                "제출된 결과물이 없어 리뷰할 수 없습니다. 초안 또는 검토 완료 컬럼으로 되돌린 뒤 결과물을 제출해 주세요."
+
+                            Task.Approved ->
+                                "승인이 완료되었습니다. 이 결과물은 Outcome에 반영할 수 있습니다."
+
+                            Task.Effective ->
+                                "효력이 발생한 업무입니다."
+
+                            _ ->
+                                "진행할 수 있는 동작이 없습니다."
+                        )
+                    ]
                 ]
-            ]
-
-    else
-        div [ class "detail-section workflow-section" ]
-            [ h3 [] [ text "다음 단계" ]
-            , p [ class "workflow-hint" ]
-                [ text
-                    (case task.status of
-                        Task.Submitted ->
-                            "제출된 결과물이 없어 리뷰할 수 없습니다. 초안 또는 검토 완료 컬럼으로 되돌린 뒤 결과물을 제출해 주세요."
-
-                        Task.Approved ->
-                            "승인이 완료되었습니다. 이 결과물은 Outcome에 반영할 수 있습니다."
-
-                        Task.Effective ->
-                            "효력이 발생한 업무입니다."
-
-                        _ ->
-                            "진행할 수 있는 동작이 없습니다."
-                    )
-                ]
-            ]
 
 
 statusOption : Status -> Status -> Html Msg
@@ -586,11 +607,12 @@ prioritySummary tasks =
                     , span [ class "priority-summary-count" ] [ text (String.fromInt (List.length quadrantTasks)) ]
                     ]
                 , div [ class "priority-task-list" ]
-                    (if List.isEmpty quadrantTasks then
-                        [ p [ class "priority-empty" ] [ text "배치된 업무가 없습니다" ] ]
+                    (case quadrantTasks of
+                        [] ->
+                            [ p [ class "priority-empty" ] [ text "배치된 업무가 없습니다" ] ]
 
-                     else
-                        List.map priorityTaskCard quadrantTasks
+                        _ ->
+                            List.map priorityTaskCard quadrantTasks
                     )
                 ]
     in

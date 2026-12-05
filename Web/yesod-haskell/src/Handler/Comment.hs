@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handler.Comment
-  where
+where
 
 import Import
 import Service.CommentService
@@ -22,7 +22,7 @@ postCommentDeleteR commentId = do
     Nothing -> notFound
     Just comment -> do
       deleted <- runDB $ deleteCommentIfAuthorized commentId uid
-      if deleted
-        then setMessage "댓글이 삭제되었습니다."
-        else permissionDenied "댓글을 삭제할 권한이 없습니다."
+      case deleted of
+        True -> setMessage "댓글이 삭제되었습니다."
+        False -> permissionDenied "댓글을 삭제할 권한이 없습니다."
       redirect (PostDetailR (commentPostId comment))

@@ -175,23 +175,25 @@ update msg model =
             ( { model | authPassword = password }, [] )
 
         SubmitAuthentication ->
-            if String.trim model.authEmail == "" || String.trim model.authPassword == "" then
-                showNotice "이메일과 비밀번호를 입력해 주세요." model
+            let
+                email =
+                    String.trim model.authEmail
 
-            else if model.authMode == SignUp && String.trim model.authDisplayName == "" then
-                showNotice "표시 이름을 입력해 주세요." model
+                displayName =
+                    String.trim model.authDisplayName
+            in
+            case ( email == "" || String.trim model.authPassword == "", model.authMode, displayName ) of
+                ( True, _, _ ) ->
+                    showNotice "이메일과 비밀번호를 입력해 주세요." model
 
-            else
-                let
-                    effect =
-                        case model.authMode of
-                            SignIn ->
-                                Login (String.trim model.authEmail) model.authPassword
+                ( False, SignUp, "" ) ->
+                    showNotice "표시 이름을 입력해 주세요." model
 
-                            SignUp ->
-                                Register (String.trim model.authEmail) (String.trim model.authDisplayName) model.authPassword
-                in
-                ( { model | loading = True, notice = Nothing }, [ effect ] )
+                ( False, SignIn, _ ) ->
+                    ( { model | loading = True, notice = Nothing }, [ Login email model.authPassword ] )
+
+                ( False, SignUp, _ ) ->
+                    ( { model | loading = True, notice = Nothing }, [ Register email displayName model.authPassword ] )
 
         Authenticated result ->
             case result of
@@ -222,11 +224,12 @@ update msg model =
         SaveProfile ->
             case model.session of
                 Just session ->
-                    if String.trim model.profileDraft == "" then
-                        showNotice "표시 이름을 입력해 주세요." model
+                    case String.trim model.profileDraft of
+                        "" ->
+                            showNotice "표시 이름을 입력해 주세요." model
 
-                    else
-                        ( { model | loading = True, notice = Nothing }, [ UpdateProfile session.token (String.trim model.profileDraft) ] )
+                        displayName ->
+                            ( { model | loading = True, notice = Nothing }, [ UpdateProfile session.token displayName ] )
 
                 Nothing ->
                     ( model, [] )
@@ -267,11 +270,12 @@ update msg model =
                             model.selectedTaskId
                                 |> Maybe.andThen
                                     (\taskId ->
-                                        if List.any (\task -> task.taskId == taskId) tasks then
-                                            Just taskId
+                                        case List.any (\task -> task.taskId == taskId) tasks of
+                                            True ->
+                                                Just taskId
 
-                                        else
-                                            Nothing
+                                            False ->
+                                                Nothing
                                     )
                     in
                     ( { model | tasks = tasks, loading = False, selectedTaskId = stillSelected }, [] )
@@ -367,11 +371,12 @@ update msg model =
                     showNotice (errorMessage "업무를 삭제하지 못했습니다." error) { model | loading = False }
 
         DragStarted taskId ->
-            if model.loading then
-                ( model, [] )
+            case model.loading of
+                True ->
+                    ( model, [] )
 
-            else
-                ( { model | draggedTaskId = Just taskId, dropTarget = Nothing, notice = Nothing }, [] )
+                False ->
+                    ( { model | draggedTaskId = Just taskId, dropTarget = Nothing, notice = Nothing }, [] )
 
         DragOver taskStatus ->
             case model.draggedTaskId of
@@ -389,13 +394,14 @@ update msg model =
                 ( False, Just taskId ) ->
                     case findTask taskId model of
                         Just task ->
-                            if task.status == targetStatus then
-                                ( { model | draggedTaskId = Nothing, dropTarget = Nothing }, [] )
+                            case task.status == targetStatus of
+                                True ->
+                                    ( { model | draggedTaskId = Nothing, dropTarget = Nothing }, [] )
 
-                            else
-                                ( { model | loading = True, draggedTaskId = Nothing, dropTarget = Nothing, notice = Nothing }
-                                , [ MoveTask taskId { title = task.title, description = task.description, status = targetStatus, urgency = task.urgency, importance = task.importance, taskOwner = task.taskOwner, outcomeOwner = task.outcomeOwner, expectedResult = task.expectedResult } ]
-                                )
+                                False ->
+                                    ( { model | loading = True, draggedTaskId = Nothing, dropTarget = Nothing, notice = Nothing }
+                                    , [ MoveTask taskId { title = task.title, description = task.description, status = targetStatus, urgency = task.urgency, importance = task.importance, taskOwner = task.taskOwner, outcomeOwner = task.outcomeOwner, expectedResult = task.expectedResult } ]
+                                    )
 
                         Nothing ->
                             ( { model | draggedTaskId = Nothing, dropTarget = Nothing }, [] )
@@ -439,13 +445,14 @@ update msg model =
         SubmitResult taskId ->
             case findTask taskId model of
                 Just task ->
-                    if String.trim model.submissionDraft == "" then
-                        showNotice "제출 결과물을 입력해 주세요." model
+                    case String.trim model.submissionDraft of
+                        "" ->
+                            showNotice "제출 결과물을 입력해 주세요." model
 
-                    else
-                        ( { model | loading = True, notice = Nothing }
-                        , [ SubmitTaskResult taskId task.taskOwner (String.trim model.submissionDraft) ]
-                        )
+                        submission ->
+                            ( { model | loading = True, notice = Nothing }
+                            , [ SubmitTaskResult taskId task.taskOwner submission ]
+                            )
 
                 Nothing ->
                     ( model, [] )
@@ -485,11 +492,12 @@ update msg model =
                     showNotice (errorMessage "처리하지 못했습니다. 다시 시도해 주세요." error) { model | loading = False }
 
         DismissNotice version ->
-            if model.noticeVersion == version then
-                ( { model | notice = Nothing }, [] )
+            case model.noticeVersion == version of
+                True ->
+                    ( { model | notice = Nothing }, [] )
 
-            else
-                ( model, [] )
+                False ->
+                    ( model, [] )
 
 
 updateForm : (TaskInput -> TaskInput) -> Model -> Model
@@ -514,11 +522,12 @@ findTask taskId model =
 
 optionalText : String -> Maybe String
 optionalText raw =
-    if String.trim raw == "" then
-        Nothing
+    case String.trim raw of
+        "" ->
+            Nothing
 
-    else
-        Just (String.trim raw)
+        trimmed ->
+            Just trimmed
 
 
 workflowNotice : Task -> String
@@ -554,11 +563,12 @@ toInput task =
 
 replaceTask : Task -> Task -> Task
 replaceTask movedTask currentTask =
-    if currentTask.taskId == movedTask.taskId then
-        movedTask
+    case currentTask.taskId == movedTask.taskId of
+        True ->
+            movedTask
 
-    else
-        currentTask
+        False ->
+            currentTask
 
 
 showNotice : String -> Model -> ( Model, List Effect )

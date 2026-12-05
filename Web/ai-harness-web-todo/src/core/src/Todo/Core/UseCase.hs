@@ -1,19 +1,19 @@
 {-# LANGUAGE DerivingStrategies #-}
 
-module Todo.Core.UseCase
-  ( StatusChange (..)
-  , UseCaseError (..)
-  , addTodo
-  , archiveTodo
-  , changeStatus
-  , completeTodo
-  , deleteTodo
-  , getTodo
-  , listTodos
-  , reopenTodo
-  , startTodo
-  , updateTodo
-  ) where
+module Todo.Core.UseCase (
+  StatusChange (..),
+  UseCaseError (..),
+  addTodo,
+  archiveTodo,
+  changeStatus,
+  completeTodo,
+  deleteTodo,
+  getTodo,
+  listTodos,
+  reopenTodo,
+  startTodo,
+  updateTodo,
+) where
 
 import Data.Maybe (fromMaybe)
 import Data.Time (UTCTime)
@@ -22,12 +22,13 @@ import Todo.Core.Repository (NewTodo, TodoPatch (..), TodoRepository (..))
 import Todo.Core.Status (TransitionError (..), transition)
 import Todo.Core.Types (Status (..), Todo (..), TodoId)
 
-data UseCaseError = TodoNotFound TodoId
-                  | InvalidTransition TodoId TransitionError
+data UseCaseError
+  = TodoNotFound TodoId
+  | InvalidTransition TodoId TransitionError
   deriving stock (Eq, Show)
 
 data StatusChange = StatusChange
-  { changedTodo      :: Todo
+  { changedTodo :: Todo
   , statusWasChanged :: Bool
   }
   deriving stock (Eq, Show)
@@ -59,10 +60,9 @@ changeStatus now target tid = do
       Right next -> do
         let updated = todo{todoStatus = next, todoUpdatedAt = now}
         stored <- replaceTodo updated
-        pure $
-          if stored
-            then Right (StatusChange updated True)
-            else Left (TodoNotFound tid)
+        pure $ case stored of
+          True -> Right (StatusChange updated True)
+          False -> Left (TodoNotFound tid)
 
 startTodo :: (TodoRepository m) => UTCTime -> TodoId -> m (Either UseCaseError StatusChange)
 startTodo now = changeStatus now InProgress
@@ -97,12 +97,13 @@ updateTodo now patch tid = do
               , todoUpdatedAt = now
               }
       stored <- replaceTodo updated
-      pure $
-        if stored
-          then Right updated
-          else Left (TodoNotFound tid)
+      pure $ case stored of
+        True -> Right updated
+        False -> Left (TodoNotFound tid)
 
 deleteTodo :: (TodoRepository m) => TodoId -> m (Either UseCaseError ())
 deleteTodo tid = do
   removed <- removeTodo tid
-  pure $ if removed then Right () else Left (TodoNotFound tid)
+  pure $ case removed of
+    True -> Right ()
+    False -> Left (TodoNotFound tid)

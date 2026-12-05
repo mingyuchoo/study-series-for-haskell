@@ -45,9 +45,9 @@ authRoutes env = do
     email <- formParam "email"
     name <- formParam "name"
     pw <- formParam "password"
-    if T.null (T.strip email) || T.null (T.strip name) || T.length pw < 8
-      then signupError "이메일·표시 이름·8자 이상 비밀번호를 모두 입력하세요."
-      else do
+    case T.null (T.strip email) || T.null (T.strip name) || T.length pw < 8 of
+      True -> signupError "이메일·표시 이름·8자 이상 비밀번호를 모두 입력하세요."
+      False -> do
         existing <- liftIO (userByEmail (envUsers env) email)
         case existing of
           Just _  -> signupError "이미 사용 중인 이메일입니다."

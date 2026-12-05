@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.ViewSpec
-  ( spec
-  ) where
+module Todo.Web.ViewSpec (
+  spec,
+) where
 
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -13,15 +13,15 @@ import Lucid (Html, renderText)
 import Test.Hspec
 import Todo.Core.Filter (SortOrder (..), applyFilter, emptyFilter)
 import Todo.Core.Status (allowedTransitions)
-import Todo.Core.Types
-  ( Priority (..)
-  , Status (..)
-  , Tag (..)
-  , Title (..)
-  , Todo (..)
-  , TodoId (..)
-  , statusName
-  )
+import Todo.Core.Types (
+  Priority (..),
+  Status (..),
+  Tag (..),
+  Title (..),
+  Todo (..),
+  TodoId (..),
+  statusName,
+ )
 import Todo.Web.Gen (fixedToday, sampleTodo)
 import Todo.Web.Route (emptyListQuery, listFilter)
 import Todo.Web.View
@@ -167,6 +167,8 @@ spec = do
     $ render (messageSection "<i>없음</i>") `shouldSatisfy` Text.isInfixOf "&lt;i&gt;"
 
 indexOf :: Text -> Text -> Int
-indexOf needle haystack =
-  let (front, rest) = Text.breakOn needle haystack
-   in if Text.null rest then maxBound else Text.length front
+indexOf needle haystack
+  | Text.null rest = maxBound
+  | otherwise = Text.length front
+ where
+  (front, rest) = Text.breakOn needle haystack

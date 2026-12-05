@@ -79,10 +79,10 @@ indexTemplate todos =
             th_ "Priority"
             th_ "Status"
             th_ "Actions"
-        tbody_ [id_ "todos-table-body"] <| do
-          if null todos
-            then tr_ <| td_ [colspan_ "6"] "No todos found"
-            else mapM_ todoRow todos
+        tbody_ [id_ "todos-table-body"] <|
+          case todos of
+            [] -> tr_ <| td_ [colspan_ "6"] "No todos found"
+            _  -> mapM_ todoRow todos
 
 formatTodoTime :: UTCTime -> Text
 formatTodoTime time = pack <| formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S" time

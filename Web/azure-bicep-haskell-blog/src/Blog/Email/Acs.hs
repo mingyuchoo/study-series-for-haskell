@@ -113,9 +113,9 @@ acsEmailSender mgr cfg = EmailSender $ \email (Code code) -> do
       hPutStrLn stderr ("[email] ACS 전송 예외: " <> show e)
     Right resp ->
       let sc = statusCode (responseStatus resp)
-       in if sc >= 200 && sc < 300
-            then pure ()
-            else
+       in case sc >= 200 && sc < 300 of
+            True -> pure ()
+            False ->
               hPutStrLn
                 stderr
                 ("[email] ACS 전송 실패 status=" <> show sc <> " body=" <> LBS8.unpack (responseBody resp))

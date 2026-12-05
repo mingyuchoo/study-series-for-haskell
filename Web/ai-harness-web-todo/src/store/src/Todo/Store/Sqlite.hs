@@ -1,15 +1,15 @@
-{-# LANGUAGE DerivingStrategies         #-}
+{-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings          #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Store.Sqlite
-  ( SqliteT
-  , StoreError (..)
-  , closeStore
-  , openStore
-  , runSqlite
-  , withStore
-  ) where
+module Todo.Store.Sqlite (
+  SqliteT,
+  StoreError (..),
+  closeStore,
+  openStore,
+  runSqlite,
+  withStore,
+) where
 
 import Control.Exception (Exception, throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
@@ -23,36 +23,36 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time (Day, UTCTime, getCurrentTime)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
-import Database.SQLite.Simple
-  ( Connection
-  , FromRow (..)
-  , Only (..)
-  , Query (..)
-  , changes
-  , close
-  , execute
-  , executeMany
-  , field
-  , lastInsertRowId
-  , open
-  , query
-  , query_
-  , withTransaction
-  )
+import Database.SQLite.Simple (
+  Connection,
+  FromRow (..),
+  Only (..),
+  Query (..),
+  changes,
+  close,
+  execute,
+  executeMany,
+  field,
+  lastInsertRowId,
+  open,
+  query,
+  query_,
+  withTransaction,
+ )
 import Todo.Core.Repository (NewTodo (..), TodoRepository (..))
-import Todo.Core.Types
-  ( ListId (..)
-  , Priority
-  , Status (..)
-  , Tag (..)
-  , Title (..)
-  , Todo (..)
-  , TodoId (..)
-  , priorityFromName
-  , priorityName
-  , statusFromName
-  , statusName
-  )
+import Todo.Core.Types (
+  ListId (..),
+  Priority,
+  Status (..),
+  Tag (..),
+  Title (..),
+  Todo (..),
+  TodoId (..),
+  priorityFromName,
+  priorityName,
+  statusFromName,
+  statusName,
+ )
 import Todo.Store.Migration (applySchema, configureConnection, withBusyRetry)
 
 newtype StoreError = CorruptedRow Text
@@ -85,14 +85,13 @@ withStore path action = do
   closeStore conn
   pure result
 
-
 data TodoRow = TodoRow
-  { rowId        :: Int
-  , rowTitle     :: Text
-  , rowListId    :: Text
-  , rowStatus    :: Text
-  , rowPriority  :: Text
-  , rowDueOn     :: Maybe Text
+  { rowId :: Int
+  , rowTitle :: Text
+  , rowListId :: Text
+  , rowStatus :: Text
+  , rowPriority :: Text
+  , rowDueOn :: Maybe Text
   , rowCreatedAt :: Text
   , rowUpdatedAt :: Text
   }
@@ -112,26 +111,25 @@ instance FromRow TodoRow where
 selectColumns :: Text
 selectColumns = "id, title, list_id, status, priority, due_on, created_at, updated_at"
 
-
 decodeStatus :: Int -> Text -> IO Status
 decodeStatus tid raw = case statusFromName raw of
   Just status -> pure status
-  Nothing     -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 상태: " <> raw))
+  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 상태: " <> raw))
 
 decodePriority :: Int -> Text -> IO Priority
 decodePriority tid raw = case priorityFromName raw of
   Just priority -> pure priority
-  Nothing       -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 우선순위: " <> raw))
+  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "알 수 없는 우선순위: " <> raw))
 
 decodeDay :: Int -> Text -> IO Day
 decodeDay tid raw = case iso8601ParseM (T.unpack raw) of
   Just day -> pure day
-  Nothing  -> throwIO (CorruptedRow (rowLabel tid <> "날짜 형식 오류: " <> raw))
+  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "날짜 형식 오류: " <> raw))
 
 decodeTime :: Int -> Text -> IO UTCTime
 decodeTime tid raw = case iso8601ParseM (T.unpack raw) of
   Just time -> pure time
-  Nothing   -> throwIO (CorruptedRow (rowLabel tid <> "시각 형식 오류: " <> raw))
+  Nothing -> throwIO (CorruptedRow (rowLabel tid <> "시각 형식 오류: " <> raw))
 
 rowLabel :: Int -> Text
 rowLabel tid = "todos.id=" <> T.pack (show tid) <> ": "
@@ -163,7 +161,6 @@ encodeDay = T.pack . iso8601Show
 encodeTime :: UTCTime -> Text
 encodeTime = T.pack . iso8601Show
 
-
 tagsFor :: Connection -> Int -> IO (Set Tag)
 tagsFor conn tid = do
   rows <- query conn "SELECT tag FROM todo_tags WHERE todo_id = ?" (Only tid)
@@ -181,7 +178,6 @@ writeTags conn tid tags = do
     conn
     "INSERT INTO todo_tags (todo_id, tag) VALUES (?, ?)"
     [(tid, unTag tag) | tag <- Set.toList tags]
-
 
 withConnection :: (MonadIO m) => (Connection -> IO a) -> SqliteT m a
 withConnection action = SqliteT $ do
@@ -246,9 +242,9 @@ instance (MonadIO m) => TodoRepository (SqliteT m) where
       , tid
       )
     affected <- changes conn
-    if affected == 0
-      then pure False
-      else do
+    case affected of
+      0 -> pure False
+      _ -> do
         writeTags conn tid (todoTags todo)
         pure True
 

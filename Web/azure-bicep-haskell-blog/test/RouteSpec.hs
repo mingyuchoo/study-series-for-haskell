@@ -88,9 +88,9 @@ newInMemoryStore ustore = do
               pure (Just p)
       , storeDelete = \pid -> do
           m <- readIORef ref
-          if Map.member pid m
-            then modifyIORef' ref (Map.delete pid) >> pure True
-            else pure False
+          case Map.member pid m of
+            True  -> modifyIORef' ref (Map.delete pid) >> pure True
+            False -> pure False
       }
 
 newInMemoryUserStore :: IO UserStore
@@ -110,9 +110,9 @@ newInMemoryUserStore = do
     UserStore
       { userInsert = \(NewUser email name hash) -> do
           m <- readIORef ref
-          if any ((== email) . userEmail) (Map.elems m)
-            then pure (Left EmailTaken)
-            else do
+          case any ((== email) . userEmail) (Map.elems m) of
+            True -> pure (Left EmailTaken)
+            False -> do
               uid <- atomicModifyIORef' counter (\n -> (n + 1, n + 1))
               let u = User uid email name "" hash fixedTime Light
               modifyIORef' ref (Map.insert uid u)
@@ -165,7 +165,6 @@ mkAppC = do
   app <- scottyApp (application env)
   pure (app, codeRef)
 
-
 runGet :: ByteString -> Session SResponse
 runGet path =
   request (setPath defaultRequest {requestMethod = "GET"} path)
@@ -181,7 +180,6 @@ runPostForm path body =
           , requestHeaders = [(hContentType, "application/x-www-form-urlencoded")]
           }
         path
-
 
 defaultUser :: LBS.ByteString
 defaultUser = "email=alice@example.com&name=Alice&password=secret12"
@@ -207,7 +205,6 @@ verifiedSignup codeRef form = do
 
 withUser :: IORef (Maybe Text) -> Session a -> Session a
 withUser codeRef body = verifiedSignup codeRef defaultUser >> body
-
 
 decodeBody :: SResponse -> Text
 decodeBody = TE.decodeUtf8 . LBS.toStrict . simpleBody
@@ -251,7 +248,6 @@ updateViaPreview pid =
   where
     editPath seg = BS8.pack ("/posts/" ++ show pid ++ "/" ++ seg)
 
-
 testHealth :: Test
 testHealth = TestCase $ do
   app <- mkApp
@@ -290,7 +286,6 @@ testNotFound = TestCase $ do
     r <- runGet "/posts/999"
     assertStatus 404 r
 
-
 testProtectedRedirectsAnon :: Test
 testProtectedRedirectsAnon = TestCase $ do
   app <- mkApp
@@ -323,7 +318,9 @@ testSignupWrongCode = TestCase $ do
   flip runSession app $ do
     _ <- runPostForm "/signup" defaultUser
     real <- maybe "" id <$> liftIO (readIORef codeRef)
-    let wrong = if real == "000000" then "111111" else "000000"
+    let wrong = case real of
+          "000000" -> "111111"
+          _        -> "000000"
     v <-
       runPostForm
         "/signup/verify"
@@ -360,7 +357,6 @@ testLoginLogoutFlow = TestCase $ do
     assertStatus 302 loginResp
     ok <- runGet "/posts/new"
     assertStatus 200 ok
-
 
 testCreateAndRead :: Test
 testCreateAndRead = TestCase $ do
@@ -465,7 +461,6 @@ testDelete = TestCase $ do
     assertHeader hLocation "/" d
     r <- runGet "/posts/1"
     assertStatus 404 r
-
 
 testOwnershipForbidden :: Test
 testOwnershipForbidden = TestCase $ do
@@ -599,7 +594,9 @@ testVerifyTooManyAttempts = TestCase $ do
   flip runSession app $ do
     _ <- runPostForm "/signup" defaultUser
     real <- maybe "" id <$> liftIO (readIORef codeRef)
-    let wrong = if real == "111111" then "222222" else "111111"
+    let wrong = case real of
+          "111111" -> "222222"
+          _        -> "111111"
         wrongForm = LBS.fromStrict (TE.encodeUtf8 ("email=alice@example.com&code=" <> wrong))
     rs <- mapM (const (runPostForm "/signup/verify" wrongForm)) [1 .. 6 :: Int]
     mapM_ (assertStatus 400) rs

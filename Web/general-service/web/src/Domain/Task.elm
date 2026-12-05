@@ -92,11 +92,12 @@ emptyInput =
 
 validateInput : TaskInput -> Result InputError TaskInput
 validateInput input =
-    if String.trim input.title == "" then
-        Err TitleRequired
+    case String.trim input.title of
+        "" ->
+            Err TitleRequired
 
-    else
-        Ok input
+        _ ->
+            Ok input
 
 
 allStatuses : List Status

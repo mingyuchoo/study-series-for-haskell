@@ -49,7 +49,6 @@ newtype AuthUser = AuthUser User
 authedUser :: AuthUser -> User
 authedUser (AuthUser u) = u
 
-
 hashPassword :: Text -> IO Text
 hashPassword pw =
   decodeUtf8 <$> (BCrypt.hashPassword 12 (encodeUtf8 pw) :: IO ByteString)
@@ -57,7 +56,6 @@ hashPassword pw =
 verifyPassword :: Text -> Text -> Bool
 verifyPassword pw hash =
   BCrypt.validatePassword (encodeUtf8 pw) (encodeUtf8 hash)
-
 
 sessionTtlSeconds :: Int
 sessionTtlSeconds = 7 * 24 * 60 * 60
@@ -82,14 +80,19 @@ resolveSession secret now lookupUser cookieVal =
 verifySessionValue :: ByteString -> UTCTime -> Text -> Maybe Int
 verifySessionValue secret now cookieVal = do
   (payload, sig) <- splitLast '.' cookieVal
-  if hmacHex secret payload `constEqText` sig
-    then do
+  checkSig payload sig
+  where
+    checkSig payload sig
+      | hmacHex secret payload `constEqText` sig = parsePayload payload
+      | otherwise = Nothing
+    parsePayload payload = do
       (uidT, expT) <- splitLast ':' payload
       uid <- readMaybe (T.unpack uidT)
       exp' <- readMaybe (T.unpack expT) :: Maybe Integer
-      if exp' > epochOf now then Just uid else Nothing
-    else Nothing
-
+      checkExpiry uid exp'
+    checkExpiry uid exp'
+      | exp' > epochOf now = Just uid
+      | otherwise = Nothing
 
 sessionCookieName :: ByteString
 sessionCookieName = "blogsession"
@@ -120,7 +123,6 @@ baseCookie value =
 
 renderCookieText :: SetCookie -> TL.Text
 renderCookieText = TLE.decodeUtf8 . toLazyByteString . renderSetCookie
-
 
 hmacHex :: ByteString -> Text -> Text
 hmacHex key payload = T.pack (show (hmacGetDigest mac))

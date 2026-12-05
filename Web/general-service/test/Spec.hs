@@ -228,10 +228,9 @@ cleanupDatabaseFiles databasePath =
     when exists (removeFile path)
 
 assert :: String -> Bool -> IO ()
-assert label condition =
-  if condition
-    then putStrLn ("PASS: " <> label)
-    else putStrLn ("FAIL: " <> label) >> exitFailure
+assert label condition
+  | condition = putStrLn ("PASS: " <> label)
+  | otherwise = putStrLn ("FAIL: " <> label) >> exitFailure
 
 expectRight :: String -> Either a b -> IO b
 expectRight label result =

@@ -8,10 +8,9 @@ import Data.Text qualified as T
 import AddressBook.Domain.Contact (Contact (..))
 
 searchContacts :: Text -> [Contact] -> [Contact]
-searchContacts searchTerm contacts =
-  if T.null normalizedTerm
-    then contacts
-    else filter (matchesContact normalizedTerm) contacts
+searchContacts searchTerm contacts
+  | T.null normalizedTerm = contacts
+  | otherwise = filter (matchesContact normalizedTerm) contacts
   where
     normalizedTerm = T.toLower (T.strip searchTerm)
 

@@ -123,10 +123,10 @@ indexTemplate users = baseTemplate "User Management" mempty $ do
           th_ "ID"
           th_ "Name"
           th_ "Actions"
-      tbody_ [id_ "users-table-body"] $ do
-        if null users
-          then tr_ $ td_ [colspan_ "3"] "No users found"
-          else mapM_ userRow users
+      tbody_ [id_ "users-table-body"] $
+        case users of
+          [] -> tr_ $ td_ [colspan_ "3"] "No users found"
+          _  -> mapM_ userRow users
 
 userRow :: User -> Html ()
 userRow user = tr_ $ do

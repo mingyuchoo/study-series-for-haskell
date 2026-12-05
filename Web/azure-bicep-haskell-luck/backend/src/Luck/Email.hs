@@ -64,10 +64,11 @@ newEmailSender connStr sender
 sendVerificationCode :: EmailSender -> Text -> Text -> Text -> IO (Either Text ())
 sendVerificationCode EmailDisabled toAddr _name code = do
   putStrLn
-    ("[SIGNUP][dev] ACS 미설정 — verification code for "
-       <> T.unpack toAddr
-       <> ": "
-       <> T.unpack code)
+    ( "[SIGNUP][dev] ACS 미설정 — verification code for "
+        <> T.unpack toAddr
+        <> ": "
+        <> T.unpack code
+    )
   pure (Right ())
 sendVerificationCode EmailAcs {..} toAddr name code = do
   now <- getCurrentTime
@@ -108,9 +109,9 @@ sendVerificationCode EmailAcs {..} toAddr name code = do
         Left e -> pure (Left ("전송 실패: " <> T.pack (show e)))
         Right resp ->
           let sc = statusCode (responseStatus resp)
-           in if sc >= 200 && sc < 300
-                then pure (Right ())
-                else
+           in case sc >= 200 && sc < 300 of
+                True -> pure (Right ())
+                False ->
                   pure
                     ( Left
                         ( "ACS 응답 "
@@ -119,7 +120,6 @@ sendVerificationCode EmailAcs {..} toAddr name code = do
                             <> TE.decodeUtf8 (BL.toStrict (responseBody resp))
                         )
                     )
-
 
 emailPayload :: Text -> Text -> Text -> Text -> Value
 emailPayload sender toAddr name code =
@@ -137,7 +137,9 @@ emailPayload sender toAddr name code =
           ]
     ]
   where
-    greeting = if T.null name then "안녕하세요," else name <> "님, 안녕하세요."
+    greeting
+      | T.null name = "안녕하세요,"
+      | otherwise = name <> "님, 안녕하세요."
     plain =
       greeting
         <> "\n\n회원가입 인증번호는 "
@@ -155,7 +157,6 @@ emailPayload sender toAddr name code =
         <> "<p style=\"font-size:12px;color:#999\">본인이 요청하지 않았다면 이 메일을 무시하세요.</p>"
         <> "</div>"
 
-
 sha256 :: ByteString -> ByteString
 sha256 = BA.convert . hashWith SHA256
 
@@ -164,7 +165,6 @@ hmacSha256 key msg = BA.convert (hmac key msg :: HMAC SHA256)
 
 b64 :: ByteString -> ByteString
 b64 = B64.encode
-
 
 parseConn :: ByteString -> Maybe (Text, ByteString)
 parseConn bs = do

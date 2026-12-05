@@ -44,11 +44,12 @@ viewHero model =
             [ div [ class "overview-top" ] [ span [ class "section-eyebrow" ] [ text "YOUR PEOPLE" ], span [ class "overview-symbol", attribute "aria-hidden" "true" ] [ text "✳" ] ]
             , div [ class "overview-number" ]
                 [ text
-                    (if model.loadState == Loaded then
-                        String.fromInt (List.length model.users)
+                    (case model.loadState of
+                        Loaded ->
+                            String.fromInt (List.length model.users)
 
-                     else
-                        "—"
+                        _ ->
+                            "—"
                     )
                 ]
             , p [ class "overview-caption" ] [ text "Individual people. Shared possibilities." ]
@@ -80,19 +81,21 @@ viewNotice model =
             div
                 [ class
                     ("notice "
-                        ++ (if notice.isError then
-                                "notice-error"
+                        ++ (case notice.isError of
+                                True ->
+                                    "notice-error"
 
-                            else
-                                "notice-success"
+                                False ->
+                                    "notice-success"
                            )
                     )
                 , attribute "role"
-                    (if notice.isError then
-                        "alert"
+                    (case notice.isError of
+                        True ->
+                            "alert"
 
-                     else
-                        "status"
+                        False ->
+                            "status"
                     )
                 ]
                 [ span [] [ text notice.message ]
@@ -111,11 +114,12 @@ viewDirectory model =
         , id "directory"
         , attribute "aria-labelledby" "directory-title"
         , attribute "aria-busy"
-            (if isBusy model then
-                "true"
+            (case isBusy model of
+                True ->
+                    "true"
 
-             else
-                "false"
+                False ->
+                    "false"
             )
         ]
         [ div [ class "directory-heading" ]
@@ -135,22 +139,24 @@ viewDirectory model =
                 div [ class "empty-state", attribute "role" "alert" ] [ h3 [] [ text "Let’s try that again." ], p [] [ text problem ], button [ type_ "button", class "button button-primary", onClick Refresh ] [ text "Try again" ] ]
 
             Loaded ->
-                if List.isEmpty visible then
-                    viewEmpty model
+                case visible of
+                    [] ->
+                        viewEmpty model
 
-                else
-                    table [ class "people-table" ]
-                        [ caption [ class "visually-hidden" ] [ text "People in your workspace" ]
-                        , thead [] [ tr [] [ th [ scope "col" ] [ text "PERSON" ], th [ scope "col", class "id-column" ] [ text "USER ID" ], th [ scope "col", class "actions-heading" ] [ text "ACTIONS" ] ] ]
-                        , tbody [] (List.map (viewUser model) visible)
-                        ]
+                    _ ->
+                        table [ class "people-table" ]
+                            [ caption [ class "visually-hidden" ] [ text "People in your workspace" ]
+                            , thead [] [ tr [] [ th [ scope "col" ] [ text "PERSON" ], th [ scope "col", class "id-column" ] [ text "USER ID" ], th [ scope "col", class "actions-heading" ] [ text "ACTIONS" ] ] ]
+                            , tbody [] (List.map (viewUser model) visible)
+                            ]
         , div [ class "directory-footnote", attribute "role" "status" ]
             [ text
-                (if model.loadState == Loaded then
-                    String.fromInt (List.length visible) ++ " of " ++ String.fromInt (List.length model.users) ++ " people"
+                (case model.loadState of
+                    Loaded ->
+                        String.fromInt (List.length visible) ++ " of " ++ String.fromInt (List.length model.users) ++ " people"
 
-                 else
-                    "Your workspace directory"
+                    _ ->
+                        "Your workspace directory"
                 )
             , span [] [ text "A place for everyone." ]
             ]
@@ -163,27 +169,30 @@ viewEmpty model =
         [ span [ class "empty-mark", attribute "aria-hidden" "true" ] [ text "✳" ]
         , h3 []
             [ text
-                (if List.isEmpty model.users then
-                    "Every team starts with someone."
+                (case model.users of
+                    [] ->
+                        "Every team starts with someone."
 
-                 else
-                    "No one by that name. Yet."
+                    _ ->
+                        "No one by that name. Yet."
                 )
             ]
         , p []
             [ text
-                (if List.isEmpty model.users then
-                    "Add your first person using the form. Good things grow from here."
+                (case model.users of
+                    [] ->
+                        "Add your first person using the form. Good things grow from here."
 
-                 else
-                    "Try another name or user ID to find who you’re looking for."
+                    _ ->
+                        "Try another name or user ID to find who you’re looking for."
                 )
             ]
-        , if String.trim model.search /= "" then
-            button [ type_ "button", class "button button-secondary", onClick (SearchChanged "") ] [ text "Clear search" ]
+        , case String.trim model.search of
+            "" ->
+                text ""
 
-          else
-            text ""
+            _ ->
+                button [ type_ "button", class "button button-secondary", onClick (SearchChanged "") ] [ text "Clear search" ]
         ]
 
 
@@ -198,35 +207,38 @@ viewUser model user =
     in
     tr
         [ class
-            (if selected then
-                "selected-row"
+            (case selected of
+                True ->
+                    "selected-row"
 
-             else
-                ""
+                False ->
+                    ""
             )
         ]
         [ td [] [ div [ class "person-cell" ] [ span [ class ("avatar avatar-" ++ String.fromInt (modBy 3 user.id)), attribute "aria-hidden" "true" ] [ text (String.left 1 (String.toUpper user.name)) ], span [ class "person-name" ] [ text user.name ] ] ]
         , td [ class "id-column user-id" ] [ text ("#" ++ String.padLeft 3 '0' (String.fromInt user.id)) ]
         , td [ class "row-actions" ]
-            [ if confirming then
-                div [ class "delete-confirmation", attribute "role" "group", attribute "aria-label" ("Confirm deletion of " ++ user.name) ]
-                    [ span [] [ text "Delete this person?" ]
-                    , button [ class "text-button", type_ "button", onClick CancelDelete, disabled (isBusy model) ] [ text "Keep user" ]
-                    , button [ class "text-button danger", type_ "button", onClick ConfirmDelete, disabled (isBusy model) ]
-                        [ text
-                            (if model.pending == Just (Deleting user.id) then
-                                "Deleting…"
+            [ case confirming of
+                True ->
+                    div [ class "delete-confirmation", attribute "role" "group", attribute "aria-label" ("Confirm deletion of " ++ user.name) ]
+                        [ span [] [ text "Delete this person?" ]
+                        , button [ class "text-button", type_ "button", onClick CancelDelete, disabled (isBusy model) ] [ text "Keep user" ]
+                        , button [ class "text-button danger", type_ "button", onClick ConfirmDelete, disabled (isBusy model) ]
+                            [ text
+                                (case model.pending == Just (Deleting user.id) of
+                                    True ->
+                                        "Deleting…"
 
-                             else
-                                "Delete permanently"
-                            )
+                                    False ->
+                                        "Delete permanently"
+                                )
+                            ]
                         ]
-                    ]
 
-              else
-                div [ class "action-buttons" ]
-                    [ button [ type_ "button", class "text-button", attribute "aria-label" ("Edit " ++ user.name), onClick (SelectUser user), disabled (isBusy model) ] [ text "Edit", span [ attribute "aria-hidden" "true" ] [ text "↗" ] ]
-                    , button [ type_ "button", class "text-button delete-button", attribute "aria-label" ("Delete " ++ user.name), onClick (RequestDelete user), disabled (isBusy model) ] [ text "Delete" ]
-                    ]
+                False ->
+                    div [ class "action-buttons" ]
+                        [ button [ type_ "button", class "text-button", attribute "aria-label" ("Edit " ++ user.name), onClick (SelectUser user), disabled (isBusy model) ] [ text "Edit", span [ attribute "aria-hidden" "true" ] [ text "↗" ] ]
+                        , button [ type_ "button", class "text-button delete-button", attribute "aria-label" ("Delete " ++ user.name), onClick (RequestDelete user), disabled (isBusy model) ] [ text "Delete" ]
+                        ]
             ]
         ]

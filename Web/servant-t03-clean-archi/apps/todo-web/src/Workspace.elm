@@ -91,11 +91,12 @@ update message model =
                     ( { model | error = Just "Could not move focus. Use Tab to reach the task form." }, Cmd.none )
 
         _ ->
-            if model.busy then
-                ( model, Cmd.none )
+            case model.busy of
+                True ->
+                    ( model, Cmd.none )
 
-            else
-                interact message model
+                False ->
+                    interact message model
 
 
 interact : Msg -> Model -> ( Model, Cmd Msg )
@@ -162,20 +163,21 @@ submit model =
         length =
             List.length (String.toList title)
     in
-    if length < 3 || length > 50 then
-        ( { model | error = Just "Enter a task title between 3 and 50 characters.", notice = "" }, focusTitle )
+    case length < 3 || length > 50 of
+        True ->
+            ( { model | error = Just "Enter a task title between 3 and 50 characters.", notice = "" }, focusTitle )
 
-    else
-        case model.editing of
-            Just todo ->
-                let
-                    operation =
-                        Save todo.id
-                in
-                start operation (TodoApi.update { todo | title = title } (Received operation)) model
+        False ->
+            case model.editing of
+                Just todo ->
+                    let
+                        operation =
+                            Save todo.id
+                    in
+                    start operation (TodoApi.update { todo | title = title } (Received operation)) model
 
-            Nothing ->
-                start Create (TodoApi.create title (Received Create)) model
+                Nothing ->
+                    start Create (TodoApi.create title (Received Create)) model
 
 
 change : Todo -> Model -> ( Model, Cmd Msg )
@@ -221,11 +223,12 @@ reconcile operation todos model =
                         , notice = "Task deleted."
                     }
             in
-            ( if Maybe.map .id model.editing == Just id then
-                clearForm updated
+            ( case Maybe.map .id model.editing == Just id of
+                True ->
+                    clearForm updated
 
-              else
-                updated
+                False ->
+                    updated
             , Cmd.none
             )
 
@@ -234,9 +237,10 @@ replace : Int -> List Todo -> List Todo -> List Todo
 replace id replacement =
     List.concatMap
         (\todo ->
-            if todo.id == id then
-                replacement
+            case todo.id == id of
+                True ->
+                    replacement
 
-            else
-                [ todo ]
+                False ->
+                    [ todo ]
         )

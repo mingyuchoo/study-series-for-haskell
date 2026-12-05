@@ -78,9 +78,9 @@ app assetsDir svc request respond = do
                 Just user -> do
                   let target = user {userId = Just uid}
                   ok <- updateUser svc target
-                  if ok
-                    then respond <| jsonResponse status200 <| encode target
-                    else respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
+                  case ok of
+                    True  -> respond <| jsonResponse status200 <| encode target
+                    False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
                 Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
@@ -90,9 +90,9 @@ app assetsDir svc request respond = do
           case readMaybe (T.unpack userIdTxt) of
             Just uid -> do
               ok <- deleteUser svc uid
-              if ok
-                then respond <| jsonResponse status204 <| encode (object [])
-                else respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
+              case ok of
+                True  -> respond <| jsonResponse status204 <| encode (object [])
+                False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
     _ ->

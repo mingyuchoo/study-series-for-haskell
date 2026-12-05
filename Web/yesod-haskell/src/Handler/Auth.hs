@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE QuasiQuotes       #-}
-{-# LANGUAGE TemplateHaskell   #-}
+{-# LANGUAGE QuasiQuotes #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 module Handler.Auth
-  where
+where
 
 import Import
 import Service.AuthService (hashPassword, verifyPassword)
@@ -50,19 +50,15 @@ postLoginR = do
 
   mUser <- runDB $ getBy (UniqueEmail email)
   case mUser of
-    Nothing -> do
-      setMessage "이메일 또는 비밀번호가 올바르지 않습니다."
-      redirect LoginR
-    Just (Entity uid user) ->
-      if verifyPassword pw (userPasswordHash user)
-        then do
+    Just (Entity uid user)
+      | verifyPassword pw (userPasswordHash user) -> do
           setSession "userId" (toPathPiece uid)
           setSession "userName" (userName user)
           setMessage "로그인되었습니다."
           redirect HomeR
-        else do
-          setMessage "이메일 또는 비밀번호가 올바르지 않습니다."
-          redirect LoginR
+    _ -> do
+      setMessage "이메일 또는 비밀번호가 올바르지 않습니다."
+      redirect LoginR
 
 postLogoutR :: HandlerFor App Html
 postLogoutR = do

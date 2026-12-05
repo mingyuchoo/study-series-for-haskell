@@ -30,9 +30,9 @@ profileRoutes env = do
   post R.profile $ withAuth env $ \user -> do
     name <- formParam "name"
     bio <- formParam "bio"
-    if T.null (T.strip name)
-      then status badRequest400 >> ownProfileView env user (Just "표시 이름을 입력하세요.")
-      else do
+    case T.null (T.strip name) of
+      True -> status badRequest400 >> ownProfileView env user (Just "표시 이름을 입력하세요.")
+      False -> do
         _ <- liftIO (userUpdateProfile (envUsers env) (userId (authedUser user)) name bio)
         redirect R.profile
 
@@ -41,18 +41,7 @@ profileRoutes env = do
     current <- formParam "current"
     new <- formParam "new"
     confirm <- formParam "confirm"
-    if not (verifyPassword current (userPasswordHash u))
-      then status badRequest400 >> ownProfileView env user (Just "현재 비밀번호가 올바르지 않습니다.")
-      else
-        if T.length new < 8
-          then status badRequest400 >> ownProfileView env user (Just "새 비밀번호는 8자 이상이어야 합니다.")
-          else
-            if new /= confirm
-              then status badRequest400 >> ownProfileView env user (Just "새 비밀번호가 일치하지 않습니다.")
-              else do
-                hash <- liftIO (hashPassword new)
-                _ <- liftIO (userUpdatePassword (envUsers env) (userId u) hash)
-                redirect R.profile
+    changePassword env user u current new confirm
 
   post R.profileTheme $ withAuth env $ \user -> do
     theme <- formParam "theme"
@@ -68,6 +57,19 @@ profileRoutes env = do
         posts <- liftIO (storeListByAuthor (envPosts env) (userId u))
         renderView (renderProfile viewer u posts False Nothing)
       Nothing -> notFoundView viewer
+
+changePassword :: Env -> AuthUser -> User -> Text -> Text -> Text -> ActionM ()
+changePassword env user u current new confirm
+  | not (verifyPassword current (userPasswordHash u)) =
+      status badRequest400 >> ownProfileView env user (Just "현재 비밀번호가 올바르지 않습니다.")
+  | T.length new < 8 =
+      status badRequest400 >> ownProfileView env user (Just "새 비밀번호는 8자 이상이어야 합니다.")
+  | new /= confirm =
+      status badRequest400 >> ownProfileView env user (Just "새 비밀번호가 일치하지 않습니다.")
+  | otherwise = do
+      hash <- liftIO (hashPassword new)
+      _ <- liftIO (userUpdatePassword (envUsers env) (userId u) hash)
+      redirect R.profile
 
 ownProfileView :: Env -> AuthUser -> Maybe Text -> ActionM ()
 ownProfileView env user mErr = do

@@ -131,11 +131,12 @@ update message model =
                         Ok () ->
                             let
                                 next =
-                                    if Maybe.map .id model.selected == Just identifier then
-                                        clearEditor model
+                                    case Maybe.map .id model.selected == Just identifier of
+                                        True ->
+                                            clearEditor model
 
-                                    else
-                                        model
+                                        False ->
+                                            model
                             in
                             reload "User deleted." { next | deletion = Nothing }
 
@@ -146,11 +147,12 @@ update message model =
                     ( model, [] )
 
         _ ->
-            if isBusy model then
-                ( model, [] )
+            case isBusy model of
+                True ->
+                    ( model, [] )
 
-            else
-                updateIdle message model
+                False ->
+                    updateIdle message model
 
 
 updateIdle : Msg -> Model -> ( Model, List Effect )
@@ -160,23 +162,24 @@ updateIdle message model =
             ( { model | name = name, nameError = Nothing }, [] )
 
         Submit ->
-            if model.deletion /= Nothing then
-                ( model, [] )
+            case model.deletion of
+                Just _ ->
+                    ( model, [] )
 
-            else
-                case validateName model.name of
-                    Err problem ->
-                        ( { model | nameError = Just problem }, [] )
+                Nothing ->
+                    case validateName model.name of
+                        Err problem ->
+                            ( { model | nameError = Just problem }, [] )
 
-                    Ok name ->
-                        ( { model
-                            | name = name
-                            , pending = Just (Maybe.map (.id >> Updating) model.selected |> Maybe.withDefault Creating)
-                            , nameError = Nothing
-                            , notice = Nothing
-                          }
-                        , [ SaveUser (Maybe.map .id model.selected) name ]
-                        )
+                        Ok name ->
+                            ( { model
+                                | name = name
+                                , pending = Just (Maybe.map (.id >> Updating) model.selected |> Maybe.withDefault Creating)
+                                , nameError = Nothing
+                                , notice = Nothing
+                              }
+                            , [ SaveUser (Maybe.map .id model.selected) name ]
+                            )
 
         SelectUser user ->
             ( { model | selected = Just user, name = user.name, nameError = Nothing, deletion = Nothing }, [ FocusEditor ] )

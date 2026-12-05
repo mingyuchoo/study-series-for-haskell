@@ -1,16 +1,16 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings  #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.Route
-  ( ListQuery (..)
-  , Route (..)
-  , RouteError (..)
-  , emptyListQuery
-  , isWriteRoute
-  , listFilter
-  , parseRoute
-  , renderRouteError
-  ) where
+module Todo.Web.Route (
+  ListQuery (..),
+  Route (..),
+  RouteError (..),
+  emptyListQuery,
+  isWriteRoute,
+  listFilter,
+  parseRoute,
+  renderRouteError,
+) where
 
 import Data.Char qualified as Char
 import Data.Set (Set)
@@ -22,34 +22,35 @@ import Todo.Core.Filter (TodoFilter (..), emptyFilter, resolveStatusFilter)
 import Todo.Core.Types (ListId, Status, Tag, statusFromName)
 import Todo.Core.Validation (ValidationError, mkListId, mkTags, renderValidationError)
 
-data Route = ListRoute ListQuery
-           | DetailRoute Int
-           | DeleteFormRoute Int
-           | CreateRoute
-           | EditRoute Int
-           | StatusRoute Int
-           | DeleteRoute Int
-           | MethodMismatch
-           | UnknownRoute
+data Route
+  = ListRoute ListQuery
+  | DetailRoute Int
+  | DeleteFormRoute Int
+  | CreateRoute
+  | EditRoute Int
+  | StatusRoute Int
+  | DeleteRoute Int
+  | MethodMismatch
+  | UnknownRoute
   deriving stock (Eq, Show)
 
 isWriteRoute :: Route -> Bool
 isWriteRoute route = case route of
-  CreateRoute       -> True
-  EditRoute _       -> True
-  StatusRoute _     -> True
-  DeleteRoute _     -> True
-  ListRoute _       -> False
-  DetailRoute _     -> False
+  CreateRoute -> True
+  EditRoute _ -> True
+  StatusRoute _ -> True
+  DeleteRoute _ -> True
+  ListRoute _ -> False
+  DetailRoute _ -> False
   DeleteFormRoute _ -> False
-  MethodMismatch    -> False
-  UnknownRoute      -> False
+  MethodMismatch -> False
+  UnknownRoute -> False
 
 data ListQuery = ListQuery
-  { queryStatus  :: Maybe Status
+  { queryStatus :: Maybe Status
   , queryShowAll :: Bool
-  , queryTags    :: Set Tag
-  , queryListId  :: Maybe ListId
+  , queryTags :: Set Tag
+  , queryListId :: Maybe ListId
   }
   deriving stock (Eq, Show)
 
@@ -62,8 +63,9 @@ emptyListQuery =
     , queryListId = Nothing
     }
 
-data RouteError = UnknownStatusName Text
-                | InvalidQueryValue ValidationError
+data RouteError
+  = UnknownStatusName Text
+  | InvalidQueryValue ValidationError
   deriving stock (Eq, Show)
 
 parseRoute :: Text -> [Text] -> [(Text, Maybe Text)] -> Either RouteError Route
@@ -76,21 +78,24 @@ parseRoute method path params = case path of
   ["todos", rawId] -> withTodoId rawId (onGet . pure . DetailRoute)
   ["todos", rawId, "edit"] -> withTodoId rawId (onPost . pure . EditRoute)
   ["todos", rawId, "status"] -> withTodoId rawId (onPost . pure . StatusRoute)
-  ["todos", rawId, "delete"] ->
-    withTodoId rawId $ \todoId ->
-      if isGet
-        then pure (DeleteFormRoute todoId)
-        else
-          if isPost
-            then pure (DeleteRoute todoId)
-            else pure MethodMismatch
+  ["todos", rawId, "delete"] -> withTodoId rawId deleteRoute
   _ -> pure UnknownRoute
  where
   isGet = method == "GET"
   isPost = method == "POST"
 
-  onGet action = if isGet then action else pure MethodMismatch
-  onPost action = if isPost then action else pure MethodMismatch
+  deleteRoute todoId
+    | isGet = pure (DeleteFormRoute todoId)
+    | isPost = pure (DeleteRoute todoId)
+    | otherwise = pure MethodMismatch
+
+  onGet action
+    | isGet = action
+    | otherwise = pure MethodMismatch
+
+  onPost action
+    | isPost = action
+    | otherwise = pure MethodMismatch
 
   withTodoId raw continue = maybe (pure UnknownRoute) continue (readTodoId raw)
 
@@ -117,9 +122,8 @@ listFilter query =
 
 renderRouteError :: RouteError -> Text
 renderRouteError err = case err of
-  UnknownStatusName name            -> "알 수 없는 상태입니다: " <> name
+  UnknownStatusName name -> "알 수 없는 상태입니다: " <> name
   InvalidQueryValue validationError -> renderValidationError validationError
-
 
 parseStatus :: Text -> Either RouteError Status
 parseStatus raw = maybe (Left (UnknownStatusName raw)) Right (statusFromName raw)
@@ -128,7 +132,7 @@ lookupNonEmpty :: Text -> [(Text, Maybe Text)] -> Maybe Text
 lookupNonEmpty key params =
   case [value | (k, Just value) <- params, k == key, not (T.null value)] of
     (value : _) -> Just value
-    []          -> Nothing
+    [] -> Nothing
 
 lookupAll :: Text -> [(Text, Maybe Text)] -> [Text]
 lookupAll key params =
@@ -137,8 +141,8 @@ lookupAll key params =
 isFlagSet :: Text -> [(Text, Maybe Text)] -> Bool
 isFlagSet key params =
   case [value | (k, value) <- params, k == key] of
-    []               -> False
-    (Nothing : _)    -> True
+    [] -> False
+    (Nothing : _) -> True
     (Just value : _) -> value `notElem` ["0", "false"]
 
 readTodoId :: Text -> Maybe Int

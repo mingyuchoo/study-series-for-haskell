@@ -12,11 +12,12 @@ view model =
         [ div [ class "section-eyebrow" ] [ text "MAKE ROOM FOR SOMEONE" ]
         , h2 [ id "editor-title" ]
             [ text
-                (if model.selected == Nothing then
-                    "One more good person."
+                (case model.selected of
+                    Nothing ->
+                        "One more good person."
 
-                 else
-                    "A fresh introduction."
+                    Just _ ->
+                        "A fresh introduction."
                 )
             ]
         , p [ class "editor-description" ]
@@ -41,11 +42,12 @@ view model =
                 , disabled (isBusy model)
                 , onInput NameChanged
                 , attribute "aria-invalid"
-                    (if model.nameError == Nothing then
-                        "false"
+                    (case model.nameError of
+                        Nothing ->
+                            "false"
 
-                     else
-                        "true"
+                        Just _ ->
+                            "true"
                     )
                 , attribute "aria-describedby" "name-help"
                 ]
@@ -53,38 +55,39 @@ view model =
             , p
                 [ id "name-help"
                 , class
-                    (if model.nameError == Nothing then
-                        "field-help"
+                    (case model.nameError of
+                        Nothing ->
+                            "field-help"
 
-                     else
-                        "field-help field-error"
+                        Just _ ->
+                            "field-help field-error"
                     )
                 , attribute "aria-live" "polite"
                 ]
                 [ text (Maybe.withDefault "Use the name people know them by." model.nameError) ]
             , button [ type_ "submit", class "button button-primary button-wide", disabled (isBusy model || model.deletion /= Nothing) ]
                 [ text
-                    (case model.pending of
-                        Just Creating ->
+                    (case ( model.pending, model.selected ) of
+                        ( Just Creating, _ ) ->
                             "Adding person…"
 
-                        Just (Updating _) ->
+                        ( Just (Updating _), _ ) ->
                             "Saving changes…"
 
-                        _ ->
-                            if model.selected == Nothing then
-                                "Add person"
+                        ( _, Nothing ) ->
+                            "Add person"
 
-                            else
-                                "Save changes"
+                        ( _, Just _ ) ->
+                            "Save changes"
                     )
                 , span [ attribute "aria-hidden" "true" ] [ text "↗" ]
                 ]
-            , if model.selected /= Nothing then
-                button [ type_ "button", class "button button-secondary button-wide cancel-edit", disabled (isBusy model), onClick CancelEdit ] [ text "Cancel editing" ]
+            , case model.selected of
+                Just _ ->
+                    button [ type_ "button", class "button button-secondary button-wide cancel-edit", disabled (isBusy model), onClick CancelEdit ] [ text "Cancel editing" ]
 
-              else
-                text ""
+                Nothing ->
+                    text ""
             ]
         , div [ class "editor-note" ]
             [ span [ class "note-mark", attribute "aria-hidden" "true" ] [ text "✳" ]

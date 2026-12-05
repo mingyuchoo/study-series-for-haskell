@@ -49,23 +49,24 @@ validPhone phone =
 
 validateContactData :: Contact -> Either [ValidationError] Contact
 validateContactData contact =
-  let errors = collectErrors contact
-   in if null errors
-        then Right contact
-        else Left errors
+  case collectErrors contact of
+    []     -> Right contact
+    errors -> Left errors
   where
     collectErrors :: Contact -> [ValidationError]
-    collectErrors c =
-      let nameErrors =
-            if T.null (T.strip (contactName c))
-              then [EmptyName]
-              else []
-          emailErrors =
-            if validateEmail (contactEmail c)
-              then []
-              else [InvalidEmail]
-          phoneErrors =
-            if validatePhone (contactPhone c)
-              then []
-              else [InvalidPhone]
-       in nameErrors ++ emailErrors ++ phoneErrors
+    collectErrors c = nameErrors c ++ emailErrors c ++ phoneErrors c
+
+    nameErrors :: Contact -> [ValidationError]
+    nameErrors c
+      | T.null (T.strip (contactName c)) = [EmptyName]
+      | otherwise = []
+
+    emailErrors :: Contact -> [ValidationError]
+    emailErrors c
+      | validateEmail (contactEmail c) = []
+      | otherwise = [InvalidEmail]
+
+    phoneErrors :: Contact -> [ValidationError]
+    phoneErrors c
+      | validatePhone (contactPhone c) = []
+      | otherwise = [InvalidPhone]

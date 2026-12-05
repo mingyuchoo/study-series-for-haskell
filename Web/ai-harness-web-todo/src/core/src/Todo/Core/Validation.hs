@@ -1,18 +1,18 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings  #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Core.Validation
-  ( ValidationError (..)
-  , maxTagCount
-  , maxTagLength
-  , maxTitleLength
-  , mkListId
-  , mkTag
-  , mkTags
-  , mkTitle
-  , renderValidationError
-  , validateDueOn
-  ) where
+module Todo.Core.Validation (
+  ValidationError (..),
+  maxTagCount,
+  maxTagLength,
+  maxTitleLength,
+  mkListId,
+  mkTag,
+  mkTags,
+  mkTitle,
+  renderValidationError,
+  validateDueOn,
+) where
 
 import Data.Char qualified as Char
 import Data.Set (Set)
@@ -22,14 +22,15 @@ import Data.Text qualified as T
 import Data.Time (Day)
 import Todo.Core.Types (ListId (..), Tag (..), Title (..))
 
-data ValidationError = EmptyTitle
-                     | TitleTooLong Int
-                     | EmptyTag
-                     | TagTooLong Int
-                     | InvalidTagCharacter Char
-                     | TooManyTags Int
-                     | EmptyListId
-                     | DueDateInPast Day Day
+data ValidationError
+  = EmptyTitle
+  | TitleTooLong Int
+  | EmptyTag
+  | TagTooLong Int
+  | InvalidTagCharacter Char
+  | TooManyTags Int
+  | EmptyListId
+  | DueDateInPast Day Day
   deriving stock (Eq, Show)
 
 maxTitleLength :: Int
@@ -55,7 +56,7 @@ mkTag raw
   | T.length normalized > maxTagLength = Left (TagTooLong (T.length normalized))
   | otherwise = case T.find (not . isAllowedTagChar) normalized of
       Just bad -> Left (InvalidTagCharacter bad)
-      Nothing  -> Right (Tag normalized)
+      Nothing -> Right (Tag normalized)
  where
   normalized = T.toLower (T.strip raw)
 
@@ -65,18 +66,19 @@ isAllowedTagChar c = Char.isAlphaNum c || c == '-' || c == '_'
 mkTags :: [Text] -> Either ValidationError (Set Tag)
 mkTags raws = do
   tags <- traverse mkTag raws
-  let unique = Set.fromList tags
-  if Set.size unique > maxTagCount
-    then Left (TooManyTags (Set.size unique))
-    else Right unique
+  validateCount (Set.fromList tags)
+ where
+  validateCount unique
+    | Set.size unique > maxTagCount = Left (TooManyTags (Set.size unique))
+    | otherwise = Right unique
 
 mkListId :: Text -> Either ValidationError ListId
 mkListId raw
   | T.null normalized = Left EmptyListId
   | otherwise = case mkTag normalized of
       Left EmptyTag -> Left EmptyListId
-      Left err      -> Left err
-      Right tag     -> Right (ListId (unTag tag))
+      Left err -> Left err
+      Right tag -> Right (ListId (unTag tag))
  where
   normalized = T.strip raw
 

@@ -26,10 +26,10 @@ main = hspec $ around (withSystemTempDirectory "address-book-test") $ do
     repository <- openJsonRepository (directory </> "missing.json")
     loadAddressBook repository `shouldReturn` Right emptyAddressBookState
 
-  it "updates the target of a symlinked contacts file" $ \directory -> do
-    if os == "mingw32"
-      then pendingWith "Creating symlinks on Windows requires additional privileges"
-      else do
+  it "updates the target of a symlinked contacts file" $ \directory ->
+    case os of
+      "mingw32" -> pendingWith "Creating symlinks on Windows requires additional privileges"
+      _ -> do
         let target = directory </> "actual.json"
             link = directory </> "contacts.json"
         writeFile target "{\"contacts\":[],\"nextId\":1}"

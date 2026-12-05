@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE QuasiQuotes       #-}
-{-# LANGUAGE TemplateHaskell   #-}
+{-# LANGUAGE QuasiQuotes #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 module Handler.Post
-  where
+where
 
 import Import
 import Service.CommentService (getCommentsByPostId)
@@ -56,10 +56,9 @@ getPostEditR postId = do
   mResult <- runDB $ getPostById postId
   case mResult of
     Nothing -> notFound
-    Just post -> do
-      if postAuthorId post /= uid
-        then permissionDenied "본인의 포스트만 수정할 수 있습니다."
-        else do
+    Just post
+      | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 수정할 수 있습니다."
+      | otherwise -> do
           let mPost = Just post
           defaultLayout $ do
             setTitle "포스트 수정"
@@ -71,10 +70,9 @@ postPostEditR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
     Nothing -> notFound
-    Just post -> do
-      if postAuthorId post /= uid
-        then permissionDenied "본인의 포스트만 수정할 수 있습니다."
-        else do
+    Just post
+      | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 수정할 수 있습니다."
+      | otherwise -> do
           title <- runInputPost $ ireq textField "title"
           content <- runInputPost $ ireq textField "content"
           runDB $ updatePost postId title content
@@ -87,10 +85,9 @@ postPostDeleteR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
     Nothing -> notFound
-    Just post -> do
-      if postAuthorId post /= uid
-        then permissionDenied "본인의 포스트만 삭제할 수 있습니다."
-        else do
+    Just post
+      | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 삭제할 수 있습니다."
+      | otherwise -> do
           runDB $ deletePostWithComments postId
           setMessage "포스트가 삭제되었습니다."
           redirect PostListR

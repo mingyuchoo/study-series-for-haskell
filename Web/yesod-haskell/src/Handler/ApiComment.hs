@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards   #-}
+{-# LANGUAGE RecordWildCards #-}
 
 module Handler.ApiComment
-  where
+where
 
 import Data.Aeson (withObject)
 import Data.Aeson qualified as Aeson
@@ -29,10 +29,9 @@ deleteApiCommentDeleteR :: CommentId -> HandlerFor App Aeson.Value
 deleteApiCommentDeleteR commentId = do
   uid <- requireAuthId
   deleted <- runDB $ deleteCommentIfAuthorized commentId uid
-  if deleted
-    then returnJson $ object ["message" .= ("삭제 완료" :: Text)]
-    else permissionDenied "댓글을 삭제할 권한이 없습니다."
-
+  case deleted of
+    True -> returnJson $ object ["message" .= ("삭제 완료" :: Text)]
+    False -> permissionDenied "댓글을 삭제할 권한이 없습니다."
 
 parseCommentInput :: Aeson.Value -> Maybe Text
 parseCommentInput = parseMaybe $ withObject "comment" $ \o ->

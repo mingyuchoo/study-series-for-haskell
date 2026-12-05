@@ -79,11 +79,11 @@ nonBlank input
   | otherwise = Just input
 
 parseContactId :: Text -> Maybe ContactId
-parseContactId rawIdentifier = do
-  identifier <- readMaybe (Text.unpack rawIdentifier)
-  if Text.pack (show (identifier :: Int)) == rawIdentifier
-    then Just (ContactId identifier)
-    else Nothing
+parseContactId rawIdentifier =
+  case readMaybe (Text.unpack rawIdentifier) of
+    Just identifier
+      | Text.pack (show (identifier :: Int)) == rawIdentifier -> Just (ContactId identifier)
+    _ -> Nothing
 
 contactValue :: Contact -> Value
 contactValue (Contact (ContactId identifier) name phone email address) =

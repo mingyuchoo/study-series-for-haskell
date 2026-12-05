@@ -7,15 +7,12 @@ type alias User =
 
 validateName : String -> Result String String
 validateName value =
-    let
-        name =
-            String.trim value
-    in
-    if String.isEmpty name then
-        Err "Please enter a name."
+    case String.trim value of
+        "" ->
+            Err "Please enter a name."
 
-    else
-        Ok name
+        name ->
+            Ok name
 
 
 filterUsers : String -> List User -> List User

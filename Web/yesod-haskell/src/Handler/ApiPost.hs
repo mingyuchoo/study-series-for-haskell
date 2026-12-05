@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards   #-}
+{-# LANGUAGE RecordWildCards #-}
 
 module Handler.ApiPost
-  where
+where
 
 import Data.Aeson (withObject)
 import Data.Aeson qualified as Aeson
@@ -29,7 +29,7 @@ getApiPostDetailR :: PostId -> HandlerFor App Aeson.Value
 getApiPostDetailR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
-    Nothing   -> notFound
+    Nothing -> notFound
     Just post -> returnJson $ postToJson postId post
 
 putApiPostDetailR :: PostId -> HandlerFor App Aeson.Value
@@ -38,10 +38,9 @@ putApiPostDetailR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
     Nothing -> notFound
-    Just post -> do
-      if postAuthorId post /= uid
-        then permissionDenied "본인의 포스트만 수정할 수 있습니다."
-        else do
+    Just post
+      | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 수정할 수 있습니다."
+      | otherwise -> do
           body <- requireCheckJsonBody :: HandlerFor App Aeson.Value
           case parsePostInput body of
             Nothing -> invalidArgs ["title과 content가 필요합니다."]
@@ -55,13 +54,11 @@ deleteApiPostDetailR postId = do
   mPost <- runDB $ getPostById postId
   case mPost of
     Nothing -> notFound
-    Just post -> do
-      if postAuthorId post /= uid
-        then permissionDenied "본인의 포스트만 삭제할 수 있습니다."
-        else do
+    Just post
+      | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 삭제할 수 있습니다."
+      | otherwise -> do
           runDB $ deletePostWithComments postId
           returnJson $ object ["message" .= ("삭제 완료" :: Text)]
-
 
 parsePostInput :: Aeson.Value -> Maybe (Text, Text)
 parsePostInput = parseMaybe $ withObject "post" $ \o -> do

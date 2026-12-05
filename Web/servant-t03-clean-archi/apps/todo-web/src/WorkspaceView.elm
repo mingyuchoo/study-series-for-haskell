@@ -46,11 +46,12 @@ summary : Model -> Html Msg
 summary model =
     let
         count status =
-            if model.loaded then
-                String.fromInt (List.length (List.filter (\todo -> todo.status == status) model.todos))
+            case model.loaded of
+                True ->
+                    String.fromInt (List.length (List.filter (\todo -> todo.status == status) model.todos))
 
-            else
-                "—"
+                False ->
+                    "—"
 
         metric status caption =
             div [ class "metric" ]
@@ -104,29 +105,32 @@ taskList model =
 
 taskResults : Model -> List Todo -> Html Msg
 taskResults model visible =
-    if model.loaded then
-        if List.isEmpty visible then
-            p [ class "empty" ]
-                [ text
-                    (if List.isEmpty model.todos then
-                        "No tasks yet. Add one to get started."
+    case ( model.loaded, model.busy ) of
+        ( True, _ ) ->
+            case visible of
+                [] ->
+                    p [ class "empty" ]
+                        [ text
+                            (case model.todos of
+                                [] ->
+                                    "No tasks yet. Add one to get started."
 
-                     else
-                        "No tasks match this filter."
-                    )
+                                _ ->
+                                    "No tasks match this filter."
+                            )
+                        ]
+
+                _ ->
+                    ul [ class "task-list" ] (List.map (taskRow model) visible)
+
+        ( False, True ) ->
+            p [ class "empty", attribute "role" "status" ] [ text "Loading tasks…" ]
+
+        ( False, False ) ->
+            div [ class "empty" ]
+                [ p [] [ text "Could not load tasks." ]
+                , action "secondary" "Try again" Reload False
                 ]
-
-        else
-            ul [ class "task-list" ] (List.map (taskRow model) visible)
-
-    else if model.busy then
-        p [ class "empty", attribute "role" "status" ] [ text "Loading tasks…" ]
-
-    else
-        div [ class "empty" ]
-            [ p [] [ text "Could not load tasks." ]
-            , action "secondary" "Try again" Reload False
-            ]
 
 
 taskRow : Model -> Todo -> Html Msg
@@ -160,35 +164,33 @@ taskRow model todo =
                 , pill "status" (Todo.statusName todo.status) (CycleStatus todo)
                 ]
             ]
-        , if confirming then
-            div [ class "row-actions confirmation", attribute "role" "group", attribute "aria-label" ("Confirm deletion of " ++ todo.title) ]
-                [ span [] [ text "Delete this task?" ]
-                , action "secondary" "Cancel" CancelDelete model.busy
-                , action "danger" "Delete task" (ConfirmDelete todo) model.busy
-                ]
+        , case confirming of
+            True ->
+                div [ class "row-actions confirmation", attribute "role" "group", attribute "aria-label" ("Confirm deletion of " ++ todo.title) ]
+                    [ span [] [ text "Delete this task?" ]
+                    , action "secondary" "Cancel" CancelDelete model.busy
+                    , action "danger" "Delete task" (ConfirmDelete todo) model.busy
+                    ]
 
-          else
-            div [ class "row-actions" ]
-                [ action "secondary" "Edit" (BeginEdit todo) model.busy
-                , action "quiet" "Delete" (AskDelete todo) model.busy
-                ]
+            False ->
+                div [ class "row-actions" ]
+                    [ action "secondary" "Edit" (BeginEdit todo) model.busy
+                    , action "quiet" "Delete" (AskDelete todo) model.busy
+                    ]
         ]
 
 
 taskForm : Model -> Html Msg
 taskForm model =
-    let
-        isEditing =
-            model.editing /= Nothing
-    in
     section [ class "editor", attribute "aria-labelledby" "editor-title" ]
         [ h2 [ id "editor-title" ]
             [ text
-                (if isEditing then
-                    "Edit task"
+                (case model.editing of
+                    Just _ ->
+                        "Edit task"
 
-                 else
-                    "Add a task"
+                    Nothing ->
+                        "Add a task"
                 )
             ]
         , form [ onSubmit Submit ]
@@ -214,18 +216,20 @@ taskForm model =
             , div [ class "form-actions" ]
                 [ button [ class "primary", type_ "submit", disabled (model.busy || not model.loaded || String.isEmpty (String.trim model.draft)) ]
                     [ text
-                        (if isEditing then
-                            "Save changes"
+                        (case model.editing of
+                            Just _ ->
+                                "Save changes"
 
-                         else
-                            "Add task"
+                            Nothing ->
+                                "Add task"
                         )
                     ]
-                , if isEditing then
-                    action "secondary" "Cancel" ResetForm model.busy
+                , case model.editing of
+                    Just _ ->
+                        action "secondary" "Cancel" ResetForm model.busy
 
-                  else
-                    text ""
+                    Nothing ->
+                        text ""
                 ]
             ]
         ]
@@ -258,8 +262,9 @@ action style caption message busy =
 
 bool : Bool -> String
 bool active =
-    if active then
-        "true"
+    case active of
+        True ->
+            "true"
 
-    else
-        "false"
+        False ->
+            "false"

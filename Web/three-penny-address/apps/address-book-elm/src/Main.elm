@@ -75,16 +75,17 @@ update message model =
             refresh { model | query = query }
 
         ( _, Listed requestId result ) ->
-            if requestId /= model.requestId then
-                ( model, Cmd.none )
+            case requestId == model.requestId of
+                False ->
+                    ( model, Cmd.none )
 
-            else
-                case result of
-                    Ok contacts ->
-                        ( { model | contacts = contacts, loading = False }, Cmd.none )
+                True ->
+                    case result of
+                        Ok contacts ->
+                            ( { model | contacts = contacts, loading = False }, Cmd.none )
 
-                    Err error ->
-                        ( { model | contacts = [], loading = False, listError = error }, Cmd.none )
+                        Err error ->
+                            ( { model | contacts = [], loading = False, listError = error }, Cmd.none )
 
         ( _, Applied result ) ->
             case result of
@@ -198,25 +199,26 @@ view model =
 
 contactsView : Model -> Html Msg
 contactsView model =
-    if model.loading then
-        p [ class "directory-message", attribute "role" "status" ] [ text "Loading contacts…" ]
+    case ( model.loading, model.listError, model.contacts ) of
+        ( True, _, _ ) ->
+            p [ class "directory-message", attribute "role" "status" ] [ text "Loading contacts…" ]
 
-    else if not (String.isEmpty model.listError) then
-        div [ class "directory-message" ] [ errorMessage model.listError ]
+        ( False, "", [] ) ->
+            p [ class "directory-message", attribute "role" "status" ] [ text "No contacts found." ]
 
-    else if List.isEmpty model.contacts then
-        p [ class "directory-message", attribute "role" "status" ] [ text "No contacts found." ]
-
-    else
-        table [ class "contact-table", attribute "role" "table", attribute "aria-labelledby" "contacts-heading" ]
-            [ thead [ attribute "role" "rowgroup" ]
-                [ tr [ attribute "role" "row" ]
-                    (List.map (\heading -> th [ scope "col", attribute "role" "columnheader" ] [ text heading ])
-                        [ "Select", "Name", "Phone", "Email", "Address", "Actions" ]
-                    )
+        ( False, "", contacts ) ->
+            table [ class "contact-table", attribute "role" "table", attribute "aria-labelledby" "contacts-heading" ]
+                [ thead [ attribute "role" "rowgroup" ]
+                    [ tr [ attribute "role" "row" ]
+                        (List.map (\heading -> th [ scope "col", attribute "role" "columnheader" ] [ text heading ])
+                            [ "Select", "Name", "Phone", "Email", "Address", "Actions" ]
+                        )
+                    ]
+                , tbody [ attribute "role" "rowgroup" ] (List.map (contactRow model.selected model.saving) contacts)
                 ]
-            , tbody [ attribute "role" "rowgroup" ] (List.map (contactRow model.selected model.saving) model.contacts)
-            ]
+
+        ( False, err, _ ) ->
+            div [ class "directory-message" ] [ errorMessage err ]
 
 
 contactRow : Maybe String -> Bool -> Contact -> Html Msg
@@ -228,7 +230,18 @@ contactRow selected saving contact =
         isSelected =
             selected == Just contact.id
     in
-    tr [ attribute "role" "row", class (if isSelected then "selected" else ""), onClick (Select contact.id) ]
+    tr
+        [ attribute "role" "row"
+        , class
+            (case isSelected of
+                True ->
+                    "selected"
+
+                False ->
+                    ""
+            )
+        , onClick (Select contact.id)
+        ]
         [ td [ attribute "role" "cell" ] [ input [ type_ "radio", name "contact-select", checked isSelected, disabled saving, attribute "aria-label" ("Select " ++ draft.name) ] [] ]
         , td [ class "contact-name", attribute "role" "cell" ] [ text draft.name ]
         , contactDetail "Phone" draft.phone
@@ -236,7 +249,10 @@ contactRow selected saving contact =
         , contactDetail "Address" draft.address
         , td [ class "contact-actions", attribute "role" "cell" ]
             [ button
-                [ type_ "button", class "btn btn-danger", disabled saving, attribute "aria-label" ("Delete " ++ draft.name)
+                [ type_ "button"
+                , class "btn btn-danger"
+                , disabled saving
+                , attribute "aria-label" ("Delete " ++ draft.name)
                 , stopPropagationOn "click" (Json.Decode.succeed ( ConfirmDelete contact.id, True ))
                 ]
                 [ text "Delete" ]
@@ -260,7 +276,16 @@ panelView model =
 
         Editing identifier draft ->
             form [ class "form-section", onSubmit Apply ]
-                [ h2 [] [ text (if identifier == Nothing then "Add Contact" else "Edit Contact") ]
+                [ h2 []
+                    [ text
+                        (case identifier of
+                            Nothing ->
+                                "Add Contact"
+
+                            Just _ ->
+                                "Edit Contact"
+                        )
+                    ]
                 , errorMessage model.mutationError
                 , div [ class "form-fields" ]
                     [ field input "Name" draft.name model.saving (\entry -> ChangeDraft { draft | name = entry })
@@ -305,8 +330,9 @@ action appearance caption inactive message =
 
 errorMessage : String -> Html Msg
 errorMessage message =
-    if String.isEmpty message then
-        text ""
+    case message of
+        "" ->
+            text ""
 
-    else
-        p [ class "error", attribute "role" "alert" ] [ text message ]
+        _ ->
+            p [ class "error", attribute "role" "alert" ] [ text message ]

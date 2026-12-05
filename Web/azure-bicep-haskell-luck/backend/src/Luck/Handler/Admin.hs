@@ -65,6 +65,6 @@ deleteItemH :: AuthUser -> Text -> AppM MessageResp
 deleteItemH u key = do
   requireAdmin u
   ok <- runDB (\p -> deleteItem p key)
-  if ok
-    then pure (MessageResp "삭제되었습니다.")
-    else throwError (toServerError (NotFound "항목을 찾을 수 없습니다."))
+  case ok of
+    True  -> pure (MessageResp "삭제되었습니다.")
+    False -> throwError (toServerError (NotFound "항목을 찾을 수 없습니다."))

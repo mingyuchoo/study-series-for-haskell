@@ -69,9 +69,9 @@ renderList (Org.ListItems t items) = tag ! A.class_ cls $ mapM_ renderItem items
 
 renderCode :: Maybe Org.Language -> Text -> Html
 renderCode ml t =
-  H.div ! A.class_ "org-src-container" $
-    H.pre ! A.class_ (H.toValue cls) $
-      H.toHtml t
+  H.div ! A.class_ "org-src-container"
+    $ H.pre ! A.class_ (H.toValue cls)
+    $ H.toHtml t
   where
     cls = T.unwords ("src" : maybe [] (\(Org.Language l) -> ["src-" <> l]) ml)
 
@@ -216,10 +216,8 @@ normalizeOrg = T.intercalate "\n" . fixLeadingBlock . go . T.splitOn "\n" . stri
           (metaRun, rest1) = span isMetaLine rest0
        in case rest1 of
             (d : _)
-              | isDirective d ->
-                  if null metaRun
-                    then leadBlanks <> ("#+blog_meta_guard: 1" : "" : rest1)
-                    else leadBlanks <> metaRun <> ("" : rest1)
+              | isDirective d && null metaRun -> leadBlanks <> ("#+blog_meta_guard: 1" : "" : rest1)
+              | isDirective d -> leadBlanks <> metaRun <> ("" : rest1)
             _ -> ls
       where
         isDirective l =

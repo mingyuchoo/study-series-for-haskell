@@ -24,7 +24,6 @@ import Network.Wai.Middleware.Cors
   , simpleCorsResourcePolicy
   )
 
-
 securityHeaders :: Bool -> Middleware
 securityHeaders isProd app req respond =
   app req (respond . mapResponseHeaders addSecure)
@@ -51,7 +50,6 @@ securityHeaders isProd app req respond =
       \frame-ancestors 'none'"
     hsts = ("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
-
 corsMiddleware :: [ByteString] -> Middleware
 corsMiddleware origins = cors (const (Just policy))
   where
@@ -63,7 +61,6 @@ corsMiddleware origins = cors (const (Just policy))
         , corsRequestHeaders = ["Authorization", "Content-Type"]
         , corsMethods = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
         }
-
 
 type RateLimiter = IORef (Map.Map ByteString [UTCTime])
 
@@ -81,15 +78,21 @@ rateLimit ref app req respond
   | isAuthPath (pathInfo req) = do
       now <- getCurrentTime
       allowed <- atomicModifyIORef' ref (step now (clientKey req))
-      if allowed then app req respond else respond tooMany
+      case allowed of
+        True  -> app req respond
+        False -> respond tooMany
   | otherwise = app req respond
 
-step :: UTCTime -> ByteString -> Map.Map ByteString [UTCTime] -> (Map.Map ByteString [UTCTime], Bool)
-step now key m =
-  let recent = filter (\t -> diffUTCTime now t < windowSecs) (Map.findWithDefault [] key m)
-   in if length recent >= maxHits
-        then (Map.insert key recent m, False)
-        else (Map.insert key (now : recent) m, True)
+step
+  :: UTCTime
+  -> ByteString
+  -> Map.Map ByteString [UTCTime]
+  -> (Map.Map ByteString [UTCTime], Bool)
+step now key m
+  | length recent >= maxHits = (Map.insert key recent m, False)
+  | otherwise = (Map.insert key (now : recent) m, True)
+  where
+    recent = filter (\t -> diffUTCTime now t < windowSecs) (Map.findWithDefault [] key m)
 
 isAuthPath :: [Text] -> Bool
 isAuthPath ("api" : "auth" : _) = True

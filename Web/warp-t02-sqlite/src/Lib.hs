@@ -118,9 +118,9 @@ app conn request respond = do
                 Just user -> do
                   let userWithId = user {userId = Just id'}
                   success <- updateUser conn userWithId
-                  if success
-                    then respond <| jsonResponse status200 <| encode userWithId
-                    else respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
+                  case success of
+                    True  -> respond <| jsonResponse status200 <| encode userWithId
+                    False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
                 Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
@@ -132,9 +132,9 @@ app conn request respond = do
           case readMaybe (T.unpack userId) of
             Just id' -> do
               success <- deleteUser conn id'
-              if success
-                then respond <| jsonResponse status204 <| encode (object [])
-                else respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
+              case success of
+                True  -> respond <| jsonResponse status204 <| encode (object [])
+                False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
 

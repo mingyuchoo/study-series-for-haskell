@@ -20,39 +20,43 @@ view model =
                 , class "menu-toggle button button-secondary"
                 , onClick ToggleMenu
                 , attribute "aria-label"
-                    (if model.menuOpen then
-                        "Close navigation"
+                    (case model.menuOpen of
+                        True ->
+                            "Close navigation"
 
-                     else
-                        "Open navigation"
+                        False ->
+                            "Open navigation"
                     )
                 , attribute "aria-expanded"
-                    (if model.menuOpen then
-                        "true"
+                    (case model.menuOpen of
+                        True ->
+                            "true"
 
-                     else
-                        "false"
+                        False ->
+                            "false"
                     )
                 , attribute "aria-controls" "main-navigation"
                 ]
                 [ span [ attribute "aria-hidden" "true" ]
                     [ text
-                        (if model.menuOpen then
-                            "×"
+                        (case model.menuOpen of
+                            True ->
+                                "×"
 
-                         else
-                            "☰"
+                            False ->
+                                "☰"
                         )
                     ]
                 ]
             , nav
                 [ id "main-navigation"
                 , class
-                    (if model.menuOpen then
-                        "main-nav menu-open"
+                    (case model.menuOpen of
+                        True ->
+                            "main-nav menu-open"
 
-                     else
-                        "main-nav"
+                        False ->
+                            "main-nav"
                     )
                 , attribute "aria-label" "Main navigation"
                 ]

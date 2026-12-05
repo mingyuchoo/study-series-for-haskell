@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.Server
-  ( application
-  ) where
+module Todo.Web.Server (
+  application,
+) where
 
 import Control.Monad (void)
 import Data.ByteString (ByteString)
@@ -14,71 +14,71 @@ import Data.Text.Lazy.Encoding qualified as LazyEncoding
 import Data.Time (getCurrentTime, utctDay)
 import Database.SQLite.Simple (Connection)
 import Lucid (Html, renderText)
-import Network.HTTP.Types
-  ( HeaderName
-  , Status
-  , hContentType
-  , hLocation
-  , parseQuery
-  , status200
-  , status303
-  , status400
-  , status403
-  , status404
-  , status405
-  , status409
-  , status413
-  )
-import Network.Wai
-  ( Application
-  , Request
-  , RequestBodyLength (..)
-  , Response
-  , pathInfo
-  , queryString
-  , requestBodyLength
-  , requestHeaders
-  , requestMethod
-  , responseLBS
-  , strictRequestBody
-  )
+import Network.HTTP.Types (
+  HeaderName,
+  Status,
+  hContentType,
+  hLocation,
+  parseQuery,
+  status200,
+  status303,
+  status400,
+  status403,
+  status404,
+  status405,
+  status409,
+  status413,
+ )
+import Network.Wai (
+  Application,
+  Request,
+  RequestBodyLength (..),
+  Response,
+  pathInfo,
+  queryString,
+  requestBodyLength,
+  requestHeaders,
+  requestMethod,
+  responseLBS,
+  strictRequestBody,
+ )
 import Todo.Core.Filter (SortOrder (..))
 import Todo.Core.Status (allowedTransitions)
 import Todo.Core.Types (Todo (..), TodoId (..))
-import Todo.Core.UseCase
-  ( UseCaseError (..)
-  , addTodo
-  , changeStatus
-  , deleteTodo
-  , getTodo
-  , listTodos
-  , updateTodo
-  )
+import Todo.Core.UseCase (
+  UseCaseError (..),
+  addTodo,
+  changeStatus,
+  deleteTodo,
+  getTodo,
+  listTodos,
+  updateTodo,
+ )
 import Todo.Store.Sqlite (runSqlite)
-import Todo.Web.Form
-  ( FormError
-  , parseNewTodo
-  , parsePatch
-  , parseStatusChange
-  , renderFormError
-  )
-import Todo.Web.Route
-  ( ListQuery (..)
-  , Route (..)
-  , isWriteRoute
-  , listFilter
-  , parseRoute
-  , renderRouteError
-  )
+import Todo.Web.Form (
+  FormError,
+  parseNewTodo,
+  parsePatch,
+  parseStatusChange,
+  renderFormError,
+ )
+import Todo.Web.Route (
+  ListQuery (..),
+  Route (..),
+  isWriteRoute,
+  listFilter,
+  parseRoute,
+  renderRouteError,
+ )
 import Todo.Web.Security (checkFetchSite, renderFetchSiteRejection)
-import Todo.Web.View
-  ( deleteConfirmSection
-  , filterBar
-  , messageSection
-  , page
-  , todoDetailSection
-  , todoListSection
-  )
+import Todo.Web.View (
+  deleteConfirmSection,
+  filterBar,
+  messageSection,
+  page,
+  todoDetailSection,
+  todoListSection,
+ )
 
 maxBodyBytes :: Word
 maxBodyBytes = 64 * 1024
@@ -173,16 +173,15 @@ readFormBody request = case requestBodyLength request of
   _ -> do
     body <- strictRequestBody request
     let strict = LazyByteString.toStrict (LazyByteString.take (fromIntegral maxBodyBytes + 1) body)
-    if fromIntegral (LazyByteString.length body) > maxBodyBytes
-      then pure (Left (messageResponse status413 "받지 않았습니다" "보낸 내용이 너무 큽니다."))
-      else
+    case fromIntegral (LazyByteString.length body) > maxBodyBytes of
+      True -> pure (Left (messageResponse status413 "받지 않았습니다" "보낸 내용이 너무 큽니다."))
+      False ->
         pure
           ( Right
               [ (decodeUtf8Lenient key, maybe "" decodeUtf8Lenient value)
               | (key, value) <- parseQuery strict
               ]
           )
-
 
 useCaseResponse :: UseCaseError -> Response
 useCaseResponse err = case err of
@@ -209,7 +208,6 @@ htmlResponse status title body =
     status
     [(hContentType, "text/html; charset=utf-8")]
     (LazyEncoding.encodeUtf8 (renderText (page title body)))
-
 
 queryText :: Request -> [(Text, Maybe Text)]
 queryText request =
