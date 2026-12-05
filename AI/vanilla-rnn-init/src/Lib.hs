@@ -196,17 +196,18 @@ trainExample = do
 
 trainLoop :: RNNParams -> [Vector] -> [Vector] -> Double -> Int -> RNNParams
 trainLoop params _ _ _ 0 = params
-trainLoop params inputs targets lr epochs =
-  let (outputs, states) = rnnForward params (initHiddenState (length (bh params))) inputs
-      loss = sum $ zipWith crossEntropyLoss targets outputs
-      grads = computeSimpleGradients params inputs targets outputs states
-      newParams = updateParams lr params grads
-   in if epochs `mod` 10 == 0
-        then
-          trace
-            ("Epoch " ++ show (100 - epochs + 1) ++ ", Loss: " ++ show loss)
-            (trainLoop newParams inputs targets lr (epochs - 1))
-        else trainLoop newParams inputs targets lr (epochs - 1)
+trainLoop params inputs targets lr epochs
+  | epochs `mod` 10 == 0 =
+      trace
+        ("Epoch " ++ show (100 - epochs + 1) ++ ", Loss: " ++ show loss)
+        nextLoop
+  | otherwise = nextLoop
+  where
+    (outputs, states) = rnnForward params (initHiddenState (length (bh params))) inputs
+    loss = sum $ zipWith crossEntropyLoss targets outputs
+    grads = computeSimpleGradients params inputs targets outputs states
+    newParams = updateParams lr params grads
+    nextLoop = trainLoop newParams inputs targets lr (epochs - 1)
 
 computeSimpleGradients :: RNNParams -> [Vector] -> [Vector] -> [Vector] -> [RNNState] -> RNNGradients
 computeSimpleGradients params inputs targets outputs states =

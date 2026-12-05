@@ -1,0 +1,13 @@
+# HLint configuration file
+# https://github.com/ndmitchell/hlint
+
+# Disallow if-then-else expressions in favor of guards or case expressions
+- error:
+    name: "Avoid if-then-else"
+    lhs: "if c then t else f"
+    rhs: "case c of True -> t; False -> f"
+    note: "Use guards or case expressions instead of if-then-else."
+
+# Do not suggest converting case-on-Bool back into if-then-else
+- ignore:
+    name: "Use if"
