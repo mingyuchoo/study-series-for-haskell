@@ -134,13 +134,13 @@ createChatCompletion config req = do
 
   response <- httpLbs request manager
 
-  if statusCode (responseStatus response) /= 200
-    then throwIO $ userError $ "API request failed: " ++ show (responseStatus response)
-    else case decode (responseBody response) of
+  case statusCode (responseStatus response) of
+    200 -> case decode (responseBody response) of
       Nothing -> throwIO $ userError "Failed to parse response"
       Just chatResp -> case choices chatResp of
         (Choice _ (Just msg) : _) -> pure $ content msg
         _                         -> throwIO $ userError "No message in response"
+    _ -> throwIO $ userError $ "API request failed: " ++ show (responseStatus response)
 
 streamChatCompletion :: Config -> ChatRequest -> (Text -> IO ()) -> IO ()
 streamChatCompletion config req callback = do
@@ -164,18 +164,18 @@ streamChatCompletion config req callback = do
           , requestBody = RequestBodyLBS $ encode req {stream = True}
           }
 
-  withResponse request manager $ \response -> do
-    if statusCode (responseStatus response) /= 200
-      then throwIO $ userError $ "API request failed: " ++ show (responseStatus response)
-      else processStream (responseBody response)
+  withResponse request manager $ \response ->
+    case statusCode (responseStatus response) of
+      200 -> processStream (responseBody response)
+      _   -> throwIO $ userError $ "API request failed: " ++ show (responseStatus response)
   where
-    processStream body = do
-      chunk <- brRead body
-      if BS.null chunk
-        then pure ()
-        else do
-          processChunk chunk
-          processStream body
+    processStream body = brRead body >>= handleChunk
+      where
+        handleChunk chunk
+          | BS.null chunk = pure ()
+          | otherwise = do
+              processChunk chunk
+              processStream body
 
     processChunk chunk = do
       let linesList = BS.split 10 chunk
@@ -183,11 +183,10 @@ streamChatCompletion config req callback = do
 
     processLine line
       | BS.null line = pure ()
-      | BS.isPrefixOf "data: " line = do
-          let jsonData = BS.drop 6 line
-          if jsonData == "[DONE]"
-            then pure ()
-            else case decode (BL.fromStrict jsonData) of
+      | BS.isPrefixOf "data: " line =
+          case BS.drop 6 line of
+            "[DONE]" -> pure ()
+            jsonData -> case decode (BL.fromStrict jsonData) of
               Just chatResp -> case choices chatResp of
                 (Choice (Just d) _ : _) -> case deltaContent d of
                   Just txt -> callback txt
