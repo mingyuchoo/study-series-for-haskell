@@ -61,7 +61,9 @@ spec = do
 
   describe "Pure path policy" $ do
     it "distinguishes filenames and directory destinations from supplied facts" $ do
-      let root = if os == "mingw32" then "C:\\" else "/"
+      let root = case os of
+            "mingw32" -> "C:\\"
+            _         -> "/"
           left = root </> "left"
           right = root </> "right"
       requestedPath left "new.txt" `shouldBe` left </> "new.txt"
@@ -70,7 +72,9 @@ spec = do
       destinationPath (left </> "file.txt") (right </> "new.txt") False `shouldBe` right </> "new.txt"
 
     it "requires a single relative name for mkdir, while allowing transfer paths" $ do
-      let absolute = if os == "mingw32" then "C:\\absolute" else "/absolute"
+      let absolute = case os of
+            "mingw32" -> "C:\\absolute"
+            _         -> "/absolute"
       map validDirectoryName ["", ".", "..", absolute, "nested/folder"] `shouldBe` replicate 5 False
       validDirectoryName "새 폴더" `shouldBe` True
       validDestination "../other/file" `shouldBe` True

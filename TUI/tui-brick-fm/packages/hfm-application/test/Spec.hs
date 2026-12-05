@@ -41,7 +41,11 @@ initial :: AppState
 initial = initialState (testPath "left") [entry] (testPath "right") [] defaultConfig (80, 24)
 
 testPath :: FilePath -> FilePath
-testPath path = (if os == "mingw32" then "C:\\" else "/") </> path
+testPath path = root </> path
+  where
+    root = case os of
+      "mingw32" -> "C:\\"
+      _         -> "/"
 
 record :: String -> a -> State [String] (Either FileError a)
 record call result = modify (++ [call]) >> pure (Right result)
@@ -301,7 +305,10 @@ spec = do
       stMode deleted `shouldBe` Browse
 
     it "preserves both panels if refreshing the second panel fails" $ do
-      let ports = memory { readEntries = \_ path -> if path == testPath "right" then pure (Left Missing) else pure (Right []) }
+      let readForPath _ path
+            | path == testPath "right" = pure (Left Missing)
+            | otherwise = pure (Right [])
+          ports = memory { readEntries = readForPath }
           ((done, _), _) = run ports (KeyPress (KChar 'g') []) initial
       panelEntries (stLeft done) `shouldBe` panelEntries (stLeft initial)
       panelEntries (stRight done) `shouldBe` panelEntries (stRight initial)

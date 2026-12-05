@@ -58,8 +58,9 @@ resumeNavigation state (LoadingDirectory canonical preferred) entries =
   let panel = refreshPanel entries preferred ((activePanel state)
         { panelPath = canonical, panelSearch = "" })
   in continue ((replaceActivePanel panel state) { stStatus = CurrentDirectory canonical })
-resumeNavigation state (InspectingLink path) isDirectory =
-  if isDirectory then changeDir path Nothing state else openView path state
+resumeNavigation state (InspectingLink path) isDirectory
+  | isDirectory = changeDir path Nothing state
+  | otherwise = openView path state
 resumeNavigation state (LoadingPreview path) bytes
   | BS.elem 0 bytes = continue (state { stStatus = BinaryPreviewUnsupported })
   | otherwise = continue (state { stMode = ViewFile path (decodeUtf8With lenientDecode bytes) 0 })

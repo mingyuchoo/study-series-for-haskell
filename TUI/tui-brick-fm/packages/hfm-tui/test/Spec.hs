@@ -164,9 +164,12 @@ spec = do
     it "renders Makefile indentation and blank tab lines with the active theme background" $ do
       let content = "target:\n\tstack build\n\t\n가\t값\nx\t\tz"
       mapM_ (\(theme, preview) -> do
-        let st = (initialState "/tmp" [] "/tmp" [] defaultConfig (80, 40))
+        let picker = case preview of
+              True  -> Just (selectAt (fromEnum theme) (selection themes))
+              False -> Nothing
+            st = (initialState "/tmp" [] "/tmp" [] defaultConfig (80, 40))
                    { stTheme = theme, stMode = ViewFile "/tmp/Makefile" content 0
-                   , stThemePicker = if preview then Just (selectAt (fromEnum theme) (selection themes)) else Nothing }
+                   , stThemePicker = picker }
             attributes = themeAttributes (effectiveTheme st)
             size = stTerminalSize st
             ops = displayOpsForPic (renderWidget (Just attributes) (drawUI st) size) size
@@ -209,7 +212,9 @@ spec = do
                    { stLanguage = language, stThemePicker = Just (selectAt 2 (selection themes)) }
             rendered = T.unlines (viewerRows st)
         mapM_ (\theme -> rendered `shouldSatisfy` T.isInfixOf (themeName theme)) themes
-        rendered `shouldSatisfy` T.isInfixOf (if language == Korean then "테마 선택" else "Select theme")
+        rendered `shouldSatisfy` T.isInfixOf (case language of
+          Korean  -> "테마 선택"
+          English -> "Select theme")
         rendered `shouldSatisfy` T.isInfixOf "1-8"
         effectiveTheme st `shouldBe` Monokai
         effectiveTheme (st { stThemePicker = Nothing }) `shouldBe` Dark) [Korean, English]

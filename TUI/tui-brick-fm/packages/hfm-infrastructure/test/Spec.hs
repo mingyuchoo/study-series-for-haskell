@@ -49,7 +49,9 @@ main = do
   editor <- lookupEnv "HFM_TEST_EDITOR"
   args <- getArgs
   case (editor, args) of
-    (Just code, [path]) -> writeFile path "edited" >> exitWith (if code == "0" then ExitSuccess else ExitFailure 7)
+    (Just code, [path]) -> writeFile path "edited" >> exitWith (case code of
+      "0" -> ExitSuccess
+      _   -> ExitFailure 7)
     _ -> hspec spec
 
 withEnvironment :: String -> Maybe String -> IO a -> IO a
@@ -128,9 +130,9 @@ spec = do
   describe "External editor and shell process ports" $ do
     it "runs commands in the supplied directory and preserves the app cwd" $ withFixture $ \dir -> do
       originalDirectory <- getCurrentDirectory
-      let command = if os == "mingw32"
-            then "[System.IO.File]::WriteAllText((Join-Path (Get-Location) 'command file.txt'), 'hello')"
-            else "printf hello > 'command file.txt'"
+      let command = case os of
+            "mingw32" -> "[System.IO.File]::WriteAllText((Join-Path (Get-Location) 'command file.txt'), 'hello')"
+            _         -> "printf hello > 'command file.txt'"
       Process.runCommand dir command `shouldReturn` 0
       readFile (dir </> "command file.txt") `shouldReturn` "hello"
       Process.runCommand dir "exit 7" `shouldReturn` 7

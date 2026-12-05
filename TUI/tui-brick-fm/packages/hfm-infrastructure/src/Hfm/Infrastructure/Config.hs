@@ -64,14 +64,17 @@ instance FromJSON StoredSettings where
     case editor of
       Just value | not (validEditor value) -> fail "Invalid editor path"
       _                                    -> pure ()
-    let executable = editor >>= \value ->
-          if T.null (T.strip value) then Nothing else Just (T.unpack (T.strip value))
+    let executable = editor >>= \value -> case T.strip value of
+          ""       -> Nothing
+          stripped -> Just (T.unpack stripped)
     pure (StoredSettings (Settings executable selectedLanguage selectedTheme))
 
 instance ToJSON StoredSettings where
   toJSON (StoredSettings settings) = object
     [ "editor" .= settingsEditor settings
-    , "language" .= (if settingsLanguage settings == Korean then "ko" else "en" :: Text)
+    , "language" .= (case settingsLanguage settings of
+        Korean  -> "ko"
+        English -> "en" :: Text)
     , "theme" .= T.toLower (T.pack (show (settingsTheme settings)))
     ]
 
@@ -131,10 +134,10 @@ loadKeyBindingConfig :: IO KeyBindingConfig
 loadKeyBindingConfig = do
   path <- getConfigPath
   exists <- doesFileExist path
-  if exists
-    then do
+  case exists of
+    True -> do
       result <- try (BS.readFile path) :: IO (Either IOException BS.ByteString)
       pure $ case result of
         Left _      -> defaultKeyBindingConfig
         Right bytes -> fromRight defaultKeyBindingConfig (decodeKeyBindingConfig bytes)
-    else pure defaultKeyBindingConfig
+    False -> pure defaultKeyBindingConfig

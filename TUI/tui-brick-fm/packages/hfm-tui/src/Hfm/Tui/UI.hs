@@ -46,8 +46,15 @@ renderThemePicker st choices = centerLayer $
   where
     entries = maybe base (`listMoveTo` base) (selectionIndex choices)
     base = list ThemeList (Vec.imap (,) (selectionItems choices)) 1
-    drawTheme selected (i, theme) = withAttr (attrName (if selected then "selected" else "active")) $
-      txt (T.pack (show (i + 1)) <> " " <> (if theme == stTheme st then "* " else "  ") <> themeName theme)
+    drawTheme selected (i, theme) = withAttr (attrName selectedAttr) $
+      txt (T.pack (show (i + 1)) <> " " <> marker <> themeName theme)
+      where
+        selectedAttr
+          | selected = "selected"
+          | otherwise = "active"
+        marker
+          | theme == stTheme st = "* "
+          | otherwise = "  "
     help
       | stKeySequence st == ControlXPrefix = translate (stLanguage st) "C-x: C-c 종료  k 닫기  C-g 명령 취소"
       | otherwise = translate (stLanguage st) "↑/↓ C-p/n 이동  1-8 선택  RET 적용  Esc/C-g 취소"
@@ -67,9 +74,10 @@ renderManager st = vBox
 
 navigationHelp :: AppState -> T.Text
 navigationHelp st
-  | stKeySequence st == ControlXPrefix = if stMode st == Browse
-      then translate (stLanguage st) "C-x: C-c 종료  o 패널  C-f 열기  k 닫기  C-g 취소"
-      else translate (stLanguage st) "C-x: C-c 종료  k 닫기  C-g 명령 취소"
+  | stKeySequence st == ControlXPrefix && stMode st == Browse =
+      translate (stLanguage st) "C-x: C-c 종료  o 패널  C-f 열기  k 닫기  C-g 취소"
+  | stKeySequence st == ControlXPrefix =
+      translate (stLanguage st) "C-x: C-c 종료  k 닫기  C-g 명령 취소"
   | otherwise = case stMode st of
       Search -> translate (stLanguage st) "C-s/r 다음/이전  C-p/n 이동  C-v/M-v 페이지  C-g 취소"
       Prompt {} -> translate (stLanguage st) "C-a/e 처음/끝  C-b/f 문자  M-b/f 단어  C-k/M-d 삭제"
@@ -98,10 +106,13 @@ markInputCursor st value =
 renderPanel :: AppState -> Side -> Panel -> Int -> Widget Name
 renderPanel st side panel width =
   hLimit width $ vLimit (max 1 (snd (stTerminalSize st) - 4)) $
-    withAttr (attrName (if stActive st == side then "active" else "inactive")) $
+    withAttr (attrName panelAttr) $
       borderWithLabel (txt (T.pack (panelPath panel))) $
         renderList drawEntry (stActive st == side) (brickList side panel)
   where
+    panelAttr
+      | stActive st == side = "active"
+      | otherwise = "inactive"
     drawEntry isSelected entry =
       let prefix = case entryKind entry of
             Parent       -> "↑ "
@@ -113,13 +124,21 @@ renderPanel st side panel width =
             RegularFile -> "  "
             Special     -> "! " <> T.pack (show (entrySize entry))
             _           -> ""
-      in withAttr (attrName (if isSelected && stActive st == side then "selected" else if isSelected then "selectedInactive" else if stActive st == side then "active" else "inactive")) $
+          entryAttr
+            | isSelected && stActive st == side = "selected"
+            | isSelected = "selectedInactive"
+            | stActive st == side = "active"
+            | otherwise = "inactive"
+      in withAttr (attrName entryAttr) $
            txt (prefix <> T.pack (entryName entry) <> suffix)
 
 brickList :: Side -> Panel -> Brick.Widgets.List.List Name Entry
 brickList side panel =
   let selected = panelEntries panel
-      entries = list (if side == LeftSide then LeftList else RightList) (selectionItems selected) 1
+      listName = case side of
+        LeftSide  -> LeftList
+        RightSide -> RightList
+      entries = list listName (selectionItems selected) 1
   in maybe entries (`listMoveTo` entries) (selectionIndex selected)
 
 renderStatusBar :: AppState -> Widget Name
@@ -127,7 +146,9 @@ renderStatusBar st = withAttr (attrName "status") $ padLeftRight 1 $ txt $
   let panel = activePanel st
       count = Vec.length (selectionItems (panelEntries panel))
       position = maybe 0 ((+ 1) . fst) (selectedElement (panelEntries panel))
-      hidden = if stShowHidden st then translate (stLanguage st) "보임" else translate (stLanguage st) "숨김"
+      hidden
+        | stShowHidden st = translate (stLanguage st) "보임"
+        | otherwise = translate (stLanguage st) "숨김"
   in T.pack (show position) <> "/" <> T.pack (show count) <> translate (stLanguage st) "  숨김 파일: " <> hidden <> "  |  " <> renderStatus (stLanguage st) (stStatus st) <> "  |  " <> themeName (stTheme st)
 
 renderViewer :: AppState -> FilePath -> T.Text -> Int -> Widget Name
@@ -143,4 +164,6 @@ renderViewer st path content offset =
     height = snd (stTerminalSize st)
     helpLines = viewerHelpLines st
     bodyHeight = max 0 (height - 1 - length helpLines)
-    renderLine line = txt (if T.null line then " " else expandTabs line)
+    renderLine line
+      | T.null line = txt " "
+      | otherwise = txt (expandTabs line)

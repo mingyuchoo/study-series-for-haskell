@@ -137,7 +137,9 @@ toggleThemePicker st = st { stThemePicker = case stThemePicker st of
   Nothing -> Just (selectAt (fromEnum (stTheme st)) (selection themes)) }
 
 activePanel :: AppState -> Panel
-activePanel st = if stActive st == LeftSide then stLeft st else stRight st
+activePanel st = case stActive st of
+  LeftSide  -> stLeft st
+  RightSide -> stRight st
 
 replaceActivePanel :: Panel -> AppState -> AppState
 replaceActivePanel panel st = case stActive st of
@@ -150,8 +152,9 @@ selectedEntry = fmap snd . selectedElement . panelEntries . activePanel
 selectedPath :: AppState -> Maybe FilePath
 selectedPath st = do
   entry <- selectedEntry st
-  if entryKind entry == Parent then Nothing
-    else Just (panelPath (activePanel st) </> entryName entry)
+  case entryKind entry of
+    Parent -> Nothing
+    _      -> Just (panelPath (activePanel st) </> entryName entry)
 
 visibleEntries :: T.Text -> [Entry] -> [Entry]
 visibleEntries query = filter (\e -> entryKind e == Parent || T.toCaseFold query `T.isInfixOf` T.toCaseFold (T.pack (entryName e)))
@@ -169,8 +172,12 @@ moveSelection :: Bool -> AppState -> AppState
 moveSelection down st =
   let panel = activePanel st
       entries = panelEntries panel
-      moved = if down then selectStep 1 entries else selectStep (-1) entries
+      moved = selectStep step entries
   in replaceActivePanel (panel { panelEntries = moved }) st
+  where
+    step
+      | down = 1
+      | otherwise = -1
 
 viewerContentHeight :: AppState -> Int
 viewerContentHeight st = max 0 (snd (stTerminalSize st) - 3 - stViewerFooterRows st)

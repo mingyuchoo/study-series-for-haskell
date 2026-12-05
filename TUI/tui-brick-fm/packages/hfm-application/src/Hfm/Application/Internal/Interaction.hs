@@ -25,15 +25,21 @@ import Hfm.Domain.Selection (selectAt)
 cancelMode :: AppState -> AppState
 cancelMode state = case stThemePicker state of
   Just _ -> state { stThemePicker = Nothing }
-  Nothing -> let cleared = if stMode state == Search || stMode state == Browse
-                            then setSearch "" state else state
+  Nothing -> let cleared = case stMode state of
+                   Search -> setSearch "" state
+                   Browse -> setSearch "" state
+                   _      -> state
              in cleared { stMode = Browse, stInputCursor = 0, stKeySequence = DirectInput
                         , stStatus = Cancelled }
 
 moveBoundary :: Bool -> AppState -> AppState
 moveBoundary end state =
   let panel = activePanel state
-  in replaceActivePanel (panel { panelEntries = selectAt (if end then -1 else 0) (panelEntries panel) }) state
+  in replaceActivePanel (panel { panelEntries = selectAt target (panelEntries panel) }) state
+  where
+    target
+      | end = -1
+      | otherwise = 0
 
 switchPanel :: AppState -> AppState
 switchPanel state = state { stActive = case stActive state of

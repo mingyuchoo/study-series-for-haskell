@@ -24,7 +24,9 @@ startPrompt operation state = case selectedEntry state of
     let other = case stActive state of
           LeftSide  -> stRight state
           RightSide -> stLeft state
-        value = T.pack (if operation == Rename then entryName entry else panelPath other)
+        value = T.pack $ case operation of
+          Rename -> entryName entry
+          _      -> panelPath other
     in state { stMode = Prompt operation value, stInputCursor = T.length value }
   _ -> state
 

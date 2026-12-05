@@ -75,6 +75,12 @@ main = hspec $ describe "Architecture boundaries" $ do
       snapshot <- readWorkspace root
       snapshot `shouldMatchList` fixture
       checkWorkspace snapshot `shouldBe` []
+  it "rejects if-then-else expressions in source files" $ do
+    checkWorkspace (source "choose x = if x then 1 else 0\n") `shouldSatisfy` has "forbidden if-then-else"
+    checkWorkspace (fixture ++ [("packages/hfm-tui/src/View.hs", "choose x = if x\n  then 1\n  else 0\n")]) `shouldSatisfy` has "forbidden if-then-else"
+  it "allows CPP #if directives, comments, strings, and identifiers containing if" $ do
+    checkWorkspace (source "-- if x then y else z\n{- if a then b else c -}\nlabel = \"if x then y else z\"\nmodifyIf flag | flag = 1 | otherwise = 0\n") `shouldBe` []
+    checkWorkspace (fixture ++ [("packages/hfm-infrastructure/src/Platform.hs", "#if defined(mingw32_HOST_OS)\nvalue = 1\n#else\nvalue = 2\n#endif\n")]) `shouldBe` []
 
 writeFixture :: FilePath -> Workspace -> IO ()
 writeFixture root files = forM_ files $ \(path, contents) -> do

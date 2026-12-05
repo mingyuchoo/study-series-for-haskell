@@ -123,23 +123,23 @@ copyEntry source target = do
 copyTree :: FilePath -> FilePath -> IO ()
 copyTree source target = do
   (kind, _) <- entryInfo source
-  if kind == SymbolicLink
-    then copyLink source target
-    else if kind == Directory
-      then do
-        createDirectory target
-        names <- listDirectory source
-        mapM_ (\name -> copyTree (source </> name) (target </> name)) names
-      else if kind == RegularFile
-        then copyFile source target
-        else ioError (userError "특수 파일은 복사할 수 없습니다")
+  case kind of
+    SymbolicLink -> copyLink source target
+    Directory -> do
+      createDirectory target
+      names <- listDirectory source
+      mapM_ (\name -> copyTree (source </> name) (target </> name)) names
+    RegularFile -> copyFile source target
+    _ -> ioError (userError "특수 파일은 복사할 수 없습니다")
 
 copyLink :: FilePath -> FilePath -> IO ()
 #if defined(mingw32_HOST_OS)
 copyLink source target = do
   linkTarget <- getSymbolicLinkTarget source
   directory <- isDirectoryLink source
-  if directory then createDirectoryLink linkTarget target else createFileLink linkTarget target
+  case directory of
+    True  -> createDirectoryLink linkTarget target
+    False -> createFileLink linkTarget target
 
 isDirectoryLink :: FilePath -> IO Bool
 isDirectoryLink path = (/= 0) . (.&. fILE_ATTRIBUTE_DIRECTORY) <$> getFileAttributes path
@@ -158,15 +158,17 @@ moveEntry source target = ensureVacant source target >> renamePath source target
 deleteEntry :: FilePath -> IO ()
 deleteEntry path = do
   (kind, _) <- entryInfo path
-  if kind == Directory
-    then do
+  case kind of
+    Directory -> do
       names <- listDirectory path
       mapM_ (deleteEntry . (path </>)) names
       removeDirectory path
-    else do
+    _ -> do
 #if defined(mingw32_HOST_OS)
       directoryLink <- isDirectoryLink path
-      if directoryLink then removeDirectoryLink path else removeFile path
+      case directoryLink of
+        True  -> removeDirectoryLink path
+        False -> removeFile path
 #else
       removeFile path
 #endif

@@ -34,9 +34,11 @@ themePickerEvent :: Input -> AppState -> Program (AppState, Lifecycle)
 themePickerEvent event state = case event of
   KeyPress KEsc [] -> continue (state { stThemePicker = Nothing })
   KeyPress KEnter [] -> case stThemePicker state >>= selectedElement of
-    Just (_, theme) ->
-      let updated = state { stTheme = theme, stThemePicker = Nothing }
-      in if theme == stTheme state then continue updated else persistSettings state updated
+    Just (_, theme)
+      | theme == stTheme state -> continue updated
+      | otherwise -> persistSettings state updated
+      where
+        updated = state { stTheme = theme, stThemePicker = Nothing }
     Nothing -> continue state
   KeyPress KUp [] -> selectTheme (selectStep (-1))
   KeyPress KDown [] -> selectTheme (selectStep 1)
@@ -61,8 +63,11 @@ confirmEditor value state
   | not (validEditor value) = continue (state { stStatus = InvalidEditor })
   | otherwise =
       let executable = T.strip value
+          editor
+            | T.null executable = Nothing
+            | otherwise = Just (T.unpack executable)
           settings = (currentSettings state)
-            { settingsEditor = if T.null executable then Nothing else Just (T.unpack executable) }
+            { settingsEditor = editor }
           updated = (applySettings settings state)
             { stMode = Browse, stInputCursor = 0, stStatus = SettingsSaved }
       in persistSettings state updated

@@ -17,12 +17,17 @@ import System.IO (IOMode (ReadMode), hSetEncoding, utf8, withFile)
 readWorkspace :: FilePath -> IO Workspace
 readWorkspace root = do
   manifests <- mapM readOptional (["stack.yaml", "cabal.project"] ++ map (++ "/package.yaml") workspaceFolders)
-  sources <- forM workspaceFolders $ \folder -> collect (folder ++ if folder == "apps/hfm" then "/app" else "/src")
+  sources <- forM workspaceFolders $ \folder -> collect (folder ++ sourceSubdir folder)
   pure (concat manifests ++ concat sources)
   where
+    sourceSubdir folder = case folder of
+      "apps/hfm" -> "/app"
+      _          -> "/src"
     readOptional path = do
       exists <- doesFileExist (root </> path)
-      if exists then readSource path else pure []
+      case exists of
+        True  -> readSource path
+        False -> pure []
     readSource path = do
       contents <- withFile (root </> path) ReadMode $ \handle -> do
         hSetEncoding handle utf8
@@ -30,11 +35,16 @@ readWorkspace root = do
       pure [(path, Text.unpack contents)]
     collect path = do
       directory <- doesDirectoryExist (root </> path)
-      if not directory then pure [] else do
-        names <- sort <$> listDirectory (root </> path)
-        files <- forM names $ \name -> do
-          let relative = path ++ "/" ++ name
-          nested <- doesDirectoryExist (root </> relative)
-          if nested then collect relative else
-            if ".hs" `isSuffixOf` relative then readSource relative else pure []
-        pure (concat files)
+      case directory of
+        False -> pure []
+        True -> do
+          names <- sort <$> listDirectory (root </> path)
+          files <- forM names $ \name -> do
+            let relative = path ++ "/" ++ name
+            nested <- doesDirectoryExist (root </> relative)
+            case nested of
+              True -> collect relative
+              False
+                | ".hs" `isSuffixOf` relative -> readSource relative
+                | otherwise -> pure []
+          pure (concat files)

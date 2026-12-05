@@ -153,17 +153,22 @@ readOutput terminal = do
   start <- getMonotonicTimeNSec
   let loop chunks = do
         now <- getMonotonicTimeNSec
-        if now - start >= 300000000 then pure (Bytes.concat (reverse chunks)) else do
-          chunk <- readChunk
-          if Bytes.null chunk then do
-            status <- pollStatus terminal
-            case status of
-              Just _  -> pure (Bytes.concat (reverse chunks))
-              Nothing -> loop chunks
-          else loop (chunk : chunks)
+        case now - start >= 300000000 of
+          True -> pure (Bytes.concat (reverse chunks))
+          False -> do
+            chunk <- readChunk
+            case Bytes.null chunk of
+              True -> do
+                status <- pollStatus terminal
+                case status of
+                  Just _  -> pure (Bytes.concat (reverse chunks))
+                  Nothing -> loop chunks
+              False -> loop (chunk : chunks)
       readChunk = (do
         ready <- hWaitForInput (terminalHandle terminal) 50
-        if ready then Bytes.hGetSome (terminalHandle terminal) 65536 else pure Bytes.empty) `catch` ended
+        case ready of
+          True  -> Bytes.hGetSome (terminalHandle terminal) 65536
+          False -> pure Bytes.empty) `catch` ended
       ended :: IOException -> IO Bytes.ByteString
       ended exception
         | isEOFError exception || ioeGetErrorType exception == HardwareFault = do

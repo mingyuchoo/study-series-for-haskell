@@ -25,8 +25,9 @@ planInput :: Input -> AppState -> Program (AppState, Lifecycle)
 planInput (Resize width height) state = continue (state { stTerminalSize = (width, height) })
 planInput (KeyPress (KFun 2) []) state = persistSettings state (toggleLanguage state)
 planInput (KeyPress (KFun 3) []) state = continue (toggleThemePicker state)
-planInput (KeyPress (KFun 4) []) state = continue $
-  if browsing state then startEditorPrompt state else state
+planInput (KeyPress (KFun 4) []) state
+  | browsing state = continue (startEditorPrompt state)
+  | otherwise = continue state
 planInput rawEvent state = case stKeySequence state of
   ControlXPrefix -> prefixEvent (normalizeMeta rawEvent) (state { stKeySequence = DirectInput })
   DirectInput -> case normalizeMeta rawEvent of

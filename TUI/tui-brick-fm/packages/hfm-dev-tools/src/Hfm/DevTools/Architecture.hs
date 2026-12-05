@@ -4,7 +4,7 @@ module Hfm.DevTools.Architecture
   , workspaceFolders
   ) where
 
-import Data.Char (isAlphaNum, isLower, isSpace, isUpper)
+import Data.Char (isAlpha, isAlphaNum, isLower, isSpace, isUpper)
 import Data.List (intercalate, isPrefixOf, nub, sort, (\\))
 import Data.Maybe (isJust)
 
@@ -41,7 +41,9 @@ checkWorkspace workspace = concatMap checkRegistration ["stack.yaml", "cabal.pro
     checkPackage (name, layers, allowed) =
       let folder = packageFolder name
           manifestPath = folder ++ "/package.yaml"
-          sourceRoot = folder ++ if name == "hfm" then "/app/" else "/src/"
+          sourceRoot = folder ++ case name of
+            "hfm" -> "/app/"
+            _     -> "/src/"
           sources = [(path, contents) | (path, contents) <- workspace, sourceRoot `isPrefixOf` path]
           checkManifest = case lookup manifestPath workspace of
             Nothing       -> [manifestPath ++ " missing"]
@@ -70,10 +72,14 @@ innerDependencies "hfm-application" = Just ["base", "hfm-domain", "text", "bytes
 innerDependencies _ = Nothing
 
 checkSource :: String -> [String] -> String -> FilePath -> String -> [String]
-checkSource package layers sourceModule path contents = concatMap checkImport (imports tokens) ++ concreteEffects ++ executablePorts
+checkSource package layers sourceModule path contents =
+  concatMap checkImport (imports tokens) ++ concreteEffects ++ executablePorts ++ ifExpressions
   where
-    tokens = tokenize (stripComments contents)
-    identifiers = concatMap (words . map (\character -> if character == '.' then ' ' else character)) (filter (not . isPrefixOf "\"") tokens)
+    tokens = tokenize (stripCppDirectives (stripComments contents))
+    nonStringTokens = filter (not . isPrefixOf "\"") tokens
+    identifiers = concatMap (words . map dotToSpace) nonStringTokens
+    dotToSpace '.'       = ' '
+    dotToSpace character = character
     inner = isJust (innerDependencies package)
     purePlan = package == "hfm-application" && sourceModule `notElem` ["Hfm.Application.Effects.Ports", "Hfm.Application.Effects.Runtime"]
     forbidden = ["Brick", "Graphics.Vty", "System.Directory", "System.IO", "System.Posix", "System.Environment", "Data.Yaml", "Control.Monad.IO.Class", "System.Process", "GHC.IO"]
@@ -81,15 +87,22 @@ checkSource package layers sourceModule path contents = concatMap checkImport (i
       [path ++ " imports forbidden " ++ imported | "Hfm." `isPrefixOf` imported, takeWhile (/= '.') (drop 4 imported) `notElem` layers] ++
       [path ++ " imports effect/framework module " ++ imported | inner, any (`modulePrefix` imported) forbidden] ++
       [path ++ " imports " ++ role imported ++ " instead of describing requests" | purePlan, "Hfm.Application.Effects" `modulePrefix` imported]
-    role imported = if imported == "Hfm.Application.Effects.Runtime" then "effect interpreter" else "executable ports"
+    role imported = case imported of
+      "Hfm.Application.Effects.Runtime" -> "effect interpreter"
+      _                                 -> "executable ports"
     concreteEffects = [path ++ " contains concrete IO or FFI" | inner, any (`elem` identifiers) ["IO", "unsafePerformIO", "unsafeInterleaveIO", "foreign"]]
     executablePorts = [path ++ " accesses executable ports instead of describing requests" | purePlan, any (`elem` identifiers) ["FileSystem", "Processes"]]
+    ifExpressions = [path ++ " uses forbidden if-then-else expression; use guards or case expressions instead" | "if" `elem` nonStringTokens]
 
 modulePrefix :: String -> String -> Bool
 modulePrefix prefix name = name == prefix || (prefix ++ ".") `isPrefixOf` name
 
 moduleName :: FilePath -> String
-moduleName = intercalate "." . words . map (\character -> if character `elem` "/\\" then ' ' else character) . reverse . drop 3 . reverse
+moduleName = intercalate "." . words . map separatorToSpace . reverse . drop 3 . reverse
+  where
+    separatorToSpace character
+      | character `elem` "/\\" = ' '
+      | otherwise = character
 
 imports :: [String] -> [String]
 imports [] = []
@@ -112,6 +125,16 @@ stringLiteral [] = ([], [])
 stringLiteral ('\\' : character : rest) = let (quoted, remaining) = stringLiteral rest in ('\\' : character : quoted, remaining)
 stringLiteral ('"' : rest) = ("\"", rest)
 stringLiteral (character : rest) = let (quoted, remaining) = stringLiteral rest in (character : quoted, remaining)
+
+stripCppDirectives :: String -> String
+stripCppDirectives = unlines . map stripLine . lines
+  where
+    stripLine line = case dropWhile isHorizontalSpace line of
+      '#' : rest | isDirective (dropWhile isHorizontalSpace rest) -> ""
+      _ -> line
+    isHorizontalSpace character = character == ' ' || character == '\t'
+    isDirective rest = takeWhile isAlpha rest `elem`
+      ["if", "ifdef", "ifndef", "elif", "else", "endif", "define", "undef", "include", "line", "error", "warning", "pragma"]
 
 stripComments :: String -> String
 stripComments [] = []

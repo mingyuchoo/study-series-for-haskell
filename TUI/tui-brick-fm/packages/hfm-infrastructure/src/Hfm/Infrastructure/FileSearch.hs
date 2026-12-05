@@ -20,13 +20,15 @@ listFilesRecursive dir = do
 
     processEntries :: FilePath -> [FilePath] -> IO [FilePath]
     processEntries baseDir entries = do
-      paths <- forM entries $ \entry -> do
-        let path = baseDir </> entry
-        if shouldExclude entry
-          then return []
-          else do
-            isDir <- doesDirectoryExist path `catch` \(_ :: SomeException) -> return False
-            if isDir
-              then listFilesRecursive path
-              else return [path]
+      paths <- forM entries (processEntry baseDir)
       return $ concat paths
+
+    processEntry :: FilePath -> FilePath -> IO [FilePath]
+    processEntry baseDir entry
+      | shouldExclude entry = return []
+      | otherwise = do
+          let path = baseDir </> entry
+          isDir <- doesDirectoryExist path `catch` \(_ :: SomeException) -> return False
+          case isDir of
+            True  -> listFilesRecursive path
+            False -> return [path]

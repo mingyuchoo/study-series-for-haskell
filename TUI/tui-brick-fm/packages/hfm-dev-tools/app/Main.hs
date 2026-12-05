@@ -17,6 +17,6 @@ main = do
     [path] -> pure path
     _      -> hPutStrLn stderr "Usage: hfm-check-architecture [WORKSPACE]" >> exitFailure
   violations <- checkWorkspace <$> readWorkspace root
-  if null violations
-    then putStrLn "Architecture boundaries passed: pure plans -> port interpreter; domain <- application <- adapters <- composition root"
-    else mapM_ (hPutStrLn stderr) violations >> exitFailure
+  case violations of
+    [] -> putStrLn "Architecture boundaries passed: pure plans -> port interpreter; domain <- application <- adapters <- composition root"
+    _  -> mapM_ (hPutStrLn stderr) violations >> exitFailure
