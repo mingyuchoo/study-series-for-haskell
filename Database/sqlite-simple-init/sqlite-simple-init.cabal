@@ -96,6 +96,38 @@ executable sqlite-simple-init-exe
   if os(darwin)
     ghc-options: -optl-Wl,-w
 
+test-suite architecture-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  other-modules:
+      Paths_sqlite_simple_init
+  autogen-modules:
+      Paths_sqlite_simple_init
+  hs-source-dirs:
+      tests/architecture
+  default-extensions:
+      OverloadedStrings
+  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  build-depends:
+      aeson
+    , base
+    , containers
+    , directory
+    , filepath
+    , flow
+    , http-types
+    , parallel
+    , scotty
+    , sqlite-simple
+    , text
+    , time
+    , wai
+    , wai-cors
+    , wai-extra
+  default-language: Haskell2010
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
+
 test-suite sqlite-simple-init-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs

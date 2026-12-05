@@ -21,9 +21,9 @@ startApp = do
 
   let repository = createUserRepositoryAdapter conn
 
-  if appEnableSampleData config
-    then insertSampleData repository
-    else putStrLn "샘플 데이터 생성을 건너뜁니다."
+  case appEnableSampleData config of
+    True  -> insertSampleData repository
+    False -> putStrLn "샘플 데이터 생성을 건너뜁니다."
 
   putStrLn $ "서버를 포트 " ++ show (appPort config) ++ "에서 시작합니다..."
   startWebServer repository

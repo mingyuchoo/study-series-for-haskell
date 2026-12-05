@@ -6,3 +6,5 @@ cradle:
       component: sqlite-simple-init:exe:sqlite-simple-init-exe
     - path: ./test
       component: sqlite-simple-init:test:sqlite-simple-init-test
+    - path: ./tests/architecture
+      component: sqlite-simple-init:test:architecture-test

@@ -88,3 +88,14 @@ tests:
     - -with-rtsopts=-N4
     dependencies:
     - sqlite-simple-init
+
+  architecture-test:
+    main:                Main.hs
+    source-dirs:         tests/architecture
+    ghc-options:
+    - -dynamic
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts=-N4
+    dependencies:
+    - filepath

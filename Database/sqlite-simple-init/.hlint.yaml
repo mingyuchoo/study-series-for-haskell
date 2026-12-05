@@ -1,0 +1,11 @@
+# HLint configuration
+# Disallow `if ... then ... else ...` in favor of guards or `case ... of`.
+
+- ignore:
+    name: "Use if"
+
+- error:
+    name: "Avoid if-then-else"
+    lhs: if c then x else y
+    rhs: case c of { True -> x; False -> y }
+    note: "Use guards or case ... of instead of if ... then ... else ..."
