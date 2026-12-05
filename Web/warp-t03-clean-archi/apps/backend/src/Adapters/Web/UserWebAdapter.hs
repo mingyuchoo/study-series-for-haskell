@@ -79,7 +79,7 @@ app assetsDir svc request respond = do
                   let target = user {userId = Just uid}
                   ok <- updateUser svc target
                   case ok of
-                    True  -> respond <| jsonResponse status200 <| encode target
+                    True -> respond <| jsonResponse status200 <| encode target
                     False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
                 Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
@@ -91,7 +91,7 @@ app assetsDir svc request respond = do
             Just uid -> do
               ok <- deleteUser svc uid
               case ok of
-                True  -> respond <| jsonResponse status204 <| encode (object [])
+                True -> respond <| jsonResponse status204 <| encode (object [])
                 False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])

@@ -1,12 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Settings
-  where
+where
 
 import Data.Text (Text)
 
 data AppSettings = AppSettings
-  { appPort         :: Int
+  { appPort :: Int
   , appDatabasePath :: Text
   }
 

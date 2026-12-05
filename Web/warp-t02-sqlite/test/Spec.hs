@@ -7,7 +7,6 @@ import Network.HTTP.Types (status400)
 import Network.Wai (defaultRequest)
 import Network.Wai.Test (request, runSession, setPath, simpleStatus)
 
-
 import Test.Hspec
 
 main :: IO ()

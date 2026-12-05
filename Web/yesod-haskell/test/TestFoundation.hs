@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module TestFoundation
-  where
+where
 
 import Application ()
 import Foundation (App (..))

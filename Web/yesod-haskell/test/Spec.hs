@@ -1,5 +1,5 @@
 module Main
-  where
+where
 
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec

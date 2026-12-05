@@ -65,4 +65,4 @@ spec = describe "Handler.ApiPost helpers" $ do
           result = entityToJson entity
       case result of
         Object obj -> member "id" obj `shouldBe` True
-        _          -> expectationFailure "JSON 객체가 아님"
+        _ -> expectationFailure "JSON 객체가 아님"

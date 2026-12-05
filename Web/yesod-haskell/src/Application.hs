@@ -1,9 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TemplateHaskell   #-}
+{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE ViewPatterns #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Application
-  where
+where
 
 import Foundation
 import Model (migrateAll)
@@ -13,7 +14,6 @@ import Control.Monad.Logger (runStderrLoggingT)
 import Database.Persist.Sqlite (createSqlitePool, runMigration, runSqlPool)
 import Network.Wai.Handler.Warp (run)
 import Yesod.Core
-
 
 import Handler.ApiComment
 import Handler.ApiPost

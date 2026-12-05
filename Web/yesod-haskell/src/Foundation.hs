@@ -1,12 +1,13 @@
-{-# LANGUAGE InstanceSigs          #-}
+{-# LANGUAGE InstanceSigs #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
-{-# LANGUAGE OverloadedStrings     #-}
-{-# LANGUAGE QuasiQuotes           #-}
-{-# LANGUAGE TemplateHaskell       #-}
-{-# LANGUAGE TypeFamilies          #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE QuasiQuotes #-}
+{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE ViewPatterns #-}
 
 module Foundation
-  where
+where
 
 import Database.Persist.Sql (ConnectionPool, SqlBackend, SqlPersistT, runSqlPool)
 import Model
@@ -17,7 +18,7 @@ import Yesod.Form (FormMessage, defaultFormMessage)
 import Yesod.Persist
 
 data App = App
-  { appSettings       :: AppSettings
+  { appSettings :: AppSettings
   , appConnectionPool :: ConnectionPool
   }
 
@@ -54,7 +55,7 @@ requireAuthId :: HandlerFor App UserId
 requireAuthId = do
   mUid <- maybeAuthId
   case mUid of
-    Nothing  -> redirect LoginR
+    Nothing -> redirect LoginR
     Just uid -> return uid
 
 requireAuth :: HandlerFor App (Entity User)
@@ -62,5 +63,5 @@ requireAuth = do
   uid <- requireAuthId
   mUser <- runDB $ get uid
   case mUser of
-    Nothing   -> redirect LoginR
+    Nothing -> redirect LoginR
     Just user -> return (Entity uid user)

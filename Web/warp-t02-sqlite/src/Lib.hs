@@ -94,7 +94,6 @@ app conn request respond = do
               [(hContentType, "text/html"), ("Access-Control-Allow-Origin", "*")]
               "www/index.html"
               Nothing
-
     method | method == methodPost -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -106,7 +105,6 @@ app conn request respond = do
               respond <| jsonResponse status201 <| encode newUser
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
-
     method | method == methodPut -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -119,12 +117,11 @@ app conn request respond = do
                   let userWithId = user {userId = Just id'}
                   success <- updateUser conn userWithId
                   case success of
-                    True  -> respond <| jsonResponse status200 <| encode userWithId
+                    True -> respond <| jsonResponse status200 <| encode userWithId
                     False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
                 Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user data")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
-
     method | method == methodDelete -> do
       let reqPathInfo = pathInfo request
       case reqPathInfo of
@@ -133,11 +130,10 @@ app conn request respond = do
             Just id' -> do
               success <- deleteUser conn id'
               case success of
-                True  -> respond <| jsonResponse status204 <| encode (object [])
+                True -> respond <| jsonResponse status204 <| encode (object [])
                 False -> respond <| jsonResponse status404 <| encode (object [("error", "User not found")])
             Nothing -> respond <| jsonResponse status400 <| encode (object [("error", "Invalid user ID")])
         _ -> respond <| jsonResponse status404 <| encode (object [("error", "Endpoint not found")])
-
     _ ->
       respond <| jsonResponse status404 <| encode (object [("error", "Method not supported")])
 
