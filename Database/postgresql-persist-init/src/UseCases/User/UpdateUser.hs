@@ -61,11 +61,11 @@ updateUserWithCacheUseCase req = do
         Left err -> return $ Left err
         Right validUser -> do
           success <- Repo.updateUser userId validUser
-          if success
-            then do
+          case success of
+            True -> do
               invalidateUser userId
               return $ Right $ UpdateUserResponse True
-            else return $ Right $ UpdateUserResponse False
+            False -> return $ Right $ UpdateUserResponse False
 
 applyUpdates :: User -> UpdateUserRequest -> User
 applyUpdates user req =

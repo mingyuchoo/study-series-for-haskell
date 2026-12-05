@@ -263,3 +263,32 @@ test-suite api-tests
     , transformers
     , warp
   default-language: Haskell2010
+
+test-suite architecture-tests
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs:
+      tests/architecture
+  default-extensions:
+      DataKinds
+      DerivingStrategies
+      FlexibleInstances
+      GADTs
+      GeneralizedNewtypeDeriving
+      ImportQualifiedPost
+      MultiParamTypeClasses
+      OverloadedStrings
+      QuasiQuotes
+      RecordWildCards
+      StandaloneDeriving
+      TemplateHaskell
+      TypeFamilies
+      TypeOperators
+      UndecidableInstances
+  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N4
+  build-depends:
+      base
+    , directory
+    , filepath
+    , hspec
+  default-language: Haskell2010

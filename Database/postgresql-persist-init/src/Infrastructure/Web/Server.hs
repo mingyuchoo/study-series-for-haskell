@@ -107,7 +107,9 @@ basicServer = rootHandler :<|> basicUserAPI
           Just existingUser -> do
             let updatedUser = updateUserFields existingUser req
             success <- updateUser (DU.UserId uid) updatedUser
-            return $ if success then Right () else Left "Update failed"
+            return $ case success of
+              True  -> Right ()
+              False -> Left "Update failed"
       case result of
         Left err -> throwError $ err400 {errBody = fromString (T.unpack err)}
         Right _  -> return NoContent
@@ -118,7 +120,9 @@ basicServer = rootHandler :<|> basicUserAPI
     deleteUserHandler uid = do
       result <- liftIO $ runPostgreSQLUserRepository localConnString $ do
         success <- deleteUser (DU.UserId uid)
-        return $ if success then Right () else Left "Delete failed"
+        return $ case success of
+          True  -> Right ()
+          False -> Left "Delete failed"
       case result of
         Left err -> throwError $ err404 {errBody = fromString (T.unpack err)}
         Right _  -> return NoContent

@@ -49,8 +49,8 @@ deleteUserWithCacheUseCase req = do
     Nothing -> return $ Left "User not found"
     Just _ -> do
       success <- Repo.deleteUser userId
-      if success
-        then do
+      case success of
+        True -> do
           invalidateUser userId
           return $ Right $ DeleteUserResponse True
-        else return $ Right $ DeleteUserResponse False
+        False -> return $ Right $ DeleteUserResponse False
