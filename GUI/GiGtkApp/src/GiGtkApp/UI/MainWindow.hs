@@ -167,10 +167,9 @@ renderTodos todosRef filterRef listBox = do
   clearListBox listBox
   todos <- readIORef todosRef
   currentFilter <- readIORef filterRef
-  let visibleTodos = filterTodos currentFilter todos
-  if null visibleTodos
-    then renderEmptyRow listBox
-    else
+  case filterTodos currentFilter todos of
+    [] -> renderEmptyRow listBox
+    visibleTodos ->
       forM_ visibleTodos $
         renderTodoRow todosRef filterRef listBox
 

@@ -55,10 +55,10 @@ changedTime =
     "2026-06-14 10:00:00"
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
-assertEqual label expected actual =
-  if expected == actual
-    then putStrLn (label ++ ": passed")
-    else fail (label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
+assertEqual label expected actual
+  | expected == actual = putStrLn (label ++ ": passed")
+  | otherwise =
+      fail (label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
 
 singleTodo :: String -> [TodoItem] -> IO TodoItem
 singleTodo _ [todo] = return todo
