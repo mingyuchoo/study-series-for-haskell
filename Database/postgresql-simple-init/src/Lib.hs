@@ -48,19 +48,25 @@ mkApp runRepoAction req respond = case (requestMethod, pathInfo) of
     case (lookupIntParam "id", lookupTextParam "name") of
       (Just i, Just n) -> do
         ok' <- runRepoAction (createUserUC (User i n) :: PostgresRepo Bool)
-        respond $ ok (LBS.pack (if ok' then "created" else "skipped"))
+        case ok' of
+          True  -> respond $ ok (LBS.pack "created")
+          False -> respond $ ok (LBS.pack "skipped")
       _ -> respond $ notFoundMsg "missing id or name"
   ("PUT", ["users"]) ->
     case (lookupIntParam "id", lookupTextParam "name") of
       (Just i, Just n) -> do
         ok' <- runRepoAction (updateUserUC (User i n) :: PostgresRepo Bool)
-        respond $ ok (LBS.pack (if ok' then "updated" else "not-updated"))
+        case ok' of
+          True  -> respond $ ok (LBS.pack "updated")
+          False -> respond $ ok (LBS.pack "not-updated")
       _ -> respond $ notFoundMsg "missing id or name"
   ("DELETE", ["users"]) ->
     case lookupIntParam "id" of
       Just i -> do
         ok' <- runRepoAction (deleteUserUC i :: PostgresRepo Bool)
-        respond $ ok (LBS.pack (if ok' then "deleted" else "not-deleted"))
+        case ok' of
+          True  -> respond $ ok (LBS.pack "deleted")
+          False -> respond $ ok (LBS.pack "not-deleted")
       _ -> respond $ notFoundMsg "missing id"
   _ -> respond notFound
   where
