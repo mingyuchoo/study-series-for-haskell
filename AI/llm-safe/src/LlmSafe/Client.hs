@@ -72,8 +72,28 @@ callLlm config logger prompt = do
   let status = statusCode (responseStatus resp)
   let body = responseBody resp
 
-  if status /= 200
-    then do
+  case status of
+    200 ->
+      case extractContent body of
+        Nothing -> do
+          logger "[LLM 에러] 응답 파싱 실패"
+          pure
+            LlmResponse
+              { rawContent = "Error: 응답 파싱 실패"
+              , confidence = Low
+              , modelId = configModelId config
+              , promptHash = show (length prompt)
+              }
+        Just content -> do
+          logger $ "[LLM 응답] " <> take 100 content
+          pure
+            LlmResponse
+              { rawContent = content
+              , confidence = High
+              , modelId = configModelId config
+              , promptHash = show (length prompt)
+              }
+    _ -> do
       logger $ "[LLM 에러] HTTP " <> show status
       logger $ "[LLM 에러] " <> take 200 (show body)
       pure
@@ -83,25 +103,6 @@ callLlm config logger prompt = do
           , modelId = configModelId config
           , promptHash = show (length prompt)
           }
-    else case extractContent body of
-      Nothing -> do
-        logger "[LLM 에러] 응답 파싱 실패"
-        pure
-          LlmResponse
-            { rawContent = "Error: 응답 파싱 실패"
-            , confidence = Low
-            , modelId = configModelId config
-            , promptHash = show (length prompt)
-            }
-      Just content -> do
-        logger $ "[LLM 응답] " <> take 100 content
-        pure
-          LlmResponse
-            { rawContent = content
-            , confidence = High
-            , modelId = configModelId config
-            , promptHash = show (length prompt)
-            }
 
 extractContent :: LBS.ByteString -> Maybe String
 extractContent bs = do
@@ -125,11 +126,13 @@ callLlmWithRetry config logger prompt = go (configMaxRetries config)
     go 0 = pure $ Left (RetryExhausted (configMaxRetries config))
     go n = do
       response <- callLlm config logger prompt
-      if confidence response < configMinConfidence config
-        then do
+      checkConfidence n response
+
+    checkConfidence n response
+      | confidence response < configMinConfidence config = do
           logger $ "[재시도] 신뢰도 부족, 남은 횟수: " <> show (n - 1)
           go (n - 1)
-        else pure $ Right response
+      | otherwise = pure $ Right response
 
 callLlmN :: LlmConfig -> (String -> IO ()) -> Int -> String -> IO [LlmResponse String]
 callLlmN config logger n prompt =

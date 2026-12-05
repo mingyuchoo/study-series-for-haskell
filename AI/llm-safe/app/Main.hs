@@ -113,9 +113,11 @@ drawUI st = [ui]
               ]
           ]
 
-    modeBtn m label =
-      let icon = if _pipeMode st == m then "[●] " else "[ ] "
-       in B.str (icon <> label)
+    modeBtn m label = B.str (icon <> label)
+      where
+        icon
+          | _pipeMode st == m = "[●] "
+          | otherwise = "[ ] "
 
     logSection =
       B.padLeftRight 1
@@ -125,9 +127,7 @@ drawUI st = [ui]
     helpBar =
       B.padLeftRight 1 $
         B.hBox
-          [ if _running st
-              then B.withAttr runningAttr (B.str "⟳ 실행 중...")
-              else B.withAttr keyAttr (B.str "Enter:실행")
+          [ statusWidget
           , sep
           , B.withAttr keyAttr (B.str "Tab:전환")
           , sep
@@ -135,6 +135,10 @@ drawUI st = [ui]
           , sep
           , B.withAttr keyAttr (B.str "Esc:종료")
           ]
+
+    statusWidget
+      | _running st = B.withAttr runningAttr (B.str "⟳ 실행 중...")
+      | otherwise = B.withAttr keyAttr (B.str "Enter:실행")
 
     sep = B.str "  │  "
 
@@ -174,10 +178,9 @@ handleEvent ev = case ev of
   B.VtyEvent (Vty.EvKey (Vty.KChar '\t') []) ->
     B.modify $ \st ->
       st
-        { _focused =
-            if _focused st == CityInputField
-              then LogViewport
-              else CityInputField
+        { _focused = case _focused st of
+            CityInputField -> LogViewport
+            LogViewport    -> CityInputField
         }
   B.VtyEvent (Vty.EvKey (Vty.KChar ' ') []) -> do
     st <- B.get

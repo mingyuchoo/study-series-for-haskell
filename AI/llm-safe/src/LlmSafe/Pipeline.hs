@@ -24,14 +24,12 @@ import LlmSafe.Verify (parseIntFromText, verifyByConsensus, verifyWith)
 
 
 classifyPopulation :: Verified Int -> String
-classifyPopulation v =
-  let n = unVerified v
-   in if n > 1000
-        then "대도시 (인구 " <> show n <> "만)"
-        else
-          if n > 100
-            then "중도시 (인구 " <> show n <> "만)"
-            else "소도시 (인구 " <> show n <> "만)"
+classifyPopulation v
+  | n > 1000 = "대도시 (인구 " <> show n <> "만)"
+  | n > 100 = "중도시 (인구 " <> show n <> "만)"
+  | otherwise = "소도시 (인구 " <> show n <> "만)"
+  where
+    n = unVerified v
 
 formatAnswer :: Verified String -> String
 formatAnswer v = "[검증됨] " <> unVerified v

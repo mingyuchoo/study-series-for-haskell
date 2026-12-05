@@ -57,18 +57,15 @@ verifyByConsensus _parser [] = Left $ ConsensusNotReached "응답 없음"
 verifyByConsensus parser responses =
   let parsed = [p | r <- responses, Right p <- [parser (rawContent r)]]
       total = length responses
+      threshold = total `div` 2 + 1
       grouped = group . sort $ parsed
    in case grouped of
         [] -> Left $ ConsensusNotReached "파싱 가능한 응답 없음"
         gs ->
-          let (best, count) =
-                maximumBy
-                  (comparing snd)
-                  [(headSafe g, length g) | g <- gs]
-              threshold = total `div` 2 + 1
-           in if count >= threshold
-                then Right $ mkVerified best
-                else
+          case maximumBy (comparing snd) [(headSafe g, length g) | g <- gs] of
+            (best, count)
+              | count >= threshold -> Right $ mkVerified best
+              | otherwise ->
                   Left
                     $ ConsensusNotReached
                     $ "최빈 응답 "
