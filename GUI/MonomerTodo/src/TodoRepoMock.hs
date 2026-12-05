@@ -29,8 +29,12 @@ instance MonadTodoRepo MockM where
 
   updateTodo todoId todo = do
     todos <- get
-    let updatedTodos = map (\t -> if _todoId t == fromIntegral todoId then todo else t) todos
+    let updatedTodos = map replaceMatching todos
     put updatedTodos
+    where
+      replaceMatching t
+        | _todoId t == fromIntegral todoId = todo
+        | otherwise = t
 
   deleteTodo todoId = do
     todos <- get

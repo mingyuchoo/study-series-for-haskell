@@ -17,24 +17,36 @@ default-extensions:
 - ImportQualifiedPost
 - OverloadedStrings
 
-dependencies:
-  - base >= 4.7 && < 5
-  - data-default
-  - directory
-  - filepath
-  - lens
-  - monomer
-  - text
-  - text-show
-  - mtl
-  - transformers
-  - sqlite-simple
-  - time
-
 executables:
   app:
     source-dirs:      src
     main:             Main.hs
+    dependencies:
+    - base >= 4.7 && < 5
+    - data-default
+    - directory
+    - filepath
+    - lens
+    - monomer
+    - text
+    - text-show
+    - mtl
+    - transformers
+    - sqlite-simple
+    - time
     ghc-options:
+    - -fwarn-incomplete-patterns
+    - -threaded
+
+tests:
+  architecture-test:
+    source-dirs:      tests/architecture
+    main:             Main.hs
+    dependencies:
+    - base >= 4.7 && < 5
+    - directory
+    - filepath
+    ghc-options:
+    - -Wall
     - -fwarn-incomplete-patterns
     - -threaded

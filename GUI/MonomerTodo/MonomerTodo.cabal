@@ -52,3 +52,22 @@ executable app
     , time
     , transformers
   default-language: Haskell2010
+
+test-suite architecture-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  other-modules:
+      Paths_MonomerTodo
+  autogen-modules:
+      Paths_MonomerTodo
+  hs-source-dirs:
+      tests/architecture
+  default-extensions:
+      ImportQualifiedPost
+      OverloadedStrings
+  ghc-options: -Wall -fwarn-incomplete-patterns -threaded
+  build-depends:
+      base >=4.7 && <5
+    , directory
+    , filepath
+  default-language: Haskell2010

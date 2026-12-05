@@ -112,6 +112,9 @@ todoRow idx hasDivider todo =
   animFadeOut_ [onFinished (TodoDelete idx todo)] row `nodeKey` todoRowKey todo
   where
     completed = todo ^. status == Done
+    descriptionColor
+      | completed = muted
+      | otherwise = ink
     row =
       hstack
         [ vstack
@@ -125,7 +128,7 @@ todoRow idx hasDivider todo =
                 `styleBasic` [ maxWidth 1080
                              , height 40
                              , textSize 16
-                             , textColor (if completed then muted else ink)
+                             , textColor descriptionColor
                              , textThroughline_ completed
                              ]
             ]

@@ -20,7 +20,7 @@ help:
 	@printf '  %-14s %s\n' 'cabal-run' 'Run with cabal-install'
 	@printf '  %-14s %s\n' 'hpack' 'Regenerate MonomerTodo.cabal from package.yaml'
 	@printf '  %-14s %s\n' 'format' 'Format Haskell sources with ./scripts/format.sh'
-	@printf '  %-14s %s\n' 'lint' 'Run hlint on src'
+	@printf '  %-14s %s\n' 'lint' 'Run hlint on src and tests'
 	@printf '  %-14s %s\n' 'release-linux' 'Build .deb and .rpm packages'
 	@printf '  %-14s %s\n' 'release-macos' 'Build a .dmg package on macOS'
 	@printf '  %-14s %s\n' 'release-windows' 'Build a .msi package with PowerShell/WiX'
@@ -54,7 +54,7 @@ format:
 	./scripts/format.sh
 
 lint:
-	hlint src
+	hlint src tests
 
 release-linux:
 	./scripts/release.sh linux
