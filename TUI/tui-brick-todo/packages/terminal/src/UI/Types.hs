@@ -127,12 +127,13 @@ projectWorkflow next state =
       old = _workflow state
       unchangedList =
         rows == Workflow.workflowTodos old && Workflow.selectedId next == Workflow.selectedId old
+      updatedTodoList
+        | unchangedList = _todoList state
+        | otherwise =
+            listReplace (Vec.fromList $ map fromDomainTodo rows) selected $ _todoList state
    in state
         { _workflow = next
-        , _todoList =
-            if unchangedList
-              then _todoList state
-              else listReplace (Vec.fromList $ map fromDomainTodo rows) selected $ _todoList state
+        , _todoList = updatedTodoList
         , _actionEditor =
             synchronizeEditor ActionField (Workflow.formAction form) $ _actionEditor state
         , _subjectEditor =

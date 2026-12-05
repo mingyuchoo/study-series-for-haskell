@@ -20,9 +20,9 @@ loadKeyBindingsWithMessages :: FilePath -> I18n.I18nMessages -> IO KeyBindings
 loadKeyBindingsWithMessages path msgs = do
   let sysMsgs = I18n.messages msgs
   exists <- doesFileExist path
-  if exists
-    then loadFromFile sysMsgs
-    else pure defaultKeyBindings
+  case exists of
+    True  -> loadFromFile sysMsgs
+    False -> pure defaultKeyBindings
   where
     loadFromFile sysMsgs = do
       content <- BS.readFile path
@@ -39,8 +39,8 @@ loadLanguage :: FilePath -> IO I18n.Language
 loadLanguage configDir = do
   let path = configDir </> "settings.yaml"
   exists <- doesFileExist path
-  if exists
-    then do
+  case exists of
+    True -> do
       content <- BS.readFile path
       case Yaml.decodeEither' content :: Either Yaml.ParseException (Map.Map String String) of
         Right m -> case Map.lookup "language" m of
@@ -49,4 +49,4 @@ loadLanguage configDir = do
         Left problem -> do
           putStrLn $ "settings.yaml: " <> show problem
           pure I18n.Korean
-    else pure I18n.Korean
+    False -> pure I18n.Korean

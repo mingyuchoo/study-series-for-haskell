@@ -39,20 +39,19 @@ keyEvent state key modifiers =
   let hasForm = case Workflow.currentForm $ Workflow.phase $ state ^. workflow of
         Just _  -> True
         Nothing -> False
-      allowed =
-        if hasForm
-          then [Config.CancelInput, Config.SaveInput]
-          else
-            [ Config.QuitApp
-            , Config.AddTodo
-            , Config.EditTodo
-            , Config.ToggleComplete
-            , Config.DeleteTodo
-            , Config.NavigateUp
-            , Config.NavigateDown
-            , Config.SaveInput
-            , Config.CancelInput
-            ]
+      allowed = case hasForm of
+        True -> [Config.CancelInput, Config.SaveInput]
+        False ->
+          [ Config.QuitApp
+          , Config.AddTodo
+          , Config.EditTodo
+          , Config.ToggleComplete
+          , Config.DeleteTodo
+          , Config.NavigateUp
+          , Config.NavigateDown
+          , Config.SaveInput
+          , Config.CancelInput
+          ]
       failed = isJust $ Workflow.workflowError (state ^. workflow)
    in case Config.matchesKeyFor allowed (keyBindings state) key modifiers of
         Just Config.QuitApp -> Just Workflow.Quit

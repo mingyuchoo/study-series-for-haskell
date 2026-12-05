@@ -169,8 +169,10 @@ replaceTodo :: Todo -> Workflow -> (Workflow, [Command])
 replaceTodo todo workflow =
   unchanged
     workflow
-      { workflowTodos =
-          map (\old -> if identifier old == identifier todo then todo else old) $
-            workflowTodos workflow
+      { workflowTodos = map replace $ workflowTodos workflow
       , phase = Browsing
       }
+  where
+    replace old
+      | identifier old == identifier todo = todo
+      | otherwise = old

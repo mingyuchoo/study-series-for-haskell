@@ -1,0 +1,14 @@
+# Block all if-then-else expressions in favor of guards or case ... of.
+- ignore:
+    name: Use if
+
+- extensions:
+    - default: true
+    - name: MultiWayIf
+      within: []
+
+- error:
+    name: Avoid if-then-else
+    lhs: if c then t else f
+    rhs: case c of { True -> t; False -> f }
+    note: Use guards or case ... of expressions instead of if ... then ... else.

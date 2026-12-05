@@ -77,12 +77,12 @@ drawTodoList :: AppState -> Widget Name
 drawTodoList s =
   let msgs = s ^. i18nMessages
       uiMsgs = I18n.ui msgs
+      listWidget
+        | null (s ^. todoList . listElementsL) = center $ str $ I18n.no_todos uiMsgs
+        | otherwise = renderList (drawTodo msgs) True (s ^. todoList)
    in borderWithLabel (str $ I18n.todos_title uiMsgs)
         $ padAll 1
-        $ vLimit 20
-        $ if null (s ^. todoList . listElementsL)
-          then center $ str $ I18n.no_todos uiMsgs
-          else renderList (drawTodo msgs) True (s ^. todoList)
+        $ vLimit 20 listWidget
 
 drawTodo :: I18n.I18nMessages -> Bool -> Todo -> Widget Name
 drawTodo msgs selected todo = withAttr selectAttr todoWidget
@@ -91,7 +91,9 @@ drawTodo msgs selected todo = withAttr selectAttr todoWidget
     status = todo ^. todoStatus
     statusIcon = str $ statusToIcon status
     todoAttr = attrName $ statusToAttrName status
-    selectAttr = if selected then attrName "selected" else todoAttr
+    selectAttr
+      | selected = attrName "selected"
+      | otherwise = todoAttr
     showField _ Nothing = ""
     showField lbl (Just v) =
       I18n.field_separator listMsgs <> lbl <> ": " <> v
@@ -376,10 +378,9 @@ renderEditField
   -> Widget Name
 renderEditField s _ fieldLabel editor fieldType =
   let isFocused = activeField s == fieldType
-      fieldAttr =
-        if isFocused
-          then attrName "focusedField"
-          else attrName "detailLabel"
+      fieldAttr
+        | isFocused = attrName "focusedField"
+        | otherwise = attrName "detailLabel"
    in hBox
         [ withAttr fieldAttr $ str (fieldLabel <> ": ")
         , E.renderEditor (str . unlines) isFocused editor

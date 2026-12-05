@@ -108,7 +108,9 @@ initDBWithMessages conn msgs = do
               , Nothing :: Maybe String
               , Nothing :: Maybe String
               , Nothing :: Maybe String
-              , if status == "completed" then Just timeStr else Nothing :: Maybe String
+              , case status of
+                  "completed" -> Just timeStr
+                  _           -> Nothing :: Maybe String
               )
           samples = I18n.sample_todos msgs
 

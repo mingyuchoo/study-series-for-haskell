@@ -16,9 +16,9 @@ loadMessages configDir lang = do
         Korean  -> "messages-ko.yaml"
       path = configDir </> filename
   exists <- doesFileExist path
-  if exists
-    then loadFromFile path
-    else useDefault <| i18n_not_found (messages defaultMessages) <> ": " <> path
+  case exists of
+    True  -> loadFromFile path
+    False -> useDefault <| i18n_not_found (messages defaultMessages) <> ": " <> path
   where
     loadFromFile path = do
       content <- BS.readFile path
