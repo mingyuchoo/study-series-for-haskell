@@ -208,6 +208,46 @@ hasComment source = any commented (lines source)
       '{' : '-' : rest -> take 1 rest `notElem` ["#", "@"]
       _ -> False
 
+stripLiterals :: Bool -> String -> String
+stripLiterals prevIdent = \case
+  [] -> []
+  '"' : rest -> ' ' : stripLiterals False (skipString rest)
+  '\'' : rest
+    | not prevIdent
+    , Just after <- skipChar rest ->
+        ' ' : stripLiterals False after
+  character : rest ->
+    character : stripLiterals (isWordChar character) rest
+  where
+    skipString = \case
+      [] -> []
+      '\\' : character : rest
+        | isSpace character -> skipString (skipGap rest)
+        | otherwise -> skipString rest
+      '"' : rest -> rest
+      _ : rest -> skipString rest
+    skipGap rest = case dropWhile isSpace rest of
+      '\\' : after -> after
+      other -> other
+    skipChar = \case
+      '\\' : _ : rest -> case dropWhile (`notElem` ['\'', '\n']) rest of
+        '\'' : after -> Just after
+        _ -> Nothing
+      character : '\'' : after
+        | character /= '\n' -> Just after
+      _ -> Nothing
+
+isWordChar :: Char -> Bool
+isWordChar character = isAlphaNum character || character `elem` ['_', '\'']
+
+codeWords :: String -> [String]
+codeWords text = case dropWhile (not . isWordChar) text of
+  [] -> []
+  rest -> let (word, others) = span isWordChar rest in word : codeWords others
+
+hasIfExpression :: String -> Bool
+hasIfExpression source = "if" `elem` codeWords (stripLiterals False source)
+
 offenders :: (String -> Bool) -> [FilePath] -> IO [FilePath]
 offenders broken = filterM (fmap broken . readFile')
 
@@ -272,5 +312,9 @@ main = do
               sources <- allSources
               found <- offenders hasComment sources
               assertEqual "modules with comments" [] found
+          , testCase "sources have no if-then-else" $ do
+              sources <- allSources
+              found <- offenders hasIfExpression sources
+              assertEqual "modules with if-then-else" [] found
           ]
       ]
