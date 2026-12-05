@@ -20,22 +20,26 @@ sendUserMessage input state =
         trimmedInput =
             String.trim input
     in
-    if trimmedInput == "" || ChatState.isLoading state then
-        ( state, Nothing )
+    case ( trimmedInput, ChatState.isLoading state ) of
+        ( "", _ ) ->
+            ( state, Nothing )
 
-    else
-        let
-            userMessage =
-                Message.create Message.User trimmedInput
+        ( _, True ) ->
+            ( state, Nothing )
 
-            newState =
-                state
-                    |> ChatState.addMessage userMessage
-                    |> ChatState.updateInput ""
-                    |> ChatState.setLoading True
-                    |> ChatState.clearError
-        in
-        ( newState, Just userMessage )
+        ( validInput, False ) ->
+            let
+                userMessage =
+                    Message.create Message.User validInput
+
+                newState =
+                    state
+                        |> ChatState.addMessage userMessage
+                        |> ChatState.updateInput ""
+                        |> ChatState.setLoading True
+                        |> ChatState.clearError
+            in
+            ( newState, Just userMessage )
 
 
 handleResponse : Result String String -> ChatState -> ChatState

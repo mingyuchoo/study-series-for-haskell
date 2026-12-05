@@ -105,12 +105,11 @@ update msg model =
             , Cmd.none
             )
 
-        KeyDown key ->
-            if key == 13 then
-                update SendMessage model
+        KeyDown 13 ->
+            update SendMessage model
 
-            else
-                ( model, Cmd.none )
+        KeyDown _ ->
+            ( model, Cmd.none )
 
         ToggleTheme ->
             ( { model | chatState = ChatUseCase.toggleTheme model.chatState }

@@ -155,19 +155,19 @@ createChatCompletion config req = do
   response <- httpLbs request manager
 
   let status = responseStatus response
-  if statusCode status /= 200
-    then do
-      let bodyText = TE.decodeUtf8 (BL.toStrict (responseBody response))
-      ("API request failed: " <> show status <> " - " <> T.unpack bodyText)
-        |> userError
-        |> throwIO
-    else case decode (responseBody response) of
+  case statusCode status of
+    200 -> case decode (responseBody response) of
       Nothing -> do
         let bodyText = TE.decodeUtf8 (BL.toStrict (responseBody response))
         ("Failed to parse response: " <> T.unpack bodyText) |> userError |> throwIO
       Just chatResp -> case choices chatResp of
         (Choice _ (Just msg) : _) -> content msg |> pure
         _                         -> "No message in response" |> userError |> throwIO
+    _ -> do
+      let bodyText = TE.decodeUtf8 (BL.toStrict (responseBody response))
+      ("API request failed: " <> show status <> " - " <> T.unpack bodyText)
+        |> userError
+        |> throwIO
 
 streamChatCompletion :: Config -> ChatRequest -> (Text -> IO ()) -> IO ()
 streamChatCompletion config req callback = do
@@ -196,14 +196,14 @@ streamChatCompletion config req callback = do
   withResponse request manager <|
     ( \response -> do
         let status = responseStatus response
-        if statusCode status /= 200
-          then do
+        case statusCode status of
+          200 -> processStream response (responseBody response)
+          _ -> do
             bodyChunk <- brRead (responseBody response)
             let bodyText = TE.decodeUtf8 bodyChunk
             ("API streaming request failed: " <> show status <> " - " <> T.unpack bodyText)
               |> userError
               |> throwIO
-          else processStream response (responseBody response)
     )
   where
     processStream response body = do

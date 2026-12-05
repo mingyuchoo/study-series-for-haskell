@@ -34,17 +34,18 @@ view input loading onInputMsg onKeyDownMsg onSendMsg =
                 , disabled (String.trim input == "" || loading)
                 , class "button-brand send-button"
                 ]
-                [ if loading then
-                    span [ class "btn-content" ]
-                        [ span [ class "btn-spinner" ] []
-                        , text "Reasoning..."
-                        ]
+                [ case loading of
+                    True ->
+                        span [ class "btn-content" ]
+                            [ span [ class "btn-spinner" ] []
+                            , text "Reasoning..."
+                            ]
 
-                  else
-                    span [ class "btn-content" ]
-                        [ text "Dispatch"
-                        , span [ class "btn-arrow" ] [ text " →" ]
-                        ]
+                    False ->
+                        span [ class "btn-content" ]
+                            [ text "Dispatch"
+                            , span [ class "btn-arrow" ] [ text " →" ]
+                            ]
                 ]
             ]
         ]
@@ -55,17 +56,18 @@ onKeyDownCustom tagger =
     custom "keydown"
         (Decode.map2
             (\code shift ->
-                if code == 13 && not shift then
-                    { message = tagger 13
-                    , stopPropagation = False
-                    , preventDefault = True
-                    }
+                case ( code, shift ) of
+                    ( 13, False ) ->
+                        { message = tagger 13
+                        , stopPropagation = False
+                        , preventDefault = True
+                        }
 
-                else
-                    { message = tagger 0
-                    , stopPropagation = False
-                    , preventDefault = False
-                    }
+                    _ ->
+                        { message = tagger 0
+                        , stopPropagation = False
+                        , preventDefault = False
+                        }
             )
             (Decode.field "keyCode" Decode.int)
             (Decode.field "shiftKey" Decode.bool)

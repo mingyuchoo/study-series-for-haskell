@@ -59,12 +59,13 @@ view theme hasMessages clearMsg toggleThemeMsg =
                         )
                     ]
                 ]
-            , if hasMessages then
-                button [ class "button-secondary button-secondary-dark", onClick clearMsg ]
-                    [ text "New Session" ]
+            , case hasMessages of
+                True ->
+                    button [ class "button-secondary button-secondary-dark", onClick clearMsg ]
+                        [ text "New Session" ]
 
-              else
-                button [ class "button-secondary button-secondary-dark is-disabled", disabled True ]
-                    [ text "New Session" ]
+                False ->
+                    button [ class "button-secondary button-secondary-dark is-disabled", disabled True ]
+                        [ text "New Session" ]
             ]
         ]

@@ -12,24 +12,26 @@ import Html.Events exposing (onClick)
 view : (String -> msg) -> List Message -> Bool -> Maybe String -> Html msg
 view onSelectPrompt messages loading error =
     div [ class "messages-container" ]
-        (if List.isEmpty messages then
-            [ viewWelcome onSelectPrompt ]
+        (case messages of
+            [] ->
+                [ viewWelcome onSelectPrompt ]
 
-         else
-            List.map viewMessage messages
-                ++ (if loading then
-                        [ viewLoadingMessage ]
+            _ ->
+                List.map viewMessage messages
+                    ++ (case loading of
+                            True ->
+                                [ viewLoadingMessage ]
 
-                    else
-                        []
-                   )
-                ++ (case error of
-                        Just err ->
-                            [ viewError err ]
+                            False ->
+                                []
+                       )
+                    ++ (case error of
+                            Just err ->
+                                [ viewError err ]
 
-                        Nothing ->
-                            []
-                   )
+                            Nothing ->
+                                []
+                       )
         )
 
 
