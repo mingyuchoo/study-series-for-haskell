@@ -8,7 +8,7 @@
 
 Haskell로 구현한 로컬 우선 Todo List 앱입니다. cabal 다중 패키지 프로젝트이며 다섯 개의 패키지로 이루어집니다. 저장은 SQLite이고 표면은 CLI, HTTP API, 브라우저 세 가지입니다. 세 표면 모두 사용자의 기계 안에서만 동작합니다.
 
-- 언어와 도구: GHC 9.10, cabal 3.16
+- 언어와 도구: GHC 9.10, cabal 3.16.1.0
 - 저장: SQLite (`src/store/schema/schema.sql`) — 근거는 `docs/decisions/ADR-0001-storage.md`
 - HTTP: Servant — 근거는 `docs/decisions/ADR-0003-api-boundary.md`
 - 브라우저: 서버 렌더링 HTML, 루프백 전용 — 근거는 `docs/decisions/ADR-0004-web-surface.md`

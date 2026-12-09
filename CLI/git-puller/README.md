@@ -13,7 +13,7 @@ git-puller -- -projects
 
 ## 빌드 및 테스트
 
-GHC 9.10.3과 cabal-install 3.12 이상이 필요합니다.
+GHC 9.10.3과 cabal-install 3.16.1.0 이상이 필요합니다.
 
 ```sh
 cabal update

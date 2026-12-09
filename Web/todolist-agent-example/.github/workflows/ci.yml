@@ -12,7 +12,7 @@ jobs:
       - uses: haskell-actions/setup@v2
         with:
           enable-stack: true
-          stack-version: latest
+          stack-version: '3.11.1'
       - name: Cache Stack
         uses: actions/cache@v4
         with:

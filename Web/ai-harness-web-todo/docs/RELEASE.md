@@ -4,7 +4,7 @@ macOS/Linux의 진입점은 `scripts/release.sh`, Windows 11의 진입점은 `sc
 
 ## 준비
 
-모든 OS에서 GHC 9.10 이상, cabal 3.16 이상, Python 3.11 이상, fourmolu, HLint, Bash가 PATH에 있어야 합니다. 최초 빌드 전 `cabal update`로 패키지 인덱스를 준비합니다. Cabal 의존성 다운로드에는 네트워크가 필요할 수 있습니다.
+모든 OS에서 GHC 9.10 이상, cabal 3.16.1.0 이상, Python 3.11 이상, fourmolu, HLint, Bash가 PATH에 있어야 합니다. 최초 빌드 전 `cabal update`로 패키지 인덱스를 준비합니다. Cabal 의존성 다운로드에는 네트워크가 필요할 수 있습니다.
 
 | OS | 추가 필수 도구 | 결과 |
 |---|---|---|

@@ -28,7 +28,7 @@ OAuth나 API 호출을 직접 구현하지 않는다. 각 제공자의 공식 CL
 
 ## 요구 사항
 
-- [GHCup](https://www.haskell.org/ghcup/)으로 설치한 GHC 9.10.3과 cabal 3.12 이상
+- [GHCup](https://www.haskell.org/ghcup/)으로 설치한 GHC 9.10.3과 cabal 3.16.1.0 이상
 - 포맷·린트용 `fourmolu`, `hlint` (스크립트와 `make format` · `make lint`가 쓴다. 없으면 스크립트가 `cabal install`로 설치한다)
 - LiquidHaskell 검증용 SMT 솔버 `z3`가 `PATH`에 있어야 한다(`--skip-liquid`로 검증을 건너뛰면 필요 없다)
 - 쓰려는 제공자의 공식 CLI가 `PATH`에 있어야 한다: `claude`, `codex`, `agy`

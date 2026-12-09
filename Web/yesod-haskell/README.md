@@ -9,7 +9,7 @@ Haskell Yesod 웹 프레임워크 기반 블로그 애플리케이션입니다.
 - **템플릿**: Shakespeare (Hamlet, Cassius, Julius)
 - **ORM**: Persistent + SQLite3 (`blog.sqlite3`)
 - **세션**: 클라이언트 사이드 세션 (AES 암호화, `config/client_session_key.aes`)
-- **빌드**: Cabal 3.16
+- **빌드**: Cabal 3.16.1.0
 
 ## 주요 기능
 

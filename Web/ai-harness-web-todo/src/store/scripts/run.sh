@@ -67,7 +67,7 @@ case "$command_name" in
 esac
 
 if ! command -v cabal >/dev/null 2>&1; then
-  printf 'cabal을 찾을 수 없습니다. GHC 9.10과 cabal 3.16 이상이 필요합니다.\n' >&2
+  printf 'cabal을 찾을 수 없습니다. GHC 9.10과 cabal 3.16.1.0 이상이 필요합니다.\n' >&2
   printf '설치 안내는 %s의 요구 사항을 참고하십시오.\n' "$repo_root/README.md" >&2
   exit 1
 fi

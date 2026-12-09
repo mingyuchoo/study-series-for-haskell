@@ -4,7 +4,7 @@ A transformer-based language model implemented in pure Haskell, ported from Rust
 
 [![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
 [![Haskell](https://img.shields.io/badge/Haskell-9.10.2-purple.svg)](https://www.haskell.org/)
-[![Stack](https://img.shields.io/badge/Stack-3.7.1-blue.svg)](https://docs.haskellstack.org/)
+[![Stack](https://img.shields.io/badge/Stack-3.11.1-blue.svg)](https://docs.haskellstack.org/)
 
 ## Overview
 

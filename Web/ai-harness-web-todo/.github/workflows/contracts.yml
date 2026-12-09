@@ -38,7 +38,7 @@ jobs:
         id: setup
         with:
           ghc-version: '9.10.3'
-          cabal-version: '3.16'
+          cabal-version: '3.16.1.0'
 
       - name: Resolve dependencies
         run: cabal update && cabal build all --dry-run
