@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.RouteSpec
-  ( spec
-  ) where
+module Todo.Web.RouteSpec (
+  spec,
+) where
 
 import Data.Set qualified as Set
 import Test.Hspec
@@ -141,9 +141,9 @@ allRoutes =
 listQueryOf :: Route -> Maybe ListQuery
 listQueryOf route = case route of
   ListRoute query -> Just query
-  _               -> Nothing
+  _ -> Nothing
 
 isInvalidQueryValue :: Either RouteError Route -> Bool
 isInvalidQueryValue result = case result of
   Left (InvalidQueryValue _) -> True
-  _                          -> False
+  _ -> False

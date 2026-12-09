@@ -1,6 +1,6 @@
-module Todo.Web.ConfigSpec
-  ( spec
-  ) where
+module Todo.Web.ConfigSpec (
+  spec,
+) where
 
 import Test.Hspec
 import Todo.Web.Config

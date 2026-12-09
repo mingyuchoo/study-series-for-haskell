@@ -1,15 +1,15 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings  #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Cli.Options
-  ( AddOptions (..)
-  , Command (..)
-  , EditOptions (..)
-  , ListOptions (..)
-  , Options (..)
-  , optionsParser
-  , optionsParserInfo
-  ) where
+module Todo.Cli.Options (
+  AddOptions (..),
+  Command (..),
+  EditOptions (..),
+  ListOptions (..),
+  Options (..),
+  optionsParser,
+  optionsParserInfo,
+) where
 
 import Data.List (intercalate)
 import Data.Text (Text)
@@ -18,58 +18,59 @@ import Data.Time (Day)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Options.Applicative
 import Todo.Core.Filter (SortOrder (..))
-import Todo.Core.Types
-  ( Priority (..)
-  , Status
-  , priorityFromName
-  , priorityName
-  , statusFromName
-  , statusName
-  )
+import Todo.Core.Types (
+  Priority (..),
+  Status,
+  priorityFromName,
+  priorityName,
+  statusFromName,
+  statusName,
+ )
 
 data Options = Options
   { optDatabase :: Maybe FilePath
-  , optCommand  :: Command
+  , optCommand :: Command
   }
   deriving stock (Eq, Show)
 
-data Command = CmdAdd AddOptions
-             | CmdList ListOptions
-             | CmdStart Int
-             | CmdDone Int
-             | CmdReopen Int
-             | CmdArchive Int
-             | CmdRemove Int
-             | CmdEdit Int EditOptions
+data Command
+  = CmdAdd AddOptions
+  | CmdList ListOptions
+  | CmdStart Int
+  | CmdDone Int
+  | CmdReopen Int
+  | CmdArchive Int
+  | CmdRemove Int
+  | CmdEdit Int EditOptions
   deriving stock (Eq, Show)
 
 data AddOptions = AddOptions
-  { addTitle    :: Text
-  , addList     :: Maybe Text
+  { addTitle :: Text
+  , addList :: Maybe Text
   , addPriority :: Priority
-  , addTags     :: [Text]
-  , addDue      :: Maybe Day
+  , addTags :: [Text]
+  , addDue :: Maybe Day
   }
   deriving stock (Eq, Show)
 
 data ListOptions = ListOptions
-  { listStatus        :: Maybe Status
-  , listAll           :: Bool
-  , listTags          :: [Text]
-  , listList          :: Maybe Text
+  { listStatus :: Maybe Status
+  , listAll :: Bool
+  , listTags :: [Text]
+  , listList :: Maybe Text
   , listDueOnOrBefore :: Maybe Day
-  , listSort          :: SortOrder
+  , listSort :: SortOrder
   }
   deriving stock (Eq, Show)
 
 data EditOptions = EditOptions
-  { editTitle     :: Maybe Text
-  , editList      :: Maybe Text
-  , editPriority  :: Maybe Priority
-  , editTags      :: [Text]
+  { editTitle :: Maybe Text
+  , editList :: Maybe Text
+  , editPriority :: Maybe Priority
+  , editTags :: [Text]
   , editClearTags :: Bool
-  , editDue       :: Maybe Day
-  , editClearDue  :: Bool
+  , editDue :: Maybe Day
+  , editClearDue :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -169,32 +170,31 @@ editParser =
 defaultPriority :: Priority
 defaultPriority = Normal
 
-
 dayReader :: ReadM Day
 dayReader = eitherReader $ \raw ->
   case iso8601ParseM raw of
     Just day -> Right day
-    Nothing  -> Left ("날짜는 YYYY-MM-DD 형식이어야 합니다: " <> raw)
+    Nothing -> Left ("날짜는 YYYY-MM-DD 형식이어야 합니다: " <> raw)
 
 statusReader :: ReadM Status
 statusReader = eitherReader $ \raw ->
   case statusFromName (T.pack raw) of
     Just status -> Right status
-    Nothing     -> Left ("알 수 없는 상태입니다: " <> raw <> ". 가능한 값: " <> statusChoices)
+    Nothing -> Left ("알 수 없는 상태입니다: " <> raw <> ". 가능한 값: " <> statusChoices)
 
 priorityReader :: ReadM Priority
 priorityReader = eitherReader $ \raw ->
   case priorityFromName (T.pack raw) of
     Just priority -> Right priority
-    Nothing       -> Left ("알 수 없는 우선순위입니다: " <> raw <> ". 가능한 값: " <> priorityChoices)
+    Nothing -> Left ("알 수 없는 우선순위입니다: " <> raw <> ". 가능한 값: " <> priorityChoices)
 
 sortReader :: ReadM SortOrder
 sortReader = eitherReader $ \raw ->
   case raw of
-    "due"      -> Right ByDueDate
+    "due" -> Right ByDueDate
     "priority" -> Right ByPriority
-    "created"  -> Right ByCreatedAt
-    _          -> Left ("알 수 없는 정렬 기준입니다: " <> raw <> ". 가능한 값: due, priority, created")
+    "created" -> Right ByCreatedAt
+    _ -> Left ("알 수 없는 정렬 기준입니다: " <> raw <> ". 가능한 값: due, priority, created")
 
 statusChoices :: String
 statusChoices = intercalate ", " [T.unpack (statusName s) | s <- [minBound .. maxBound]]

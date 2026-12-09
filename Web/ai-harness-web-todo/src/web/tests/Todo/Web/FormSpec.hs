@@ -1,22 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.FormSpec
-  ( spec
-  ) where
+module Todo.Web.FormSpec (
+  spec,
+) where
 
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Time (fromGregorian)
 import Test.Hspec
 import Todo.Core.Repository (NewTodo (..), TodoPatch (..), emptyPatch)
-import Todo.Core.Types
-  ( ListId (..)
-  , Priority (..)
-  , Status (..)
-  , Tag (..)
-  , Title (..)
-  , defaultListId
-  )
+import Todo.Core.Types (
+  ListId (..),
+  Priority (..),
+  Status (..),
+  Tag (..),
+  Title (..),
+  defaultListId,
+ )
 import Todo.Web.Form
 import Todo.Web.Gen (fixedNow, fixedToday)
 
@@ -112,4 +112,4 @@ spec = do
 isRejected :: Either FormError a -> Bool
 isRejected result = case result of
   Left (RejectedValue _) -> True
-  _                      -> False
+  _ -> False

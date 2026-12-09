@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveGeneric     #-}
+{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module I18n
@@ -23,91 +23,91 @@ data Language = English | Korean
   deriving (Eq, Generic, Show)
 
 stringToLanguage :: String -> Language
-stringToLanguage "en"      = English
+stringToLanguage "en" = English
 stringToLanguage "english" = English
-stringToLanguage "ko"      = Korean
-stringToLanguage "korean"  = Korean
-stringToLanguage _         = Korean
+stringToLanguage "ko" = Korean
+stringToLanguage "korean" = Korean
+stringToLanguage _ = Korean
 
 data UIMessages = UIMessages
-  { header            :: !String
-  , todos_title       :: !String
-  , detail_title      :: !String
+  { header :: !String
+  , todos_title :: !String
+  , detail_title :: !String
   , detail_edit_title :: !String
-  , detail_add_title  :: !String
-  , no_todos          :: !String
-  , no_selection      :: !String
-  , not_found         :: !String
+  , detail_add_title :: !String
+  , no_todos :: !String
+  , no_selection :: !String
+  , not_found :: !String
   }
   deriving (Generic, Show)
 
 instance FromJSON UIMessages
 
 data FieldLabels = FieldLabels
-  { id_label              :: !String
-  , status_label          :: !String
-  , action_label          :: !String
+  { id_label :: !String
+  , status_label :: !String
+  , action_label :: !String
   , action_required_label :: !String
-  , subject_label         :: !String
+  , subject_label :: !String
   , indirect_object_label :: !String
-  , direct_object_label   :: !String
-  , created_at_label      :: !String
-  , completed_at_label    :: !String
-  , status_changed_label  :: !String
-  , auto_generated_label  :: !String
+  , direct_object_label :: !String
+  , created_at_label :: !String
+  , completed_at_label :: !String
+  , status_changed_label :: !String
+  , auto_generated_label :: !String
   }
   deriving (Generic, Show)
 
 instance FromJSON FieldLabels
 
 data StatusMessages = StatusMessages
-  { registered  :: !String
+  { registered :: !String
   , in_progress :: !String
-  , cancelled   :: !String
-  , completed   :: !String
+  , cancelled :: !String
+  , completed :: !String
   }
   deriving (Generic, Show)
 
 instance FromJSON StatusMessages
 
 data ListMessages = ListMessages
-  { checkbox_done    :: !String
-  , checkbox_todo    :: !String
-  , field_separator  :: !String
-  , field_action     :: !String
-  , field_subject    :: !String
-  , field_indirect   :: !String
-  , field_direct     :: !String
+  { checkbox_done :: !String
+  , checkbox_todo :: !String
+  , field_separator :: !String
+  , field_action :: !String
+  , field_subject :: !String
+  , field_indirect :: !String
+  , field_direct :: !String
   , completed_prefix :: !String
-  , created_prefix   :: !String
+  , created_prefix :: !String
   }
   deriving (Generic, Show)
 
 instance FromJSON ListMessages
 
 data HelpMessages = HelpMessages
-  { view_mode  :: !String
-  , edit_mode  :: !String
+  { view_mode :: !String
+  , edit_mode :: !String
   , input_mode :: !String
-  , add        :: !String
-  , edit       :: !String
-  , toggle     :: !String
-  , delete     :: !String
-  , navigate   :: !String
-  , quit       :: !String
+  , add :: !String
+  , edit :: !String
+  , toggle :: !String
+  , delete :: !String
+  , navigate :: !String
+  , quit :: !String
   }
   deriving (Generic, Show)
 
 instance FromJSON HelpMessages
 
 data SystemMessages = SystemMessages
-  { config_not_found   :: !String
+  { config_not_found :: !String
   , config_load_failed :: !String
-  , config_loaded      :: !String
-  , using_default      :: !String
-  , i18n_not_found     :: !String
-  , i18n_load_failed   :: !String
-  , i18n_loaded        :: !String
+  , config_loaded :: !String
+  , using_default :: !String
+  , i18n_not_found :: !String
+  , i18n_load_failed :: !String
+  , i18n_loaded :: !String
   , using_default_lang :: !String
   }
   deriving (Generic, Show)
@@ -115,8 +115,8 @@ data SystemMessages = SystemMessages
 instance FromJSON SystemMessages
 
 data SampleTodos = SampleTodos
-  { welcome     :: !String
-  , add_hint    :: !String
+  { welcome :: !String
+  , add_hint :: !String
   , toggle_hint :: !String
   }
   deriving (Generic, Show)
@@ -124,13 +124,13 @@ data SampleTodos = SampleTodos
 instance FromJSON SampleTodos
 
 data I18nMessages = I18nMessages
-  { language     :: !String
-  , ui           :: !UIMessages
-  , fields       :: !FieldLabels
-  , status       :: !StatusMessages
-  , list         :: !ListMessages
-  , help         :: !HelpMessages
-  , messages     :: !SystemMessages
+  { language :: !String
+  , ui :: !UIMessages
+  , fields :: !FieldLabels
+  , status :: !StatusMessages
+  , list :: !ListMessages
+  , help :: !HelpMessages
+  , messages :: !SystemMessages
   , sample_todos :: !SampleTodos
   }
   deriving (Generic, Show)

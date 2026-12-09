@@ -31,25 +31,25 @@ import Lens.Micro ((^.))
 import UI.Types
 
 statusToIcon :: String -> String
-statusToIcon "registered"  = "[R] "
+statusToIcon "registered" = "[R] "
 statusToIcon "in_progress" = "[P] "
-statusToIcon "cancelled"   = "[X] "
-statusToIcon "completed"   = "[✓] "
-statusToIcon _             = "[ ] "
+statusToIcon "cancelled" = "[X] "
+statusToIcon "completed" = "[✓] "
+statusToIcon _ = "[ ] "
 
 statusToAttrName :: String -> String
-statusToAttrName "registered"  = "registered"
+statusToAttrName "registered" = "registered"
 statusToAttrName "in_progress" = "in_progress"
-statusToAttrName "cancelled"   = "cancelled"
-statusToAttrName "completed"   = "completed"
-statusToAttrName _             = "normal"
+statusToAttrName "cancelled" = "cancelled"
+statusToAttrName "completed" = "completed"
+statusToAttrName _ = "normal"
 
 statusToDisplayText :: I18n.StatusMessages -> String -> String
-statusToDisplayText msgs "registered"  = I18n.registered msgs
+statusToDisplayText msgs "registered" = I18n.registered msgs
 statusToDisplayText msgs "in_progress" = I18n.in_progress msgs
-statusToDisplayText msgs "cancelled"   = I18n.cancelled msgs
-statusToDisplayText msgs "completed"   = I18n.completed msgs
-statusToDisplayText _ _                = "Unknown"
+statusToDisplayText msgs "cancelled" = I18n.cancelled msgs
+statusToDisplayText msgs "completed" = I18n.completed msgs
+statusToDisplayText _ _ = "Unknown"
 
 drawUI :: AppState -> [Widget Name]
 drawUI s =
@@ -167,23 +167,23 @@ drawDetailView s =
   let msgs = s ^. i18nMessages
       uiMsgs = I18n.ui msgs
    in case appMode s of
-        ViewMode   -> drawViewModeDetail s msgs uiMsgs
+        ViewMode -> drawViewModeDetail s msgs uiMsgs
         EditMode _ -> drawEditModeDetail s msgs uiMsgs
-        InputMode  -> drawInputModeDetail s msgs uiMsgs
+        InputMode -> drawInputModeDetail s msgs uiMsgs
 
 drawViewModeDetail :: AppState -> I18n.I18nMessages -> I18n.UIMessages -> Widget Name
 drawViewModeDetail s msgs uiMsgs =
   case listSelected (s ^. todoList) of
     Nothing -> emptyDetailView uiMsgs (I18n.no_selection uiMsgs)
     Just idx -> case (s ^. todoList . listElementsL) Vec.!? idx of
-      Nothing   -> emptyDetailView uiMsgs (I18n.no_selection uiMsgs)
+      Nothing -> emptyDetailView uiMsgs (I18n.no_selection uiMsgs)
       Just todo -> drawTodoDetail msgs uiMsgs todo
 
 drawEditModeDetail :: AppState -> I18n.I18nMessages -> I18n.UIMessages -> Widget Name
 drawEditModeDetail s msgs uiMsgs =
   case appMode s of
     EditMode target -> case Vec.find ((== target) . _todoId) (s ^. todoList . listElementsL) of
-      Nothing   -> emptyDetailView uiMsgs (I18n.not_found uiMsgs)
+      Nothing -> emptyDetailView uiMsgs (I18n.not_found uiMsgs)
       Just todo -> drawTodoDetailWithEditors s msgs todo (I18n.detail_edit_title uiMsgs)
     _ -> emptyDetailView uiMsgs (I18n.not_found uiMsgs)
 
@@ -388,7 +388,7 @@ renderEditField s _ fieldLabel editor fieldType =
 
 drawErrorBar :: AppState -> Widget Name
 drawErrorBar s = case appError s of
-  Nothing  -> str ""
+  Nothing -> str ""
   Just msg -> withAttr (attrName "error") $ hCenter $ str msg
 
 drawHelp :: AppState -> Widget Name
@@ -396,9 +396,9 @@ drawHelp s =
   let msgs = s ^. i18nMessages
       helpMsgs = I18n.help msgs
    in padAll 1 $ case appMode s of
-        InputMode  -> str $ I18n.input_mode helpMsgs
+        InputMode -> str $ I18n.input_mode helpMsgs
         EditMode _ -> str $ I18n.edit_mode helpMsgs
-        ViewMode   -> drawViewModeHelp s helpMsgs
+        ViewMode -> drawViewModeHelp s helpMsgs
 
 drawViewModeHelp :: AppState -> I18n.HelpMessages -> Widget Name
 drawViewModeHelp s helpMsgs =

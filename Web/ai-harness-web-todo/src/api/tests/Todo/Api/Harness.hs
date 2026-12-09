@@ -1,15 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.Harness
-  ( delete
-  , get
-  , jsonBody
-  , patch
-  , post
-  , put
-  , statusOf
-  , withApi
-  ) where
+module Todo.Api.Harness (
+  delete,
+  get,
+  jsonBody,
+  patch,
+  post,
+  put,
+  statusOf,
+  withApi,
+) where
 
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
@@ -17,15 +17,15 @@ import Data.Text (Text)
 import Data.Text.Encoding qualified as TE
 import Network.HTTP.Types (Method, hContentType, statusCode)
 import Network.Wai (Request (..), defaultRequest)
-import Network.Wai.Test
-  ( SRequest (..)
-  , SResponse (..)
-  , Session
-  , request
-  , runSession
-  , setPath
-  , srequest
-  )
+import Network.Wai.Test (
+  SRequest (..),
+  SResponse (..),
+  Session,
+  request,
+  runSession,
+  setPath,
+  srequest,
+ )
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Todo.Api.Server (application)

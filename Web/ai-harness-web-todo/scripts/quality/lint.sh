@@ -8,7 +8,8 @@ ran=0
 
 # 형식 검사. fourmolu가 없으면 건너뛰고 그 사실을 알립니다.
 if command -v fourmolu >/dev/null 2>&1; then
-  fourmolu --mode check $(find src -name '*.hs' -not -path '*/dist-newstyle/*')
+  mapfile -t hs_files < <(find src -name '*.hs' -not -path '*/dist-newstyle/*')
+  fourmolu --mode check "${hs_files[@]}"
   printf 'fourmolu 형식 검사 통과\n'
   ran=1
 else

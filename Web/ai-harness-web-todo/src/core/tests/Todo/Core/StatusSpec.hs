@@ -1,17 +1,17 @@
-module Todo.Core.StatusSpec
-  ( spec
-  ) where
+module Todo.Core.StatusSpec (
+  spec,
+) where
 
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Test.QuickCheck (forAll, (===))
 import Todo.Core.Gen (arbitraryStatus)
-import Todo.Core.Status
-  ( TransitionError (..)
-  , allowedTransitions
-  , canTransition
-  , isTerminal
-  , transition
-  )
+import Todo.Core.Status (
+  TransitionError (..),
+  allowedTransitions,
+  canTransition,
+  isTerminal,
+  transition,
+ )
 import Todo.Core.Types (Status (..))
 
 spec :: Spec
@@ -42,5 +42,5 @@ spec = describe "Todo.Core.Status" $ do
         let allowed = canTransition from to
             applied = case transition from to of
               Right _ -> True
-              Left _  -> False
+              Left _ -> False
          in allowed === applied

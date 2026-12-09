@@ -1,9 +1,9 @@
-{-# LANGUAGE LambdaCase        #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.SecuritySpec
-  ( spec
-  ) where
+module Todo.Api.SecuritySpec (
+  spec,
+) where
 
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson qualified as Aeson
@@ -72,8 +72,8 @@ spec = describe "api 입력 검증" $ do
 
 fieldOf :: Aeson.Key -> Value -> Maybe Value
 fieldOf key (Object o) = KeyMap.lookup key o
-fieldOf _ _            = Nothing
+fieldOf _ _ = Nothing
 
 lengthOf :: Value -> Int
 lengthOf (Array xs) = length xs
-lengthOf _          = -1
+lengthOf _ = -1

@@ -12,9 +12,9 @@ import Control.Exception
   , throwIO
   )
 import Control.Monad (unless)
+import DB qualified
 import Data.List (find)
 import Database.SQLite.Simple (Connection, changes, withTransaction)
-import DB qualified
 import Todo.Application.Repository (Repository (..))
 import Todo.Application.Types (WorkflowError (..))
 import Todo.Domain.Model qualified as Domain
@@ -83,8 +83,8 @@ changeConfirmed connection target before after = do
   case after of
     Status.Registered -> DB.transitionToRegistered connection target
     Status.InProgress -> DB.transitionToInProgress connection target
-    Status.Cancelled  -> DB.transitionToCancelled connection target
-    Status.Completed  -> DB.transitionToCompleted connection target
+    Status.Cancelled -> DB.transitionToCancelled connection target
+    Status.Completed -> DB.transitionToCompleted connection target
   confirmWrite connection
   updated <- loadTodo connection target
   unless (Domain.status updated == after) $ abort $ StaleStatus target
@@ -99,7 +99,7 @@ loadTodo :: Connection -> Domain.TodoId -> IO Domain.Todo
 loadTodo connection target = do
   rows <- DB.getAllTodos connection
   case find ((== target) . DB.todoId) rows of
-    Nothing  -> abort $ MissingTodo target
+    Nothing -> abort $ MissingTodo target
     Just row -> require $ decodeRow row
 
 decodeRow :: DB.TodoRow -> Either WorkflowError Domain.Todo
@@ -136,5 +136,5 @@ handleFailure :: SomeException -> IO (Either WorkflowError a)
 handleFailure exception = case fromException exception of
   Just (RepositoryException problem) -> pure $ Left problem
   Nothing -> case fromException exception :: Maybe SomeAsyncException of
-    Just _  -> throwIO exception
+    Just _ -> throwIO exception
     Nothing -> pure $ Left $ RepositoryFailure $ displayException exception

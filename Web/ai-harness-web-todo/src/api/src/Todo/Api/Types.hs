@@ -1,46 +1,46 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings  #-}
+{-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.Types
-  ( ApiError (..)
-  , NewTodoDto (..)
-  , PatchTodoDto (..)
-  , StatusDto (..)
-  , TodoDto (..)
-  , toTodoDto
-  ) where
+module Todo.Api.Types (
+  ApiError (..),
+  NewTodoDto (..),
+  PatchTodoDto (..),
+  StatusDto (..),
+  TodoDto (..),
+  toTodoDto,
+) where
 
-import Data.Aeson
-  ( FromJSON (..)
-  , ToJSON (..)
-  , object
-  , withObject
-  , (.:!)
-  , (.:)
-  , (.:?)
-  , (.=)
-  )
+import Data.Aeson (
+  FromJSON (..),
+  ToJSON (..),
+  object,
+  withObject,
+  (.:),
+  (.:!),
+  (.:?),
+  (.=),
+ )
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)
-import Todo.Core.Types
-  ( ListId (..)
-  , Tag (..)
-  , Title (..)
-  , Todo (..)
-  , TodoId (..)
-  , priorityName
-  , statusName
-  )
+import Todo.Core.Types (
+  ListId (..),
+  Tag (..),
+  Title (..),
+  Todo (..),
+  TodoId (..),
+  priorityName,
+  statusName,
+ )
 
 data TodoDto = TodoDto
-  { dtoId        :: Int
-  , dtoTitle     :: Text
-  , dtoList      :: Text
-  , dtoStatus    :: Text
-  , dtoPriority  :: Text
-  , dtoTags      :: [Text]
-  , dtoDueOn     :: Maybe Day
+  { dtoId :: Int
+  , dtoTitle :: Text
+  , dtoList :: Text
+  , dtoStatus :: Text
+  , dtoPriority :: Text
+  , dtoTags :: [Text]
+  , dtoDueOn :: Maybe Day
   , dtoCreatedAt :: UTCTime
   , dtoUpdatedAt :: UTCTime
   }
@@ -74,11 +74,11 @@ instance FromJSON TodoDto where
       <*> o .: "updatedAt"
 
 data NewTodoDto = NewTodoDto
-  { newDtoTitle    :: Text
-  , newDtoList     :: Maybe Text
+  { newDtoTitle :: Text
+  , newDtoList :: Maybe Text
   , newDtoPriority :: Maybe Text
-  , newDtoTags     :: Maybe [Text]
-  , newDtoDueOn    :: Maybe Day
+  , newDtoTags :: Maybe [Text]
+  , newDtoDueOn :: Maybe Day
   }
   deriving stock (Eq, Show)
 
@@ -102,11 +102,11 @@ instance ToJSON NewTodoDto where
       ]
 
 data PatchTodoDto = PatchTodoDto
-  { patchDtoTitle    :: Maybe Text
-  , patchDtoList     :: Maybe Text
+  { patchDtoTitle :: Maybe Text
+  , patchDtoList :: Maybe Text
   , patchDtoPriority :: Maybe Text
-  , patchDtoTags     :: Maybe [Text]
-  , patchDtoDueOn    :: Maybe (Maybe Day)
+  , patchDtoTags :: Maybe [Text]
+  , patchDtoDueOn :: Maybe (Maybe Day)
   }
   deriving stock (Eq, Show)
 
@@ -129,7 +129,7 @@ instance ToJSON PatchTodoDto where
       , "dueOn" .= patchDtoDueOn dto
       ]
 
-newtype StatusDto = StatusDto { statusDtoStatus :: Text }
+newtype StatusDto = StatusDto {statusDtoStatus :: Text}
   deriving stock (Eq, Show)
 
 instance FromJSON StatusDto where
@@ -139,7 +139,7 @@ instance ToJSON StatusDto where
   toJSON dto = object ["status" .= statusDtoStatus dto]
 
 data ApiError = ApiError
-  { apiErrorCode    :: Text
+  { apiErrorCode :: Text
   , apiErrorMessage :: Text
   }
   deriving stock (Eq, Show)

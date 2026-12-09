@@ -11,6 +11,7 @@ extra-deps: []
 flags: {}
 
 notify-if-nix-on-path: false
+notify-if-no-run-tests: false
 #nix:
 #  enable: true
 #  pure: true

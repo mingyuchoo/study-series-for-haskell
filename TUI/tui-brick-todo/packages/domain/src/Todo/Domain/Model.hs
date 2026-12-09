@@ -36,10 +36,10 @@ data ValidationError = EmptyAction
 
 data Todo = Todo
   { identifier :: !TodoId
-  , fields     :: !TodoFields
-  , status     :: !TodoStatusType
-  , createdAt  :: !String
-  , changedAt  :: !(Maybe String)
+  , fields :: !TodoFields
+  , status :: !TodoStatusType
+  , createdAt :: !String
+  , changedAt :: !(Maybe String)
   }
   deriving (Eq, Show)
 
@@ -48,7 +48,7 @@ normalize = unwords . words
 
 normalizeOptional :: Maybe String -> Maybe String
 normalizeOptional value = case normalize <$> value of
-  Just ""    -> Nothing
+  Just "" -> Nothing
   normalized -> normalized
 
 validateFields

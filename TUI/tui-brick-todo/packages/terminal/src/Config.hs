@@ -1,5 +1,5 @@
-{-# LANGUAGE DeriveGeneric     #-}
-{-# LANGUAGE LambdaCase        #-}
+{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Config
@@ -22,19 +22,28 @@ import GHC.Generics (Generic)
 
 import Graphics.Vty qualified as V
 
-data KeyAction = QuitApp | AddTodo | ToggleComplete | DeleteTodo | NavigateUp | NavigateDown | SaveInput | CancelInput | EditTodo
+data KeyAction
+  = QuitApp
+  | AddTodo
+  | ToggleComplete
+  | DeleteTodo
+  | NavigateUp
+  | NavigateDown
+  | SaveInput
+  | CancelInput
+  | EditTodo
   deriving (Eq, Generic, Show)
 
 data KeyBindings = KeyBindings
-  { quit            :: ![String]
-  , add_todo        :: ![String]
+  { quit :: ![String]
+  , add_todo :: ![String]
   , toggle_complete :: ![String]
-  , delete_todo     :: ![String]
-  , navigate_up     :: ![String]
-  , navigate_down   :: ![String]
-  , save_input      :: ![String]
-  , cancel_input    :: ![String]
-  , edit_todo       :: ![String]
+  , delete_todo :: ![String]
+  , navigate_up :: ![String]
+  , navigate_down :: ![String]
+  , save_input :: ![String]
+  , cancel_input :: ![String]
+  , edit_todo :: ![String]
   }
   deriving (Generic, Show)
 
@@ -85,7 +94,7 @@ keyWithModsToString :: V.Key -> [V.Modifier] -> String
 keyWithModsToString key mods
   | V.MCtrl `elem` mods = case key of
       V.KChar c -> "C-" <> [c]
-      _         -> keyToString key
+      _ -> keyToString key
   | otherwise = keyToString key
 
 matchesKey :: KeyBindings -> V.Key -> Maybe KeyAction
@@ -124,5 +133,5 @@ matchesKeyFor allowed kb key mods =
       ]
 
 getFirstKey :: [String] -> String -> String
-getFirstKey [] def       = def
+getFirstKey [] def = def
 getFirstKey (k : _) _def = k

@@ -25,19 +25,19 @@ handleEvent repository (VtyEvent event@(V.EvKey key modifiers)) = do
   case keyEvent state key modifiers of
     Just command -> dispatch repository command
     Nothing -> case Workflow.currentForm $ Workflow.phase $ state ^. workflow of
-      Just _  -> editField repository $ VtyEvent event
+      Just _ -> editField repository $ VtyEvent event
       Nothing -> pure ()
 handleEvent repository event@(VtyEvent _) = do
   state <- get
   case Workflow.currentForm $ Workflow.phase $ state ^. workflow of
-    Just _  -> editField repository event
+    Just _ -> editField repository event
     Nothing -> pure ()
 handleEvent _ _ = pure ()
 
 keyEvent :: AppState -> V.Key -> [V.Modifier] -> Maybe Workflow.Event
 keyEvent state key modifiers =
   let hasForm = case Workflow.currentForm $ Workflow.phase $ state ^. workflow of
-        Just _  -> True
+        Just _ -> True
         Nothing -> False
       allowed = case hasForm of
         True -> [Config.CancelInput, Config.SaveInput]
@@ -82,16 +82,16 @@ editField repository event = do
   before <- get
   let field = activeField before
   case field of
-    FocusAction         -> zoom actionEditor $ E.handleEditorEvent event
-    FocusSubject        -> zoom subjectEditor $ E.handleEditorEvent event
+    FocusAction -> zoom actionEditor $ E.handleEditorEvent event
+    FocusSubject -> zoom subjectEditor $ E.handleEditorEvent event
     FocusIndirectObject -> zoom indirectObjectEditor $ E.handleEditorEvent event
-    FocusDirectObject   -> zoom directObjectEditor $ E.handleEditorEvent event
+    FocusDirectObject -> zoom directObjectEditor $ E.handleEditorEvent event
   state <- get
   let editor = case field of
-        FocusAction         -> state ^. actionEditor
-        FocusSubject        -> state ^. subjectEditor
+        FocusAction -> state ^. actionEditor
+        FocusSubject -> state ^. subjectEditor
         FocusIndirectObject -> state ^. indirectObjectEditor
-        FocusDirectObject   -> state ^. directObjectEditor
+        FocusDirectObject -> state ^. directObjectEditor
   dispatch repository
     $ Workflow.ChangeField field
     $ intercalate "\n"

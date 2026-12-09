@@ -5,19 +5,28 @@ module Main
 import Brick (defaultMain)
 import Control.Exception (bracket)
 import Control.Monad (void)
-import Database.SQLite.Simple (close, open)
 import DB qualified
+import Database.SQLite.Simple (close, open)
 import Infrastructure.Configuration (loadKeyBindingsWithMessages, loadLanguage)
 import Infrastructure.Messages (loadMessages)
 import Infrastructure.Repository (sqliteRepository)
 import Lib (app)
 import System.Directory (createDirectoryIfMissing, getHomeDirectory)
 import System.FilePath ((</>))
-import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
+import System.IO
+  ( BufferMode (NoBuffering)
+  , hSetBuffering
+  , hSetEncoding
+  , stderr
+  , stdout
+  , utf8
+  )
 import UI.Types (initialState)
 
 main :: IO ()
 main = do
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
   hSetBuffering stdout NoBuffering
   home <- getHomeDirectory
   let configDirectory = home </> ".config" </> "tto"

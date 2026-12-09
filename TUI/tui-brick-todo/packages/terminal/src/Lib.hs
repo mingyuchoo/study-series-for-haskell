@@ -16,14 +16,14 @@ app repository =
     { appDraw = drawUI
     , appChooseCursor = \state locations -> case appMode state of
         ViewMode -> Nothing
-        _        -> showCursorNamed (fieldName $ activeField state) locations
+        _ -> showCursorNamed (fieldName $ activeField state) locations
     , appHandleEvent = handleEvent repository
     , appStartEvent = dispatch repository Workflow.Start
     , appAttrMap = const theMap
     }
 
 fieldName :: FocusedField -> Name
-fieldName FocusAction         = ActionField
-fieldName FocusSubject        = SubjectField
+fieldName FocusAction = ActionField
+fieldName FocusSubject = SubjectField
 fieldName FocusIndirectObject = IndirectObjectField
-fieldName FocusDirectObject   = DirectObjectField
+fieldName FocusDirectObject = DirectObjectField

@@ -45,22 +45,23 @@ import Todo.Domain.Model (ValidationError (EmptyAction))
 import Todo.Domain.Model qualified as Domain
 import TodoStatus (renderStatus)
 
-data Mode = ViewMode
-          | InputMode
-          | EditMode Domain.TodoId
+data Mode
+  = ViewMode
+  | InputMode
+  | EditMode Domain.TodoId
   deriving (Eq, Show)
 
 data Name = TodoList | ActionField | SubjectField | IndirectObjectField | DirectObjectField
   deriving (Eq, Ord, Show)
 
 data Todo = Todo
-  { _todoId              :: !Domain.TodoId
-  , _todoAction          :: !String
-  , _todoStatus          :: !String
-  , _todoCreatedAt       :: !String
-  , _todoSubject         :: !(Maybe String)
-  , _todoIndirectObject  :: !(Maybe String)
-  , _todoDirectObject    :: !(Maybe String)
+  { _todoId :: !Domain.TodoId
+  , _todoAction :: !String
+  , _todoStatus :: !String
+  , _todoCreatedAt :: !String
+  , _todoSubject :: !(Maybe String)
+  , _todoIndirectObject :: !(Maybe String)
+  , _todoDirectObject :: !(Maybe String)
   , _todoStatusChangedAt :: !(Maybe String)
   }
   deriving (Eq, Show)
@@ -68,14 +69,14 @@ data Todo = Todo
 makeLenses ''Todo
 
 data AppState = AppState
-  { _todoList             :: !(List Name Todo)
-  , _actionEditor         :: !(E.Editor String Name)
-  , _subjectEditor        :: !(E.Editor String Name)
+  { _todoList :: !(List Name Todo)
+  , _actionEditor :: !(E.Editor String Name)
+  , _subjectEditor :: !(E.Editor String Name)
   , _indirectObjectEditor :: !(E.Editor String Name)
-  , _directObjectEditor   :: !(E.Editor String Name)
-  , _workflow             :: !Workflow.Workflow
-  , _configuredKeys       :: !Config.KeyBindings
-  , _i18nMessages         :: !I18n.I18nMessages
+  , _directObjectEditor :: !(E.Editor String Name)
+  , _workflow :: !Workflow.Workflow
+  , _configuredKeys :: !Config.KeyBindings
+  , _i18nMessages :: !I18n.I18nMessages
   }
 
 makeLenses ''AppState
@@ -85,11 +86,11 @@ keyBindings = _configuredKeys
 
 appMode :: AppState -> Mode
 appMode state = case Workflow.phase $ _workflow state of
-  Workflow.Editing todo _                            -> EditMode $ Domain.identifier todo
+  Workflow.Editing todo _ -> EditMode $ Domain.identifier todo
   Workflow.Awaiting (Workflow.UpdatingTodo todo _ _) -> EditMode $ Domain.identifier todo
   Workflow.Failed _ (Workflow.RecoverEditing todo _) -> EditMode $ Domain.identifier todo
-  phase | Just _ <- Workflow.currentForm phase       -> InputMode
-  _                                                  -> ViewMode
+  phase | Just _ <- Workflow.currentForm phase -> InputMode
+  _ -> ViewMode
 
 activeField :: AppState -> FocusedField
 activeField =

@@ -1,40 +1,41 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TemplateHaskell   #-}
+{-# LANGUAGE TemplateHaskell #-}
 
-module Todo.Store.Migration
-  ( applySchema
-  , configureConnection
-  , currentSchemaVersion
-  , readSchemaVersion
-  , schemaSql
-  , schemaStatements
-  , withBusyRetry
-  ) where
+module Todo.Store.Migration (
+  applySchema,
+  configureConnection,
+  currentSchemaVersion,
+  readSchemaVersion,
+  schemaSql,
+  schemaStatements,
+  withBusyRetry,
+) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (throwIO, try)
-import Data.FileEmbed (embedStringFile, makeRelativeToProject)
+import Data.FileEmbed (embedFile, makeRelativeToProject)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.Time (UTCTime)
 import Data.Time.Format.ISO8601 (iso8601Show)
-import Database.SQLite.Simple
-  ( Connection
-  , Error (..)
-  , Only (..)
-  , Query (..)
-  , SQLError (..)
-  , execute
-  , execute_
-  , query_
-  , withImmediateTransaction
-  )
+import Database.SQLite.Simple (
+  Connection,
+  Error (..),
+  Only (..),
+  Query (..),
+  SQLError (..),
+  execute,
+  execute_,
+  query_,
+  withImmediateTransaction,
+ )
 
 currentSchemaVersion :: Int
 currentSchemaVersion = 1
 
 schemaSql :: Text
-schemaSql = T.pack $(makeRelativeToProject "schema/schema.sql" >>= embedStringFile)
+schemaSql = TE.decodeUtf8Lenient $(makeRelativeToProject "schema/schema.sql" >>= embedFile)
 
 schemaStatements :: [Query]
 schemaStatements =
@@ -73,7 +74,7 @@ readSchemaVersionIn conn = do
   rows <- query_ conn "SELECT version FROM schema_version ORDER BY version DESC LIMIT 1"
   pure $ case rows of
     Only version : _ -> Just version
-    []               -> Nothing
+    [] -> Nothing
 
 withBusyRetry :: IO a -> IO a
 withBusyRetry action = attempt 0 initialDelayMicroseconds
@@ -90,9 +91,9 @@ withBusyRetry action = attempt 0 initialDelayMicroseconds
 
   isBusy :: SQLError -> Bool
   isBusy err = case sqlError err of
-    ErrorBusy   -> True
+    ErrorBusy -> True
     ErrorLocked -> True
-    _           -> False
+    _ -> False
 
 maxRetries :: Int
 maxRetries = 10

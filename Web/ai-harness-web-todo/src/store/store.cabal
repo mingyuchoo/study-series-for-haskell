@@ -12,6 +12,7 @@ extra-source-files: README.md
                     schema/schema.sql
 
 common warnings
+    default-extensions: ImportQualifiedPost
     ghc-options: -Wall
                  -Wcompat
                  -Widentities
@@ -26,6 +27,7 @@ library
                       Todo.Store.Sqlite
     hs-source-dirs:   src
     build-depends:    base          >=4.17 && <5
+                    , bytestring    >=0.11 && <0.13
                     , containers    >=0.6  && <0.9
                     , file-embed    >=0.0.15 && <0.1
                     , mtl           >=2.2  && <2.4

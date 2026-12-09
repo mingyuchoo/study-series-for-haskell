@@ -380,8 +380,8 @@ run_web() {
     trap - EXIT INT TERM
     signal_servers TERM
 
-    local attempt
-    for attempt in $(seq 1 20); do
+    local i
+    for ((i = 0; i < 20; i++)); do
       if ! servers_alive; then
         return 0
       fi

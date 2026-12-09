@@ -3,8 +3,8 @@ module RepositorySpec
   ) where
 
 import Control.Exception (bracket)
-import Database.SQLite.Simple (Connection, close, execute_, open)
 import DB qualified
+import Database.SQLite.Simple (Connection, close, execute_, open)
 import Infrastructure.Repository (sqliteRepository)
 import Test.Hspec hiding (after, before)
 import Todo.Application.Repository
@@ -26,7 +26,7 @@ spec = describe "SQLite workflow repository" $ do
     result <- runCommand (sqliteRepository conn) LoadTodos
     case result of
       Succeeded (TodosLoaded todos) -> length todos `shouldBe` 3
-      actual                        -> expectationFailure $ show actual
+      actual -> expectationFailure $ show actual
   it "creates and reads confirmed normalized fields" $ withDatabase $ \conn -> do
     result <- runCommand (sqliteRepository conn) $ InsertTodo fields
     case result of
@@ -88,7 +88,7 @@ spec = describe "SQLite workflow repository" $ do
     result <- runCommand (sqliteRepository conn) $ InsertTodo fields
     case result of
       Rejected (InvalidStoredStatus _ "corrupt") -> pure ()
-      actual                                     -> expectationFailure $ show actual
+      actual -> expectationFailure $ show actual
     DB.getAllTodos conn `shouldReturn` before
   it "rolls back an update if readback fails" $ withDatabase $ \conn -> do
     target <- DB.createTodo conn "unchanged"
@@ -105,7 +105,7 @@ spec = describe "SQLite workflow repository" $ do
     result <- runCommand (sqliteRepository conn) LoadTodos
     case result of
       Rejected (RepositoryFailure _) -> pure ()
-      actual                         -> expectationFailure $ show actual
+      actual -> expectationFailure $ show actual
 
   it "rejects ignored insertions instead of reporting an unrelated row" $ withDatabase $ \conn -> do
     execute_

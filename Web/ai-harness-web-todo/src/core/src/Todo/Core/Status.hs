@@ -1,18 +1,19 @@
 {-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE LambdaCase         #-}
+{-# LANGUAGE LambdaCase #-}
 
-module Todo.Core.Status
-  ( TransitionError (..)
-  , allowedTransitions
-  , canTransition
-  , isTerminal
-  , transition
-  ) where
+module Todo.Core.Status (
+  TransitionError (..),
+  allowedTransitions,
+  canTransition,
+  isTerminal,
+  transition,
+) where
 
 import Todo.Core.Types (Status (..))
 
-data TransitionError = SameStatus Status
-                     | ForbiddenTransition Status Status
+data TransitionError
+  = SameStatus Status
+  | ForbiddenTransition Status Status
   deriving stock (Eq, Show)
 
 allowedTransitions :: Status -> [Status]

@@ -13,11 +13,11 @@ loadMessages :: FilePath -> Language -> IO I18nMessages
 loadMessages configDir lang = do
   let filename = case lang of
         English -> "messages-en.yaml"
-        Korean  -> "messages-ko.yaml"
+        Korean -> "messages-ko.yaml"
       path = configDir </> filename
   exists <- doesFileExist path
   case exists of
-    True  -> loadFromFile path
+    True -> loadFromFile path
     False -> useDefault <| i18n_not_found (messages defaultMessages) <> ": " <> path
   where
     loadFromFile path = do

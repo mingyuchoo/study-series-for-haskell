@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Web.SecuritySpec
-  ( spec
-  ) where
+module Todo.Web.SecuritySpec (
+  spec,
+) where
 
 import Data.Text qualified as Text
 import Test.Hspec

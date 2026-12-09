@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Api.Server
-  ( application
-  , todoServer
-  ) where
+module Todo.Api.Server (
+  application,
+  todoServer,
+) where
 
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson qualified as Aeson
@@ -15,46 +15,46 @@ import Data.Time (Day, UTCTime, getCurrentTime, utctDay)
 import Database.SQLite.Simple (Connection)
 import Servant
 import Todo.Api.Routes (TodoApi, todoApi)
-import Todo.Api.Types
-  ( ApiError (..)
-  , NewTodoDto (..)
-  , PatchTodoDto (..)
-  , StatusDto (..)
-  , TodoDto
-  , toTodoDto
-  )
+import Todo.Api.Types (
+  ApiError (..),
+  NewTodoDto (..),
+  PatchTodoDto (..),
+  StatusDto (..),
+  TodoDto,
+  toTodoDto,
+ )
 import Todo.Core.Filter (SortOrder (..), StatusFilter (..), TodoFilter (..), emptyFilter)
 import Todo.Core.Repository (NewTodo (..), TodoPatch (..), emptyPatch)
 import Todo.Core.Status (TransitionError (..))
-import Todo.Core.Types
-  ( ListId
-  , Priority (..)
-  , Status
-  , Tag
-  , TodoId (..)
-  , defaultListId
-  , priorityFromName
-  , statusFromName
-  , statusName
-  )
-import Todo.Core.UseCase
-  ( StatusChange (..)
-  , UseCaseError (..)
-  , addTodo
-  , changeStatus
-  , deleteTodo
-  , getTodo
-  , listTodos
-  , updateTodo
-  )
-import Todo.Core.Validation
-  ( ValidationError
-  , mkListId
-  , mkTags
-  , mkTitle
-  , renderValidationError
-  , validateDueOn
-  )
+import Todo.Core.Types (
+  ListId,
+  Priority (..),
+  Status,
+  Tag,
+  TodoId (..),
+  defaultListId,
+  priorityFromName,
+  statusFromName,
+  statusName,
+ )
+import Todo.Core.UseCase (
+  StatusChange (..),
+  UseCaseError (..),
+  addTodo,
+  changeStatus,
+  deleteTodo,
+  getTodo,
+  listTodos,
+  updateTodo,
+ )
+import Todo.Core.Validation (
+  ValidationError,
+  mkListId,
+  mkTags,
+  mkTitle,
+  renderValidationError,
+  validateDueOn,
+ )
 import Todo.Store.Sqlite (SqliteT, runSqlite)
 
 application :: Connection -> Application
@@ -68,7 +68,6 @@ todoServer conn =
     :<|> handlePatch conn
     :<|> handleStatus conn
     :<|> handleDelete conn
-
 
 handleList
   :: Connection
@@ -122,7 +121,6 @@ handleDelete conn rawId = do
   _ <- orUseCaseError result
   pure NoContent
 
-
 buildNewTodo :: UTCTime -> Day -> NewTodoDto -> Handler NewTodo
 buildNewTodo now today body = do
   title <- orBadRequest (mkTitle (newDtoTitle body))
@@ -156,11 +154,11 @@ buildPatch body = do
       }
 
 resolveListId :: Maybe Text -> Handler ListId
-resolveListId Nothing    = pure defaultListId
+resolveListId Nothing = pure defaultListId
 resolveListId (Just raw) = orBadRequest (mkListId raw)
 
 resolveTags :: Maybe [Text] -> Handler (Set Tag)
-resolveTags Nothing     = pure Set.empty
+resolveTags Nothing = pure Set.empty
 resolveTags (Just raws) = orBadRequest (mkTags raws)
 
 parseStatusName :: Text -> Text -> Handler Status
@@ -178,7 +176,6 @@ parsePriorityName field raw = case priorityFromName raw of
     throwApiError
       err400
       (ApiError "invalid_request" (field <> " 값을 인식할 수 없습니다: " <> raw))
-
 
 run :: Connection -> SqliteT IO a -> Handler a
 run conn action = liftIO (runSqlite conn action)

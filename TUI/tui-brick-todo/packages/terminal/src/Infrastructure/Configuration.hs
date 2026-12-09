@@ -21,7 +21,7 @@ loadKeyBindingsWithMessages path msgs = do
   let sysMsgs = I18n.messages msgs
   exists <- doesFileExist path
   case exists of
-    True  -> loadFromFile sysMsgs
+    True -> loadFromFile sysMsgs
     False -> pure defaultKeyBindings
   where
     loadFromFile sysMsgs = do
@@ -45,7 +45,7 @@ loadLanguage configDir = do
       case Yaml.decodeEither' content :: Either Yaml.ParseException (Map.Map String String) of
         Right m -> case Map.lookup "language" m of
           Just lang -> pure <| I18n.stringToLanguage lang
-          Nothing   -> pure I18n.Korean
+          Nothing -> pure I18n.Korean
         Left problem -> do
           putStrLn $ "settings.yaml: " <> show problem
           pure I18n.Korean

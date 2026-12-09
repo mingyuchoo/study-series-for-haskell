@@ -1,5 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+module Main
+  ( main
+  ) where
+
+import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
 import ConfigSpec qualified
@@ -13,7 +18,10 @@ import UI.EventsSpec qualified
 import UI.TypesSpec qualified
 
 main :: IO ()
-main = hspec spec
+main = do
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
+  hspec spec
 
 spec :: Spec
 spec = do
