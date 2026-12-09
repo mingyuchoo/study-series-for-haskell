@@ -10,10 +10,8 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 
 import Data.Aeson (decode, encode)
 import Data.ByteString.Lazy qualified as LBS
-import Data.Map (Map)
 import Data.Map qualified as M
 import Data.Maybe (fromMaybe)
-import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Time (getCurrentTime)
@@ -21,11 +19,9 @@ import Data.Time (getCurrentTime)
 import Database.Redis
   ( ConnectInfo (..)
   , Connection
-  , Redis
   , connect
   , defaultConnectInfo
   , get
-  , hgetall
   , incr
   , runRedis
   , set
@@ -33,15 +29,13 @@ import Database.Redis
 
 import Domain.Entity.Url
   ( TempUrl (..)
-  , Url (..)
-  , UrlId
   , generateShortUrl
   , mkUrlWithMetadata
   )
 import Domain.Repository.UrlRepository (UrlRepository (..))
 import System.Environment (lookupEnv)
 
-newtype RedisUrlRepo a = RedisUrlRepo { runRepo :: Connection -> IO a }
+newtype RedisUrlRepo a = RedisUrlRepo {runRepo :: Connection -> IO a}
 
 instance Functor RedisUrlRepo where
   fmap f (RedisUrlRepo action) = RedisUrlRepo $ \conn -> fmap f (action conn)
@@ -56,36 +50,35 @@ instance Monad RedisUrlRepo where
     runRepo (f result) conn
 
 instance MonadIO RedisUrlRepo where
-  liftIO action = RedisUrlRepo $ \_ -> action
+  liftIO action = RedisUrlRepo $ const action
 
 instance UrlRepository RedisUrlRepo where
   storeUrl tempUrl = RedisUrlRepo $ \conn -> do
     currentTime <- getCurrentTime
-    result <- runRedis conn $ do
+    runRedis conn $ do
       nextIdResult <- incr "url:counter"
       case nextIdResult of
         Left err -> error $ "Redis error: " ++ show err
         Right nextId -> do
-          let urlId = fromIntegral nextId
-              shortUrl = generateShortUrl urlId
-              urlWithMetadata = mkUrlWithMetadata urlId (getTempUrl tempUrl) shortUrl currentTime
-              urlKey = "url:" <> T.pack (show urlId)
+          let uid = fromIntegral nextId
+              short = generateShortUrl uid
+              urlWithMetadata = mkUrlWithMetadata uid (getTempUrl tempUrl) short currentTime
+              urlKey = "url:" <> T.pack (show uid)
               urlJson = LBS.toStrict $ encode urlWithMetadata
           setResult <- set (TE.encodeUtf8 urlKey) urlJson
           case setResult of
             Left err -> error $ "Redis error: " ++ show err
-            Right _  -> return urlId
-    return result
+            Right _ -> return uid
 
-  findUrl urlId = RedisUrlRepo $ \conn -> do
-    let urlKey = "url:" <> T.pack (show urlId)
+  findUrl uid = RedisUrlRepo $ \conn -> do
+    let urlKey = "url:" <> T.pack (show uid)
     result <- runRedis conn $ get (TE.encodeUtf8 urlKey)
     case result of
       Left _ -> return Nothing
       Right Nothing -> return Nothing
       Right (Just urlJson) ->
         case decode (LBS.fromStrict urlJson) of
-          Nothing  -> return Nothing
+          Nothing -> return Nothing
           Just url -> return (Just url)
 
   getAllUrls = RedisUrlRepo $ \conn -> do
@@ -105,7 +98,7 @@ instance UrlRepository RedisUrlRepo where
                   Right Nothing -> return Nothing
                   Right (Just urlJson) ->
                     case decode (LBS.fromStrict urlJson) of
-                      Nothing  -> return Nothing
+                      Nothing -> return Nothing
                       Just url -> return (Just (i, url))
             )
             [1 .. counter]

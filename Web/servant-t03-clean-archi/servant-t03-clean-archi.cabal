@@ -1,6 +1,6 @@
 cabal-version: 2.2
 
--- This file has been generated from package.yaml by hpack version 0.37.0.
+-- This file has been generated from package.yaml by hpack version 0.39.6.
 --
 -- see: https://github.com/sol/hpack
 
@@ -72,6 +72,8 @@ library
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 executable servant-t03-clean-archi-exe
   main-is: Main.hs
@@ -105,6 +107,8 @@ executable servant-t03-clean-archi-exe
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
   if flag(static)
     ghc-options: -static -optl-static -optc-static -optc-fno-PIC
   if !flag(static) && !os(windows)
@@ -146,5 +150,7 @@ test-suite servant-t03-clean-archi-test
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
   if !os(windows)
     ghc-options: -dynamic

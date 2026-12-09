@@ -42,6 +42,8 @@ library
     , wai
     , warp
   default-language: Haskell2010
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 executable warp-t00-init-exe
   main-is: Main.hs
@@ -51,7 +53,7 @@ executable warp-t00-init-exe
       Paths_warp_t00_init
   hs-source-dirs:
       app
-  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -O2 -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -O2 -threaded -rtsopts -with-rtsopts=-N4
   build-depends:
       base
     , containers
@@ -62,6 +64,8 @@ executable warp-t00-init-exe
     , warp
     , warp-t00-init
   default-language: Haskell2010
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 test-suite warp-t00-init-test
   type: exitcode-stdio-1.0
@@ -72,7 +76,7 @@ test-suite warp-t00-init-test
       Paths_warp_t00_init
   hs-source-dirs:
       test
-  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N4
   build-depends:
       base
     , containers
@@ -84,3 +88,5 @@ test-suite warp-t00-init-test
     , warp
     , warp-t00-init
   default-language: Haskell2010
+  if os(darwin)
+    ghc-options: -optl-Wl,-w

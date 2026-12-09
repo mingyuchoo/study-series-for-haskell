@@ -1,4 +1,7 @@
-import Lib
+module Main
+  ( main
+  ) where
+
 import Test.Hspec (describe, hspec, it, shouldBe)
 
 main :: IO ()

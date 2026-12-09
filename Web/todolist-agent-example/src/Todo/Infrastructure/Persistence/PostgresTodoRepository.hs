@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Infrastructure.Persistence.PostgresTodoRepository
-  ( postgresTodoRepository
-  ) where
+module Todo.Infrastructure.Persistence.PostgresTodoRepository (
+    postgresTodoRepository,
+) where
 
 import Control.Exception (SomeException, bracket, try)
 import Data.Int (Int64)
@@ -12,24 +12,24 @@ import Data.Time (UTCTime)
 import Database.PostgreSQL.Simple (Connection, Only (..), close, execute, query, query_)
 import Shared.Database (DatabaseConfig, connectDatabase)
 import Todo.Application.TodoRepository (RepositoryError (..), TodoRepository (..))
-import Todo.Domain.Todo
-  ( Todo
-  , TodoStatus (..)
-  , mkTodoTitle
-  , restoreTodo
-  , todoCompletedAt
-  , todoCreatedAt
-  , todoDescription
-  , todoId
-  , todoStatus
-  , todoTitle
-  , todoTitleText
-  )
+import Todo.Domain.Todo (
+    Todo,
+    TodoStatus (..),
+    mkTodoTitle,
+    restoreTodo,
+    todoCompletedAt,
+    todoCreatedAt,
+    todoDescription,
+    todoId,
+    todoStatus,
+    todoTitle,
+    todoTitleText,
+ )
 import Todo.Domain.TodoId (TodoId, parseTodoId, renderTodoId)
-import Todo.Infrastructure.Persistence.TodoRepository
-  ( statusFromDatabase
-  , statusToDatabase
-  )
+import Todo.Infrastructure.Persistence.TodoRepository (
+    statusFromDatabase,
+    statusToDatabase,
+ )
 
 type TodoRow = (Text, Text, Maybe Text, Text, UTCTime, Maybe UTCTime)
 
@@ -105,7 +105,7 @@ deleteOne config ident = asRepositoryResult $ withConnection config $ \conn -> d
     pure (affected > (0 :: Int64))
 
 rowsToMaybeTodo :: [TodoRow] -> Either RepositoryError (Maybe Todo)
-rowsToMaybeTodo []        = Right Nothing
+rowsToMaybeTodo [] = Right Nothing
 rowsToMaybeTodo (row : _) = Just <$> rowToTodo row
 
 rowToTodo :: TodoRow -> Either RepositoryError Todo

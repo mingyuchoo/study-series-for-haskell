@@ -1,16 +1,16 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Infrastructure.Persistence.TodoRepository
-  ( statusFromDatabase
-  , statusToDatabase
-  ) where
+module Todo.Infrastructure.Persistence.TodoRepository (
+    statusFromDatabase,
+    statusToDatabase,
+) where
 
 import Data.Text (Text)
 import Todo.Application.TodoRepository (RepositoryError (..))
 import Todo.Domain.Todo (TodoStatus (..))
 
 statusToDatabase :: TodoStatus -> Text
-statusToDatabase Active    = "ACTIVE"
+statusToDatabase Active = "ACTIVE"
 statusToDatabase Completed = "COMPLETED"
 
 statusFromDatabase :: Text -> Either RepositoryError TodoStatus

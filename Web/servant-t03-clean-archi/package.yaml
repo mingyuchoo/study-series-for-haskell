@@ -47,6 +47,11 @@ ghc-options:
   - -O2
   - -haddock
 
+when:
+  - condition: os(darwin)
+    ghc-options:
+      - -optl-Wl,-w
+
 language: GHC2024
 
 library:

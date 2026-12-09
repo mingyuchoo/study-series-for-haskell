@@ -1,6 +1,6 @@
-{-# LANGUAGE DataKinds       #-}
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE TypeOperators   #-}
+{-# LANGUAGE TypeOperators #-}
 
 module Lib
   ( app
@@ -9,8 +9,7 @@ module Lib
 
 import Data.Aeson
 import Data.Aeson.TH
-import Data.Kind
-import Data.Text
+import Data.Kind (Type)
 import Data.Time.Calendar
 
 import Network.Wai
@@ -18,20 +17,17 @@ import Network.Wai.Handler.Warp
 
 import Servant
 
-type UserAPI1 :: *
-type UserAPI1 = "users" :> Get '[JSON] [User]
-
-type UserAPI2 :: *
+type UserAPI2 :: Type
 type UserAPI2 =
   "users" :> Get '[JSON] [User]
     :<|> "isaac" :> Get '[JSON] User
     :<|> "albert" :> Get '[JSON] User
 
-type User :: *
+type User :: Type
 data User = User
-  { name              :: String
-  , age               :: Int
-  , email             :: String
+  { name :: String
+  , age :: Int
+  , email :: String
   , registration_date :: Day
   }
   deriving (Eq, Show)
@@ -46,9 +42,6 @@ app = serve userAPI server2
 
 userAPI :: Proxy UserAPI2
 userAPI = Proxy
-
-
-
 
 server2 :: Server UserAPI2
 server2 =

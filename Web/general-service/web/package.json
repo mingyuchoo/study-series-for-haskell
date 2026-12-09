@@ -2,5 +2,8 @@
   "private": true,
   "devDependencies": {
     "elm-test": "0.19.3-0"
+  },
+  "allowScripts": {
+    "fsevents": false
   }
 }

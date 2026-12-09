@@ -55,9 +55,9 @@ renderHomePage urls = renderHtml $
             for_ urlEntries $ \(_, url) ->
               H.tr $ do
                 H.td (H.toHtml $ urlId url)
-                H.td $
-                  H.a H.! A.href (H.textValue $ originalUrl url) H.! A.target "_blank" $
-                    H.text (truncateUrl (originalUrl url))
+                H.td
+                  $ H.a H.! A.href (H.textValue $ originalUrl url) H.! A.target "_blank"
+                  $ H.text (truncateUrl (originalUrl url))
                 H.td $ H.a H.! A.href (H.textValue $ shortUrl url) $ H.text $ shortUrl url
                 H.td (H.text $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S" (createdAt url))
 

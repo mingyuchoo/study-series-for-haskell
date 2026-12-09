@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Interface.HTTP.TodoApiSpec
-  ( spec
-  ) where
+module Todo.Interface.HTTP.TodoApiSpec (
+    spec,
+) where
 
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (Value (..), eitherDecode)
@@ -10,17 +10,17 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Lazy qualified as LazyByteString
 import Data.Text (Text)
-import Network.HTTP.Types
-  ( hContentType
-  , methodDelete
-  , methodGet
-  , methodPost
-  , status200
-  , status201
-  , status204
-  , status400
-  , status404
-  )
+import Network.HTTP.Types (
+    hContentType,
+    methodDelete,
+    methodGet,
+    methodPost,
+    status200,
+    status201,
+    status204,
+    status400,
+    status404,
+ )
 import Network.Wai (Application)
 import Network.Wai.Test (simpleBody, simpleStatus)
 import Support.Fixtures (fixedTime, fixedTodoId, newInMemoryRepository)
@@ -96,10 +96,10 @@ responseField body field =
         Left err -> fail ("invalid JSON response: " <> err)
         Right (Object object) ->
             case KeyMap.lookup (Key.fromText field) object of
-                Nothing    -> fail ("response field not found: " <> show field)
+                Nothing -> fail ("response field not found: " <> show field)
                 Just value -> pure value
         Right _ -> fail "expected a JSON object response"
 
 isJsonString :: Value -> Bool
 isJsonString (String _) = True
-isJsonString _          = False
+isJsonString _ = False

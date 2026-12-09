@@ -34,6 +34,13 @@ ghc-options:
   - -O2
   - -haddock
 
+# GHC 9.10 on macOS always passes both `-Wl,-U,...` and
+# `-Wl,-undefined,dynamic_lookup`, which makes Apple's ld emit a harmless
+# "-U option is redundant" warning. Silence linker warnings on Darwin only.
+when:
+  - condition: os(darwin)
+    ghc-options: -optl-Wl,-w
+
 language: GHC2024
 
 library:
@@ -47,9 +54,6 @@ executables:
       - -threaded
       - -rtsopts
       - -with-rtsopts=-N4
-    when:
-      - condition: '!os(windows)'
-        ghc-options: -dynamic
     dependencies:
       - servant-t00-init
 
@@ -61,9 +65,6 @@ tests:
       - -threaded
       - -rtsopts
       - -with-rtsopts=-N4
-    when:
-      - condition: '!os(windows)'
-        ghc-options: -dynamic
     dependencies:
       - servant-t00-init
       - hspec

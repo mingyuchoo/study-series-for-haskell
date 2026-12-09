@@ -8,6 +8,8 @@ extra-package-dbs: []
 extra-deps: []
 flags: {}
 
+notify-if-no-run-tests: false
+
 docker:
   enable: false
   image: fpco/stack-build:lts

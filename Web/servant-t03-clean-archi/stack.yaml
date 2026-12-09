@@ -29,3 +29,5 @@ docker:
 #   nix-shell-options: []
 #   path: []
 #   add-gc-roots: false
+
+notify-if-no-run-tests: false

@@ -1,7 +1,9 @@
 {
   "name": "warp-user-management",
   "private": true,
-  "workspaces": ["apps/frontend"],
+  "workspaces": [
+    "apps/frontend"
+  ],
   "scripts": {
     "build": "npm run build --workspace @warp/frontend",
     "test": "npm run test --workspace @warp/frontend",
@@ -14,5 +16,10 @@
     "elm": "0.19.3-0",
     "elm-format": "0.8.8",
     "elm-test": "0.19.3-0"
+  },
+  "allowScripts": {
+    "elm@0.19.3-0": true,
+    "elm-format@0.8.8": true,
+    "fsevents": false
   }
 }

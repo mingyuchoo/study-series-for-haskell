@@ -1,5 +1,8 @@
+-- These specs intentionally exercise the partial Prelude function 'head'.
+{-# OPTIONS_GHC -Wno-x-partial #-}
+
 module ExampleHspec
-  where
+where
 
 import Control.Exception (evaluate)
 

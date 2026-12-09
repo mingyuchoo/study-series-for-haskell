@@ -12,13 +12,11 @@ import Application.UseCase.ListUrls (listUrls)
 import Application.UseCase.RetrieveUrl (retrieveUrl)
 import Application.UseCase.ShortenUrl (shortenUrl)
 
-import Control.Monad.IO.Class (liftIO)
-
 import Data.Text.Lazy qualified as LT
 
 import Database.Redis (Connection)
 
-import Domain.Entity.Url (TempUrl (..), Url (..), mkUrl)
+import Domain.Entity.Url (Url (..), mkUrl)
 
 import Infrastructure.Repository.RedisUrlRepository (runRedisUrlRepo)
 
@@ -45,8 +43,8 @@ createUrlHandler redisConn = do
 
 redirectHandler :: Connection -> ActionM ()
 redirectHandler redisConn = do
-  urlId <- pathParam "n"
-  maybeUrl <- liftIO $ runRedisUrlRepo (retrieveUrl urlId) redisConn
+  uid <- pathParam "n"
+  maybeUrl <- liftIO $ runRedisUrlRepo (retrieveUrl uid) redisConn
   case maybeUrl of
     Just url -> redirect (LT.fromStrict $ originalUrl url)
     Nothing -> do

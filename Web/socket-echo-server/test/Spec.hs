@@ -1,4 +1,3 @@
-
 import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Exception (bracket)
 import Lib

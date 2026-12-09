@@ -1,5 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
-
 module Infrastructure.Repository.InMemoryUrlRepository
   ( InMemoryUrlRepo
   , runInMemoryUrlRepo
@@ -7,7 +5,7 @@ module Infrastructure.Repository.InMemoryUrlRepository
 
 import Control.Monad.IO.Class (MonadIO, liftIO)
 
-import Data.IORef (IORef, modifyIORef, readIORef)
+import Data.IORef (IORef, readIORef, writeIORef)
 import Data.Map (Map)
 import Data.Map qualified as M
 import Data.Time (getCurrentTime)
@@ -23,7 +21,7 @@ import Domain.Repository.UrlRepository (UrlRepository (..))
 
 type UrlStore = (Int, Map UrlId Url)
 
-newtype InMemoryUrlRepo a = InMemoryUrlRepo { runRepo :: IORef UrlStore -> IO a }
+newtype InMemoryUrlRepo a = InMemoryUrlRepo {runRepo :: IORef UrlStore -> IO a}
 
 instance Functor InMemoryUrlRepo where
   fmap f (InMemoryUrlRepo action) = InMemoryUrlRepo $ \ref -> fmap f (action ref)
@@ -38,21 +36,21 @@ instance Monad InMemoryUrlRepo where
     runRepo (f result) ref
 
 instance MonadIO InMemoryUrlRepo where
-  liftIO action = InMemoryUrlRepo $ \_ -> action
+  liftIO action = InMemoryUrlRepo $ const action
 
 instance UrlRepository InMemoryUrlRepo where
   storeUrl tempUrl = InMemoryUrlRepo $ \ref -> do
     (nextId, urls) <- readIORef ref
     currentTime <- getCurrentTime
-    let shortUrl = generateShortUrl nextId
-        url = mkUrlWithMetadata nextId (getTempUrl tempUrl) shortUrl currentTime
+    let short = generateShortUrl nextId
+        url = mkUrlWithMetadata nextId (getTempUrl tempUrl) short currentTime
         newUrls = M.insert nextId url urls
-    modifyIORef ref $ \_ -> (nextId + 1, newUrls)
+    writeIORef ref (nextId + 1, newUrls)
     return nextId
 
-  findUrl urlId = InMemoryUrlRepo $ \ref -> do
+  findUrl uid = InMemoryUrlRepo $ \ref -> do
     (_, urls) <- readIORef ref
-    return $ M.lookup urlId urls
+    return $ M.lookup uid urls
 
   getAllUrls = InMemoryUrlRepo $ \ref -> do
     (_, urls) <- readIORef ref

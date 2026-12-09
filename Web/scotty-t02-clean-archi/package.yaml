@@ -81,6 +81,7 @@ tests:
     - -threaded
     - -rtsopts
     - -with-rtsopts=-N4
+    - -Wno-missing-export-lists
     dependencies:
     - scotty-t02-clean-archi
     - doctest

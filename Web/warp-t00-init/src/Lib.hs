@@ -2,6 +2,9 @@
 
 module Lib
   ( someFunc
+  , app1
+  , app2
+  , app3
   ) where
 
 import Data.Kind ()
@@ -51,9 +54,9 @@ app3
 app3 request respond = do
   putStrLn "app3> Received an HTTP request!"
   respond <| case rawPathInfo request of
-    "/"     -> index
+    "/" -> index
     "/raw/" -> plainIndex
-    _       -> notFound
+    _ -> notFound
 
 index :: Response
 index = responseFile status200 [(hContentType, "text/html")] "index.html" Nothing

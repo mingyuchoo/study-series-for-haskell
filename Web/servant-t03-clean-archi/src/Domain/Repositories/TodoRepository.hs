@@ -3,9 +3,7 @@ module Domain.Repositories.TodoRepository
   , TodoRepository (..)
   ) where
 
-
 import Domain.Repositories.Entities.Todo
-
 
 class (Monad m) => TodoRepository m where
   getAllTodos :: m [Todo]

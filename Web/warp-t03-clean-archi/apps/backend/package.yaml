@@ -50,6 +50,10 @@ executables:
       - -threaded
       - -rtsopts
       - -with-rtsopts=-N4
+    when:
+      - condition: os(darwin)
+        ld-options:
+          - -Wl,-w
     dependencies:
       - warp-t03-clean-archi
 
@@ -62,6 +66,10 @@ tests:
       - -threaded
       - -rtsopts
       - -with-rtsopts=-N4
+    when:
+      - condition: os(darwin)
+        ld-options:
+          - -Wl,-w
     dependencies:
       - warp-t03-clean-archi
       - hspec

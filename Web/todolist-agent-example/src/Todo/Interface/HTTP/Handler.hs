@@ -1,27 +1,26 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TypeOperators     #-}
 
-module Todo.Interface.HTTP.Handler
-  ( HandlerEnv (..)
-  , todoServer
-  ) where
+module Todo.Interface.HTTP.Handler (
+    HandlerEnv (..),
+    todoServer,
+) where
 
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (encode)
 import Data.Text (Text)
 import Data.Time (UTCTime)
-import Servant
-  ( Handler
-  , NoContent (..)
-  , Server
-  , ServerError
-  , err400
-  , err404
-  , err500
-  , errBody
-  , throwError
-  , (:<|>) (..)
-  )
+import Servant (
+    Handler,
+    NoContent (..),
+    Server,
+    ServerError,
+    err400,
+    err404,
+    err500,
+    errBody,
+    throwError,
+    (:<|>) (..),
+ )
 import Todo.Application.CompleteTodo qualified as Complete
 import Todo.Application.CreateTodo qualified as Create
 import Todo.Application.DeleteTodo qualified as Delete
@@ -30,19 +29,19 @@ import Todo.Application.ListTodos qualified as List
 import Todo.Application.TodoRepository (TodoRepository)
 import Todo.Domain.TodoId (TodoId, parseTodoId)
 import Todo.Interface.HTTP.API (TodoAPI)
-import Todo.Interface.HTTP.DTO
-  ( CreateTodoRequest (..)
-  , ErrorResponse (..)
-  , TodoListResponse (..)
-  , TodoResponse
-  , toTodoResponse
-  )
+import Todo.Interface.HTTP.DTO (
+    CreateTodoRequest (..),
+    ErrorResponse (..),
+    TodoListResponse (..),
+    TodoResponse,
+    toTodoResponse,
+ )
 
 data HandlerEnv = HandlerEnv
-  { handlerRepository     :: TodoRepository IO
-  , handlerGenerateTodoId :: IO TodoId
-  , handlerCurrentTime    :: IO UTCTime
-  }
+    { handlerRepository :: TodoRepository IO
+    , handlerGenerateTodoId :: IO TodoId
+    , handlerCurrentTime :: IO UTCTime
+    }
 
 todoServer :: HandlerEnv -> Server TodoAPI
 todoServer env =
@@ -110,7 +109,7 @@ deleteHandler env rawId = do
 parseId :: Text -> Handler TodoId
 parseId raw =
     case parseTodoId raw of
-        Left _      -> throwJson err400 "INVALID_TODO_ID" "Todo ID must be a valid UUID"
+        Left _ -> throwJson err400 "INVALID_TODO_ID" "Todo ID must be a valid UUID"
         Right ident -> pure ident
 
 liftIOEither :: IO a -> Handler a

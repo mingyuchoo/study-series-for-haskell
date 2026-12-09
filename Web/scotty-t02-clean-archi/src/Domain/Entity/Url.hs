@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveGeneric     #-}
+{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Domain.Entity.Url
@@ -20,17 +20,17 @@ import GHC.Generics (Generic)
 type UrlId = Int
 
 data Url = Url
-  { urlId       :: UrlId
+  { urlId :: UrlId
   , originalUrl :: Text
-  , shortUrl    :: Text
-  , createdAt   :: UTCTime
+  , shortUrl :: Text
+  , createdAt :: UTCTime
   }
   deriving (Eq, Generic, Show)
 
 instance ToJSON Url
 instance FromJSON Url
 
-newtype TempUrl = TempUrl { getTempUrl :: Text }
+newtype TempUrl = TempUrl {getTempUrl :: Text}
   deriving (Eq, Show)
 
 mkUrl :: Text -> Maybe TempUrl
@@ -41,7 +41,7 @@ mkUrl text
   | otherwise = Just $ TempUrl text
 
 mkUrlWithMetadata :: UrlId -> Text -> Text -> UTCTime -> Url
-mkUrlWithMetadata uid original short created = Url uid original short created
+mkUrlWithMetadata = Url
 
 generateShortUrl :: UrlId -> Text
 generateShortUrl uid = T.pack $ "http://localhost:8000/" ++ show uid

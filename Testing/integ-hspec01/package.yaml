@@ -36,6 +36,16 @@ ghc-options:
   - -O2
   - -haddock
 
+# GHC 9.10 on macOS always passes both `-Wl,-U,___darwin_check_fd_set_overflow`
+# and `-Wl,-undefined,dynamic_lookup` to the linker, which makes the Xcode
+# linker warn "-U option is redundant when using -undefined dynamic_lookup".
+# The warning is harmless and cannot be avoided from the project side, so
+# silence linker warnings on macOS only.
+when:
+  - condition: os(darwin)
+    ld-options:
+      - -Wl,-w
+
 library:
   source-dirs: src
 

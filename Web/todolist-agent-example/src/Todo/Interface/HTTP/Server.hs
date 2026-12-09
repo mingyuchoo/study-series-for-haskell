@@ -1,7 +1,7 @@
-module Todo.Interface.HTTP.Server
-  ( mkApplication
-  , mkProductionHandlerEnv
-  ) where
+module Todo.Interface.HTTP.Server (
+    mkApplication,
+    mkProductionHandlerEnv,
+) where
 
 import Data.Time (getCurrentTime)
 import Data.UUID.V4 (nextRandom)

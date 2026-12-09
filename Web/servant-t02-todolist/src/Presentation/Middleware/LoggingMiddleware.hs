@@ -2,7 +2,6 @@ module Presentation.Middleware.LoggingMiddleware
   ( loggingMiddleware
   ) where
 
-
 import Control.Exception (SomeException, try)
 
 import Data.ByteString (ByteString)
@@ -21,17 +20,17 @@ import Network.Wai
   ( Middleware
   , Request
   , Response
+  , getRequestBodyChunk
   , pathInfo
-  , requestBody
   , requestHeaders
   , requestMethod
   , responseHeaders
   , responseStatus
+  , setRequestBodyChunks
   )
 import Network.Wai qualified as Wai (rawQueryString)
 
 import System.IO (hFlush, stdout)
-
 
 loggingMiddleware :: Middleware
 loggingMiddleware app req sendResponse = do
@@ -84,7 +83,7 @@ logBodyContent body = do
           result <- try (pure $! TE.decodeUtf8 content) :: IO (Either SomeException Text)
           case result of
             Right text -> logLine "Body" <| T.unpack text
-            Left _     -> logLine "Body" "<binary data>"
+            Left _ -> logLine "Body" "<binary data>"
 
 captureRequestBody :: Request -> IO (Request, ByteString)
 captureRequestBody req = do
@@ -94,7 +93,7 @@ captureRequestBody req = do
 
   bodyRef <- newIORef [bodyContent]
 
-  let req' = req {requestBody = getBodyChunk bodyRef}
+  let req' = setRequestBodyChunks (getBodyChunk bodyRef) req
 
   pure (req', bodyContent)
 
@@ -103,9 +102,9 @@ readRequestBodyChunks = go []
   where
     go :: [ByteString] -> Request -> IO [ByteString]
     go acc req = do
-      chunk <- requestBody req
+      chunk <- getRequestBodyChunk req
       case BS.null chunk of
-        True  -> pure (reverse acc)
+        True -> pure (reverse acc)
         False -> go (chunk : acc) req
 
 getBodyChunk :: IORef [ByteString] -> IO ByteString

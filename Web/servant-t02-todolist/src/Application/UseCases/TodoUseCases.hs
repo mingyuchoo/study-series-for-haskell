@@ -7,7 +7,6 @@ module Application.UseCases.TodoUseCases
   , updateExistingTodo
   ) where
 
-
 import Domain.Repositories.Entities.Todo (NewTodo, Todo, ValidationError)
 import Domain.Repositories.TodoRepository
   ( TodoRepository (..)
@@ -17,7 +16,6 @@ import Domain.Repositories.TodoRepository
   , getTodoById
   , updateTodo
   )
-
 
 getTodoList :: (TodoRepository m) => m [Todo]
 getTodoList = getAllTodos

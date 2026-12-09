@@ -2,8 +2,6 @@ module Main
   ( main
   ) where
 
-import Data.Kind
-
 import Lib
 
 import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)

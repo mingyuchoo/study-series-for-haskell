@@ -52,6 +52,8 @@ library
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 executable servant-t01-sqlite-exe
   main-is: Main.hs
@@ -80,6 +82,8 @@ executable servant-t01-sqlite-exe
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
   if !os(windows)
     ghc-options: -dynamic
 
@@ -114,5 +118,7 @@ test-suite servant-t01-sqlite-test
     , wai-app-static
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
   if !os(windows)
     ghc-options: -dynamic

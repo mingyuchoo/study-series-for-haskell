@@ -1,8 +1,13 @@
 {
   "name": "servant-t03-workspace",
   "private": true,
-  "workspaces": ["apps/todo-web"],
+  "workspaces": [
+    "apps/todo-web"
+  ],
   "scripts": {
     "build": "npm run build --workspace @todo/web"
+  },
+  "allowScripts": {
+    "elm@0.19.3-0": true
   }
 }

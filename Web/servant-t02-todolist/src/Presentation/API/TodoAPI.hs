@@ -1,11 +1,10 @@
-{-# LANGUAGE DataKinds     #-}
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Presentation.API.TodoAPI
   ( TodoAPI
   , todoServer
   ) where
-
 
 import Application.UseCases.TodoUseCases
   ( createNewTodo
@@ -40,7 +39,6 @@ import Servant
   , type (:<|>) (..)
   , type (:>)
   )
-
 
 type TodoAPI =
   "api" :> "todos" :> Get '[JSON] [Todo]

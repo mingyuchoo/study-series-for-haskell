@@ -50,6 +50,8 @@ library
     , wai
     , warp
   default-language: GHC2024
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 executable servant-t00-init-exe
   main-is: Main.hs
@@ -76,8 +78,8 @@ executable servant-t00-init-exe
     , wai
     , warp
   default-language: GHC2024
-  if !os(windows)
-    ghc-options: -dynamic
+  if os(darwin)
+    ghc-options: -optl-Wl,-w
 
 test-suite servant-t00-init-test
   type: exitcode-stdio-1.0
@@ -110,5 +112,5 @@ test-suite servant-t00-init-test
     , wai
     , warp
   default-language: GHC2024
-  if !os(windows)
-    ghc-options: -dynamic
+  if os(darwin)
+    ghc-options: -optl-Wl,-w

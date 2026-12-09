@@ -88,6 +88,8 @@ executable warp-t03-clean-archi-exe
     , warp
     , warp-t03-clean-archi
   default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w
 
 test-suite warp-t03-clean-archi-test
   type: exitcode-stdio-1.0
@@ -122,3 +124,5 @@ test-suite warp-t03-clean-archi-test
     , warp
     , warp-t03-clean-archi
   default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w

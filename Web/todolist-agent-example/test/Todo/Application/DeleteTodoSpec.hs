@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Application.DeleteTodoSpec
-  ( spec
-  ) where
+module Todo.Application.DeleteTodoSpec (
+    spec,
+) where
 
 import Support.Fixtures (fixedTime, fixedTodoId, newInMemoryRepository)
 import Test.Hspec (Spec, describe, it, shouldBe)

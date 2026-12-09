@@ -1,4 +1,3 @@
-
 import Lib
 import Test.Hspec
 

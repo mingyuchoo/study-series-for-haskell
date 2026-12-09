@@ -1,21 +1,21 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Domain.TodoSpec
-  ( spec
-  ) where
+module Todo.Domain.TodoSpec (
+    spec,
+) where
 
 import Data.Text qualified as Text
 import Support.Fixtures (fixedTime, fixedTodoId, laterTime)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
-import Todo.Domain.Todo
-  ( TodoStatus (..)
-  , TodoTitleError (..)
-  , completeTodo
-  , createTodo
-  , mkTodoTitle
-  , todoCompletedAt
-  , todoStatus
-  )
+import Todo.Domain.Todo (
+    TodoStatus (..),
+    TodoTitleError (..),
+    completeTodo,
+    createTodo,
+    mkTodoTitle,
+    todoCompletedAt,
+    todoStatus,
+ )
 
 spec :: Spec
 spec = do
@@ -39,4 +39,4 @@ spec = do
                     todoCompletedAt twice `shouldBe` Just fixedTime
   where
     isRight (Right _) = True
-    isRight _         = False
+    isRight _ = False

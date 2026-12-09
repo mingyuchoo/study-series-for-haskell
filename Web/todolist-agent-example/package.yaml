@@ -28,6 +28,8 @@ dependencies:
   - wai
   - warp
 
+language: GHC2021
+
 ghc-options:
   - -Wall
   - -Wcompat
@@ -37,6 +39,9 @@ ghc-options:
 
 library:
   source-dirs: src
+  when:
+    - condition: false
+      other-modules: Paths_todo_list
 
 executables:
   todo-list:

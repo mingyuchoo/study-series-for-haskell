@@ -5,7 +5,6 @@ module Presentation.Web.Templates
   , indexTemplate
   ) where
 
-
 import Data.Text (Text, pack)
 import Data.Time (UTCTime, defaultTimeLocale, formatTime)
 
@@ -19,7 +18,6 @@ import Domain.Repositories.Entities.Todo
 import Flow ((<|))
 
 import Lucid
-
 
 baseTemplate :: Text -> Html () -> Html () -> Html ()
 baseTemplate title headContent bodyContent =
@@ -82,7 +80,7 @@ indexTemplate todos =
         tbody_ [id_ "todos-table-body"] <|
           case todos of
             [] -> tr_ <| td_ [colspan_ "6"] "No todos found"
-            _  -> mapM_ todoRow todos
+            _ -> mapM_ todoRow todos
 
 formatTodoTime :: UTCTime -> Text
 formatTodoTime time = pack <| formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S" time
@@ -96,9 +94,9 @@ formatPriority Medium = span_ [class_ "priority-medium", onclick_ "togglePriorit
 formatPriority High = span_ [class_ "priority-high", onclick_ "togglePriority(this)"] "High"
 
 priorityToString :: Priority -> Text
-priorityToString Low    = "Low"
+priorityToString Low = "Low"
 priorityToString Medium = "Medium"
-priorityToString High   = "High"
+priorityToString High = "High"
 
 formatStatus :: Status -> Html ()
 formatStatus DoneStatus =

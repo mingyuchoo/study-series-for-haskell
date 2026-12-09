@@ -1,4 +1,3 @@
-
 import Test.Hspec
 
 main :: IO ()

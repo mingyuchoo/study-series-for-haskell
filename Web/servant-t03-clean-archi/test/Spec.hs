@@ -22,7 +22,6 @@ import Application.UseCases.TodoUseCases
 
 import Infrastructure.Repositories.SQLiteTodoRepository
 
-
 main :: IO ()
 main = hspec spec
 

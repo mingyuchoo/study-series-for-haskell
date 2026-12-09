@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Todo.Application.CreateTodoSpec
-  ( spec
-  ) where
+module Todo.Application.CreateTodoSpec (
+    spec,
+) where
 
 import Support.Fixtures (fixedTime, fixedTodoId, newInMemoryRepository)
 import Test.Hspec (Spec, describe, it, shouldBe)
@@ -29,6 +29,6 @@ spec = describe "CreateTodo.execute" $ do
         result <- Create.execute deps (Create.CreateTodoCommand "   " Nothing)
         case result of
             Left (Create.InvalidTodoTitle _) -> pure ()
-            other                            -> fail ("unexpected result: " <> show other)
+            other -> fail ("unexpected result: " <> show other)
         stored <- listAllTodos repo
         stored `shouldBe` Right []

@@ -1,6 +1,8 @@
 module Main
-  where
+  ( main
+  ) where
 
 import Distribution.Simple
 
+main :: IO ()
 main = defaultMain

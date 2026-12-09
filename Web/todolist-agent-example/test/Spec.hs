@@ -1,6 +1,6 @@
-module Main
-  ( main
-  ) where
+module Main (
+    main,
+) where
 
 import Test.Hspec (hspec)
 import Todo.Application.CompleteTodoSpec qualified

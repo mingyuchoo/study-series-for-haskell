@@ -40,6 +40,14 @@ ghc-options:
 - -Wpartial-fields
 - -Wredundant-constraints
 
+# On macOS, GHC passes `-Wl,-U,___darwin_check_fd_set_overflow` while the rts
+# package adds `-Wl,-undefined,dynamic_lookup`; Apple's ld then emits
+# "ld: warning: -U option is redundant ...". Silence linker warnings there.
+when:
+- condition: os(darwin)
+  ghc-options:
+  - -optl-Wl,-w
+
 library:
   source-dirs: src
 
@@ -49,7 +57,6 @@ executables:
     source-dirs:         app
     ghc-options:
     - -O2
-    - -dynamic
     - -threaded
     - -rtsopts
     - -with-rtsopts=-N4
@@ -61,7 +68,6 @@ tests:
     main:                Spec.hs
     source-dirs:         test
     ghc-options:
-    - -dynamic
     - -threaded
     - -rtsopts
     - -with-rtsopts=-N4

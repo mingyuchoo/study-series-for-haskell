@@ -24,7 +24,7 @@ printf '\n[2/5] Linting Haskell sources\n'
 hlint "${source_files[@]}"
 
 printf '\n[3/5] Building\n'
-stack build --fast
+stack build --fast --test --no-run-tests
 
 printf '\n[4/5] Testing\n'
 stack test --fast

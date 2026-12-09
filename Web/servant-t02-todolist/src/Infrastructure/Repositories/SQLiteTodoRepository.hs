@@ -1,7 +1,7 @@
-{-# LANGUAGE FlexibleInstances          #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-{-# LANGUAGE OverloadedStrings          #-}
-{-# LANGUAGE RecordWildCards            #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RecordWildCards #-}
 
 module Infrastructure.Repositories.SQLiteTodoRepository
   ( SQLiteRepo (..)
@@ -13,7 +13,6 @@ module Infrastructure.Repositories.SQLiteTodoRepository
   , updateTodoById
   , withConn
   ) where
-
 
 import Control.Exception (try)
 import Control.Monad (void)
@@ -43,8 +42,7 @@ import Domain.Repositories.TodoRepository
 
 import Flow ((<|))
 
-
-newtype SQLiteRepo a = SQLiteRepo { runSQLiteRepo :: IO a }
+newtype SQLiteRepo a = SQLiteRepo {runSQLiteRepo :: IO a}
   deriving (Applicative, Functor, Monad)
 
 instance TodoRepository SQLiteRepo where
@@ -68,7 +66,6 @@ migrate =
     execute_
       conn
       "CREATE TABLE IF NOT EXISTS haskell_todo (todoId INTEGER PRIMARY KEY AUTOINCREMENT, todoTitle TEXT NOT NULL, createdAt TEXT NOT NULL, priority TEXT NOT NULL, status TEXT NOT NULL)"
-
 
 selectAllTodos :: IO [Todo]
 selectAllTodos =

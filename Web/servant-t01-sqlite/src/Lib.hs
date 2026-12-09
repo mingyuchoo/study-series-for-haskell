@@ -1,12 +1,11 @@
-{-# LANGUAGE DataKinds         #-}
-{-# LANGUAGE DeriveGeneric     #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TypeOperators     #-}
+{-# LANGUAGE TypeOperators #-}
 
 module Lib
   ( appRunner
   ) where
-
 
 import Control.Exception (try)
 import Control.Monad.IO.Class (liftIO)
@@ -56,21 +55,20 @@ import Servant
   )
 import Servant.HTML.Lucid (HTML)
 
-
 data User = User
-  { userId   :: Int
+  { userId :: Int
   , userName :: String
   }
   deriving (Eq, Generic, Show)
 
-newtype NewUser = NewUser { newUserName :: String }
+newtype NewUser = NewUser {newUserName :: String}
   deriving (Eq, Generic, Show)
 
 instance FromJSON NewUser
 
 instance ToJSON NewUser
 
-newtype ValidationError = ValidationError { errorMessage :: Text }
+newtype ValidationError = ValidationError {errorMessage :: Text}
   deriving (Eq, Generic, Show)
 
 instance ToJSON ValidationError
@@ -84,7 +82,6 @@ instance FromRow User where
 
 instance ToRow User where
   toRow (User userId userName) = toRow (userId, userName)
-
 
 baseTemplate :: Text -> Html () -> Html () -> Html ()
 baseTemplate title headContent bodyContent = doctypehtml_ $ do
@@ -126,7 +123,7 @@ indexTemplate users = baseTemplate "User Management" mempty $ do
       tbody_ [id_ "users-table-body"] $
         case users of
           [] -> tr_ $ td_ [colspan_ "3"] "No users found"
-          _  -> mapM_ userRow users
+          _ -> mapM_ userRow users
 
 userRow :: User -> Html ()
 userRow user = tr_ $ do
@@ -143,7 +140,6 @@ userRow user = tr_ $ do
       [class_ "btn btn-danger", onclick_ $ "deleteUser(" <> pack (show $ userId user) <> ")"]
       "Delete"
 
-
 appRunner :: IO ()
 appRunner = do
   migrate
@@ -152,7 +148,6 @@ appRunner = do
 
 app :: Application
 app = serve appAPI appServer
-
 
 type UserAPI =
   "users" :> Get '[JSON] [User]
@@ -206,7 +201,6 @@ userServer =
 
     delOne :: Int -> Handler [User]
     delOne uId = liftIO $ deleteOneUser uId
-
 
 withConn :: (Connection -> IO a) -> IO a
 withConn action = do

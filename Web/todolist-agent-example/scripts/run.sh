@@ -10,6 +10,13 @@ for tool in fourmolu hlint stack; do
     fi
 done
 
+if [[ -z "${DATABASE_URL:-}" ]]; then
+    printf '%s\n' 'DATABASE_URL is not set. Example:' >&2
+    printf '%s\n' "  export DATABASE_URL='postgresql://localhost/todo_list'" >&2
+    printf '%s\n' 'See README.md for database setup and migrations.' >&2
+    exit 1
+fi
+
 printf '%s\n' 'Formatting Haskell sources'
 fourmolu --mode inplace app src test integration
 

@@ -41,6 +41,8 @@ library
     , flow
     , parallel
   default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w
 
 executable integ-hspec01-exe
   main-is: Main.hs
@@ -60,6 +62,8 @@ executable integ-hspec01-exe
     , integ-hspec01
     , parallel
   default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w
 
 test-suite integ-hspec01-test
   type: exitcode-stdio-1.0
@@ -83,3 +87,5 @@ test-suite integ-hspec01-test
     , integ-hspec01
     , parallel
   default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w

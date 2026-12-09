@@ -1,16 +1,38 @@
-cabal-version: 2.4
-name: todo-list
-version: 0.1.0.0
-license: BSD-3-Clause
-build-type: Simple
-category: Web
+cabal-version: 2.2
 
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           todo-list
+version:        0.1.0.0
+category:       Web
+homepage:       https://github.com/example/todo-list#readme
+bug-reports:    https://github.com/example/todo-list/issues
+author:         Example
+maintainer:     example@example.com
+license:        BSD-3-Clause
+build-type:     Simple
 extra-source-files:
     README.md
     AGENTS.md
-    docs/*.md
-    tasks/*.md
-    migrations/*.sql
+    docs/ACCEPTANCE_TESTS.md
+    docs/API.md
+    docs/ARCHITECTURE.md
+    docs/DATA_MODEL.md
+    docs/DECISIONS.md
+    docs/PRODUCT.md
+    docs/SECURITY.md
+    docs/UX.md
+    tasks/TEMPLATE.md
+    tasks/TODO-001-create-todo.md
+    tasks/TODO-002-list-todos.md
+    tasks/TODO-003-complete-todo.md
+    migrations/001_create_todos.sql
+
+source-repository head
+  type: git
+  location: https://github.com/example/todo-list
 
 library
   exposed-modules:
@@ -32,7 +54,9 @@ library
       Todo.Interface.HTTP.DTO
       Todo.Interface.HTTP.Handler
       Todo.Interface.HTTP.Server
-  hs-source-dirs: src
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints
   build-depends:
       aeson
     , base >=4.19 && <5
@@ -48,22 +72,64 @@ library
     , wai
     , warp
   default-language: GHC2021
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints
 
 executable todo-list
   main-is: Main.hs
-  hs-source-dirs: app
+  other-modules:
+      Paths_todo_list
+  autogen-modules:
+      Paths_todo_list
+  hs-source-dirs:
+      app
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.19 && <5
+      aeson
+    , base >=4.19 && <5
+    , bytestring
+    , http-types
+    , postgresql-simple
+    , servant
+    , servant-server
+    , text
+    , time
     , todo-list
+    , transformers
+    , uuid
+    , wai
     , warp
   default-language: GHC2021
-  ghc-options: -Wall -threaded -rtsopts -with-rtsopts=-N
+
+test-suite todo-list-integration
+  type: exitcode-stdio-1.0
+  main-is: TodoWorkflowSpec.hs
+  other-modules:
+      Paths_todo_list
+  autogen-modules:
+      Paths_todo_list
+  hs-source-dirs:
+      integration
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints
+  build-depends:
+      aeson
+    , base >=4.19 && <5
+    , bytestring
+    , hspec
+    , http-types
+    , postgresql-simple
+    , servant
+    , servant-server
+    , text
+    , time
+    , todo-list
+    , transformers
+    , uuid
+    , wai
+    , warp
+  default-language: GHC2021
 
 test-suite todo-list-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
-  hs-source-dirs: test
   other-modules:
       Support.Fixtures
       Todo.Application.CompleteTodoSpec
@@ -71,6 +137,12 @@ test-suite todo-list-test
       Todo.Application.DeleteTodoSpec
       Todo.Domain.TodoSpec
       Todo.Interface.HTTP.TodoApiSpec
+      Paths_todo_list
+  autogen-modules:
+      Paths_todo_list
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints
   build-depends:
       aeson
     , base >=4.19 && <5
@@ -79,24 +151,15 @@ test-suite todo-list-test
     , hspec
     , hspec-wai
     , http-types
+    , postgresql-simple
+    , servant
+    , servant-server
     , text
     , time
     , todo-list
+    , transformers
     , uuid
     , wai
     , wai-extra
+    , warp
   default-language: GHC2021
-  ghc-options: -Wall
-
-test-suite todo-list-integration
-  type: exitcode-stdio-1.0
-  main-is: TodoWorkflowSpec.hs
-  hs-source-dirs: integration
-  build-depends:
-      base >=4.19 && <5
-    , hspec
-    , postgresql-simple
-    , text
-    , todo-list
-  default-language: GHC2021
-  ghc-options: -Wall

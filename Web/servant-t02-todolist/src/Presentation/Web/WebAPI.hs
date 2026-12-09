@@ -1,11 +1,10 @@
-{-# LANGUAGE DataKinds     #-}
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Presentation.Web.WebAPI
   ( WebAPI
   , webServer
   ) where
-
 
 import Control.Monad.IO.Class (liftIO)
 
@@ -23,7 +22,6 @@ import Presentation.Web.Templates (indexTemplate)
 
 import Servant (Get, Handler, Raw, Server, serveDirectoryWith, (:<|>) (..), (:>))
 import Servant.HTML.Lucid (HTML)
-
 
 type WebAPI = Get '[HTML] (Html ()) :<|> "static" :> Raw
 
