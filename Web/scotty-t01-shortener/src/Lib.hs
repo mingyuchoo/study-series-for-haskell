@@ -1,11 +1,11 @@
 {-# LANGUAGE ImportQualifiedPost #-}
-{-# LANGUAGE OverloadedStrings   #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 module Lib
   ( shortener
   ) where
 
-import Control.Monad.IO.Class (MonadIO (liftIO))
+import Control.Monad.IO.Class (liftIO)
 
 import Data.Foldable (for_)
 import Data.IORef (modifyIORef, newIORef, readIORef)
@@ -21,6 +21,17 @@ import Text.Blaze.Html5 qualified as H
 import Text.Blaze.Html5.Attributes qualified as A
 
 import Web.Scotty
+  ( finish
+  , formParam
+  , get
+  , html
+  , pathParam
+  , post
+  , redirect
+  , scotty
+  , status
+  , text
+  )
 
 shortener :: IO ()
 shortener = do
@@ -42,15 +53,18 @@ shortener = do
                     H.td (H.toHtml i)
                     H.td (H.text url)
     post "/" $ do
-      url <- param "url"
+      url <- formParam "url"
       liftIO $
         modifyIORef urlsR $
           \(i, urls) ->
             (i + 1, M.insert i url urls)
       redirect "/"
     get "/:n" $ do
-      n <- param "n"
+      n <- pathParam "n"
       (_, urls) <- liftIO $ readIORef urlsR
       case M.lookup n urls of
         Just url -> redirect (LT.fromStrict url)
-        Nothing  -> raiseStatus status404 "not found"
+        Nothing -> do
+          status status404
+          text "not found"
+          finish

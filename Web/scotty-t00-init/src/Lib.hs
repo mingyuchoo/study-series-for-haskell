@@ -8,6 +8,6 @@ import Web.Scotty
 
 someFunc :: IO ()
 someFunc =
-  scotty 4000 $
-    get "/" $
-      html "<h1>Hello, World!</h1>"
+  scotty 4000
+    $ get "/"
+    $ html "<h1>Hello, World!</h1>"

@@ -1,7 +1,8 @@
 module Main
-  where
+  ( main
+  ) where
 
-import Lib
+import Lib (shortener)
 
 import System.IO (BufferMode (NoBuffering), hSetBuffering, stdout)
 
