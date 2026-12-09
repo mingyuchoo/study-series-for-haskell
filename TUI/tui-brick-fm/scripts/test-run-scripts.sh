@@ -181,8 +181,27 @@ expect_status 0
 expect_count 0
 [[ "$(cat "$TEMPORARY/output")" == *format*lint* ]] || fail 'Help is incomplete'
 
+if command -v locale >/dev/null 2>&1; then
+  charmap="$(locale charmap 2>/dev/null || true)"
+  case "$charmap" in
+    UTF-8|utf8|UTF8) ;;
+    *)
+      for candidate in C.UTF-8 C.utf8 en_US.UTF-8 UTF-8; do
+        charmap="$(LC_ALL="$candidate" locale charmap 2>/dev/null || true)"
+        case "$charmap" in
+          UTF-8|utf8|UTF8)
+            export LC_ALL="$candidate"
+            export LANG="$candidate"
+            break
+            ;;
+        esac
+      done
+      ;;
+  esac
+fi
+
 if command -v stylish-haskell >/dev/null 2>&1; then
-  printf 'main :: IO ()\nmain = pure ()\n' > "$TEMPORARY/Main.hs"
+  printf 'module Main where\nmain :: IO ()\nmain = pure ()\n' > "$TEMPORARY/Main.hs"
   for pass in 1 2; do
     stylish-haskell --config "$ROOT/.stylish-haskell.yaml" -i "$TEMPORARY/Main.hs"
   done

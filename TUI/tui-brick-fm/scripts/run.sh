@@ -30,6 +30,27 @@ require_tool() {
   fi
 }
 
+ensure_utf8_locale() {
+  local charmap candidate
+  if ! command -v locale >/dev/null 2>&1; then
+    return 0
+  fi
+  charmap="$(locale charmap 2>/dev/null || true)"
+  case "$charmap" in
+    UTF-8|utf8|UTF8) return 0 ;;
+  esac
+  for candidate in C.UTF-8 C.utf8 en_US.UTF-8 UTF-8; do
+    charmap="$(LC_ALL="$candidate" locale charmap 2>/dev/null || true)"
+    case "$charmap" in
+      UTF-8|utf8|UTF8)
+        export LC_ALL="$candidate"
+        export LANG="$candidate"
+        return 0
+        ;;
+    esac
+  done
+}
+
 collect_sources() {
   local source_directory source_file source_file_list source_discovery_status=0
   local source_directories=()
@@ -119,6 +140,7 @@ case "$COMMAND" in
     ;;
 esac
 
+ensure_utf8_locale
 cd "$ROOT_DIR"
 if [ "$COMMAND" = format ] || [ "$COMMAND" = lint ] || [ "$COMMAND" = all ]; then
   collect_sources

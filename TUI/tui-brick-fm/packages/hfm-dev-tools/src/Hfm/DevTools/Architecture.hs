@@ -131,7 +131,7 @@ stripCppDirectives = unlines . map stripLine . lines
   where
     stripLine line = case dropWhile isHorizontalSpace line of
       '#' : rest | isDirective (dropWhile isHorizontalSpace rest) -> ""
-      _ -> line
+      _                                                           -> line
     isHorizontalSpace character = character == ' ' || character == '\t'
     isDirective rest = takeWhile isAlpha rest `elem`
       ["if", "ifdef", "ifndef", "elif", "else", "endif", "define", "undef", "include", "line", "error", "warning", "pragma"]

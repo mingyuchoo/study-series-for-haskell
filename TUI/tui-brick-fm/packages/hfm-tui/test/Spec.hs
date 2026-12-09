@@ -1,5 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+module Main
+  ( main
+  ) where
+
 import Brick (attrMapLookup, attrName)
 import Brick.Main (renderWidget)
 
