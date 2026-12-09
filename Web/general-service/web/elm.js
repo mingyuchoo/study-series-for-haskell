@@ -5212,7 +5212,13 @@ var $author$project$Presentation$TaskBoard$toastView = function (model) {
 };
 var $elm$html$Html$Attributes$placeholder = $elm$html$Html$Attributes$stringProperty('placeholder');
 var $author$project$Presentation$TaskBoard$authTabClass = function (active) {
-	return 'auth-tab' + (active ? ' is-active' : '');
+	return 'auth-tab' + function () {
+		if (active) {
+			return ' is-active';
+		} else {
+			return '';
+		}
+	}();
 };
 var $author$project$Application$TaskBoard$EditAuthEmail = function (a) {
 	return {$: 'EditAuthEmail', a: a};
@@ -5293,7 +5299,14 @@ var $author$project$Presentation$TaskBoard$authView = function (model) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								_Utils_eq(model.authMode, $author$project$Application$TaskBoard$SignIn) ? '다시 만나서 반갑습니다' : '계정을 만들어 시작하세요')
+								function () {
+									var _v0 = model.authMode;
+									if (_v0.$ === 'SignIn') {
+										return '다시 만나서 반갑습니다';
+									} else {
+										return '계정을 만들어 시작하세요';
+									}
+								}())
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -5385,38 +5398,45 @@ var $author$project$Presentation$TaskBoard$authView = function (model) {
 										]))
 								]),
 							_Utils_ap(
-								_Utils_eq(model.authMode, $author$project$Application$TaskBoard$SignUp) ? _List_fromArray(
-									[
-										A2(
-										$elm$html$Html$div,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$class('field')
-											]),
-										_List_fromArray(
+								function () {
+									var _v1 = model.authMode;
+									if (_v1.$ === 'SignUp') {
+										return _List_fromArray(
 											[
 												A2(
-												$elm$html$Html$label,
+												$elm$html$Html$div,
 												_List_fromArray(
 													[
-														$elm$html$Html$Attributes$for('auth-display-name')
+														$elm$html$Html$Attributes$class('field')
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text('표시 이름')
-													])),
-												A2(
-												$elm$html$Html$input,
-												_List_fromArray(
-													[
-														$elm$html$Html$Attributes$id('auth-display-name'),
-														$elm$html$Html$Attributes$value(model.authDisplayName),
-														$elm$html$Html$Attributes$placeholder('보드에 표시할 이름'),
-														$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditAuthDisplayName)
-													]),
-												_List_Nil)
-											]))
-									]) : _List_Nil,
+														A2(
+														$elm$html$Html$label,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$for('auth-display-name')
+															]),
+														_List_fromArray(
+															[
+																$elm$html$Html$text('표시 이름')
+															])),
+														A2(
+														$elm$html$Html$input,
+														_List_fromArray(
+															[
+																$elm$html$Html$Attributes$id('auth-display-name'),
+																$elm$html$Html$Attributes$value(model.authDisplayName),
+																$elm$html$Html$Attributes$placeholder('보드에 표시할 이름'),
+																$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditAuthDisplayName)
+															]),
+														_List_Nil)
+													]))
+											]);
+									} else {
+										return _List_Nil;
+									}
+								}(),
 								_List_fromArray(
 									[
 										A2(
@@ -5462,7 +5482,14 @@ var $author$project$Presentation$TaskBoard$authView = function (model) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								_Utils_eq(model.authMode, $author$project$Application$TaskBoard$SignIn) ? '로그인' : '회원가입하고 시작하기')
+								function () {
+									var _v2 = model.authMode;
+									if (_v2.$ === 'SignIn') {
+										return '로그인';
+									} else {
+										return '회원가입하고 시작하기';
+									}
+								}())
 							])),
 						A2(
 						$elm$html$Html$p,
@@ -5484,7 +5511,12 @@ var $elm$html$Html$aside = _VirtualDom_node('aside');
 var $elm$core$String$trim = _String_trim;
 var $author$project$Presentation$TaskBoard$nonEmpty = F2(
 	function (fallback, raw) {
-		return ($elm$core$String$trim(raw) === '') ? fallback : raw;
+		var _v0 = $elm$core$String$trim(raw);
+		if (_v0 === '') {
+			return fallback;
+		} else {
+			return raw;
+		}
 	});
 var $author$project$Application$TaskBoard$CloseTask = {$: 'CloseTask'};
 var $author$project$Application$TaskBoard$StartEdit = function (a) {
@@ -5713,175 +5745,186 @@ var $author$project$Application$TaskBoard$EditReviewComment = function (a) {
 };
 var $author$project$Presentation$TaskBoard$workflowSection = F2(
 	function (model, task) {
-		return $author$project$Domain$Task$canSubmitResult(task) ? A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('detail-section workflow-section')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$h3,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text('결과물 제출')
-						])),
-					A2(
-					$elm$html$Html$p,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('workflow-hint')
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text('Task Owner ' + (task.taskOwner + ' 명의로 제출합니다. 제출하면 업무가 제출됨 상태로 이동합니다.'))
-						])),
-					A2(
-					$elm$html$Html$textarea,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$id('submission'),
-							$elm$html$Html$Attributes$value(model.submissionDraft),
-							$elm$html$Html$Attributes$placeholder('기대 결과물에 맞춰 완료한 결과물을 적어 주세요.'),
-							$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditSubmission)
-						]),
-					_List_Nil),
-					A2(
+		var _v0 = _Utils_Tuple2(
+			$author$project$Domain$Task$canSubmitResult(task),
+			$author$project$Domain$Task$canReviewResult(task));
+		if (_v0.a) {
+			return A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('detail-section workflow-section')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h3,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$elm$html$Html$text('결과물 제출')
+							])),
+						A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('workflow-hint')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Task Owner ' + (task.taskOwner + ' 명의로 제출합니다. 제출하면 업무가 제출됨 상태로 이동합니다.'))
+							])),
+						A2(
+						$elm$html$Html$textarea,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$id('submission'),
+								$elm$html$Html$Attributes$value(model.submissionDraft),
+								$elm$html$Html$Attributes$placeholder('기대 결과물에 맞춰 완료한 결과물을 적어 주세요.'),
+								$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditSubmission)
+							]),
+						_List_Nil),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('workflow-actions')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$button,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('button primary'),
+										$elm$html$Html$Attributes$type_('button'),
+										$elm$html$Html$Attributes$disabled(model.loading),
+										$elm$html$Html$Events$onClick(
+										$author$project$Application$TaskBoard$SubmitResult(task.taskId))
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('결과물 제출')
+									]))
+							]))
+					]));
+		} else {
+			if (_v0.b) {
+				return A2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('workflow-actions')
+							$elm$html$Html$Attributes$class('detail-section workflow-section')
 						]),
 					_List_fromArray(
 						[
 							A2(
-							$elm$html$Html$button,
+							$elm$html$Html$h3,
+							_List_Nil,
 							_List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('button primary'),
-									$elm$html$Html$Attributes$type_('button'),
-									$elm$html$Html$Attributes$disabled(model.loading),
-									$elm$html$Html$Events$onClick(
-									$author$project$Application$TaskBoard$SubmitResult(task.taskId))
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('결과물 제출')
-								]))
-						]))
-				])) : ($author$project$Domain$Task$canReviewResult(task) ? A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('detail-section workflow-section')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$h3,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text('결과물 리뷰')
-						])),
-					A2(
-					$elm$html$Html$p,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('workflow-hint')
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text('Outcome Owner ' + (task.outcomeOwner + ' 명의로 처리합니다. 승인하면 승인됨, 수정 요청하면 검토 완료 상태로 이동합니다.'))
-						])),
-					A2(
-					$elm$html$Html$textarea,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$id('review-comment'),
-							$elm$html$Html$Attributes$value(model.reviewDraft),
-							$elm$html$Html$Attributes$placeholder('리뷰 코멘트 (선택)'),
-							$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditReviewComment)
-						]),
-					_List_Nil),
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('workflow-actions')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$button,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('button secondary'),
-									$elm$html$Html$Attributes$type_('button'),
-									$elm$html$Html$Attributes$disabled(model.loading),
-									$elm$html$Html$Events$onClick(
-									$author$project$Application$TaskBoard$RequestRevision(task.taskId))
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('수정 요청')
+									$elm$html$Html$text('결과물 리뷰')
 								])),
 							A2(
-							$elm$html$Html$button,
+							$elm$html$Html$p,
 							_List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('button primary'),
-									$elm$html$Html$Attributes$type_('button'),
-									$elm$html$Html$Attributes$disabled(model.loading),
-									$elm$html$Html$Events$onClick(
-									$author$project$Application$TaskBoard$ApproveResult(task.taskId))
+									$elm$html$Html$Attributes$class('workflow-hint')
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text('승인')
+									$elm$html$Html$text('Outcome Owner ' + (task.outcomeOwner + ' 명의로 처리합니다. 승인하면 승인됨, 수정 요청하면 검토 완료 상태로 이동합니다.'))
+								])),
+							A2(
+							$elm$html$Html$textarea,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$id('review-comment'),
+									$elm$html$Html$Attributes$value(model.reviewDraft),
+									$elm$html$Html$Attributes$placeholder('리뷰 코멘트 (선택)'),
+									$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditReviewComment)
+								]),
+							_List_Nil),
+							A2(
+							$elm$html$Html$div,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('workflow-actions')
+								]),
+							_List_fromArray(
+								[
+									A2(
+									$elm$html$Html$button,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('button secondary'),
+											$elm$html$Html$Attributes$type_('button'),
+											$elm$html$Html$Attributes$disabled(model.loading),
+											$elm$html$Html$Events$onClick(
+											$author$project$Application$TaskBoard$RequestRevision(task.taskId))
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('수정 요청')
+										])),
+									A2(
+									$elm$html$Html$button,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('button primary'),
+											$elm$html$Html$Attributes$type_('button'),
+											$elm$html$Html$Attributes$disabled(model.loading),
+											$elm$html$Html$Events$onClick(
+											$author$project$Application$TaskBoard$ApproveResult(task.taskId))
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('승인')
+										]))
 								]))
-						]))
-				])) : A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('detail-section workflow-section')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$h3,
-					_List_Nil,
+						]));
+			} else {
+				return A2(
+					$elm$html$Html$div,
 					_List_fromArray(
 						[
-							$elm$html$Html$text('다음 단계')
-						])),
-					A2(
-					$elm$html$Html$p,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('workflow-hint')
+							$elm$html$Html$Attributes$class('detail-section workflow-section')
 						]),
 					_List_fromArray(
 						[
-							$elm$html$Html$text(
-							function () {
-								var _v0 = task.status;
-								switch (_v0.$) {
-									case 'Submitted':
-										return '제출된 결과물이 없어 리뷰할 수 없습니다. 초안 또는 검토 완료 컬럼으로 되돌린 뒤 결과물을 제출해 주세요.';
-									case 'Approved':
-										return '승인이 완료되었습니다. 이 결과물은 Outcome에 반영할 수 있습니다.';
-									case 'Effective':
-										return '효력이 발생한 업무입니다.';
-									default:
-										return '진행할 수 있는 동작이 없습니다.';
-								}
-							}())
-						]))
-				])));
+							A2(
+							$elm$html$Html$h3,
+							_List_Nil,
+							_List_fromArray(
+								[
+									$elm$html$Html$text('다음 단계')
+								])),
+							A2(
+							$elm$html$Html$p,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('workflow-hint')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(
+									function () {
+										var _v1 = task.status;
+										switch (_v1.$) {
+											case 'Submitted':
+												return '제출된 결과물이 없어 리뷰할 수 없습니다. 초안 또는 검토 완료 컬럼으로 되돌린 뒤 결과물을 제출해 주세요.';
+											case 'Approved':
+												return '승인이 완료되었습니다. 이 결과물은 Outcome에 반영할 수 있습니다.';
+											case 'Effective':
+												return '효력이 발생한 업무입니다.';
+											default:
+												return '진행할 수 있는 동작이 없습니다.';
+										}
+									}())
+								]))
+						]));
+			}
+		}
 	});
 var $author$project$Domain$Task$resultStateLabel = function (task) {
 	var _v0 = _Utils_Tuple3(task.status, task.submittedResult, task.reviewComment);
@@ -6380,7 +6423,6 @@ var $author$project$Application$TaskBoard$EditExpectedResult = function (a) {
 	return {$: 'EditExpectedResult', a: a};
 };
 var $author$project$Presentation$TaskBoard$formView = function (model) {
-	var isEditing = !_Utils_eq(model.editing, $elm$core$Maybe$Nothing);
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
@@ -6408,7 +6450,14 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										isEditing ? '업무 수정' : '새 업무 등록')
+										function () {
+											var _v0 = model.editing;
+											if (_v0.$ === 'Just') {
+												return '업무 수정';
+											} else {
+												return '새 업무 등록';
+											}
+										}())
 									])),
 								A2(
 								$elm$html$Html$span,
@@ -6416,7 +6465,14 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										isEditing ? '변경 내용을 저장하세요' : '업무를 흐름에 추가하세요')
+										function () {
+											var _v1 = model.editing;
+											if (_v1.$ === 'Just') {
+												return '변경 내용을 저장하세요';
+											} else {
+												return '업무를 흐름에 추가하세요';
+											}
+										}())
 									]))
 							])),
 						A2(
@@ -6470,7 +6526,14 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 						_List_fromArray(
 							[
 								$elm$html$Html$Attributes$class(
-								'field title-field' + (isEditing ? '' : ' full-width'))
+								'field title-field' + function () {
+									var _v2 = model.editing;
+									if (_v2.$ === 'Just') {
+										return '';
+									} else {
+										return ' full-width';
+									}
+								}())
 							]),
 						_List_fromArray(
 							[
@@ -6495,36 +6558,43 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 									]),
 								_List_Nil)
 							])),
-						isEditing ? A2(
-						$elm$html$Html$div,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('field')
-							]),
-						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$label,
+						function () {
+						var _v3 = model.editing;
+						if (_v3.$ === 'Just') {
+							return A2(
+								$elm$html$Html$div,
 								_List_fromArray(
 									[
-										$elm$html$Html$Attributes$for('status')
+										$elm$html$Html$Attributes$class('field')
 									]),
 								_List_fromArray(
 									[
-										$elm$html$Html$text('현재 상태')
-									])),
-								A2(
-								$elm$html$Html$select,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$id('status'),
-										$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditStatus)
-									]),
-								A2(
-									$elm$core$List$map,
-									$author$project$Presentation$TaskBoard$statusOption(model.draft.status),
-									$author$project$Domain$Task$allStatuses))
-							])) : $elm$html$Html$text(''),
+										A2(
+										$elm$html$Html$label,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$for('status')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('현재 상태')
+											])),
+										A2(
+										$elm$html$Html$select,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$id('status'),
+												$elm$html$Html$Events$onInput($author$project$Application$TaskBoard$EditStatus)
+											]),
+										A2(
+											$elm$core$List$map,
+											$author$project$Presentation$TaskBoard$statusOption(model.draft.status),
+											$author$project$Domain$Task$allStatuses))
+									]));
+						} else {
+							return $elm$html$Html$text('');
+						}
+					}(),
 						A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -6650,18 +6720,25 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 					]),
 				_List_fromArray(
 					[
-						isEditing ? A2(
-						$elm$html$Html$button,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('button secondary'),
-								$elm$html$Html$Attributes$type_('button'),
-								$elm$html$Html$Events$onClick($author$project$Application$TaskBoard$CancelEdit)
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('취소')
-							])) : $elm$html$Html$text(''),
+						function () {
+						var _v4 = model.editing;
+						if (_v4.$ === 'Just') {
+							return A2(
+								$elm$html$Html$button,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('button secondary'),
+										$elm$html$Html$Attributes$type_('button'),
+										$elm$html$Html$Events$onClick($author$project$Application$TaskBoard$CancelEdit)
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('취소')
+									]));
+						} else {
+							return $elm$html$Html$text('');
+						}
+					}(),
 						A2(
 						$elm$html$Html$button,
 						_List_fromArray(
@@ -6674,45 +6751,64 @@ var $author$project$Presentation$TaskBoard$formView = function (model) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								isEditing ? '변경 저장' : '업무 등록')
+								function () {
+									var _v5 = model.editing;
+									if (_v5.$ === 'Just') {
+										return '변경 저장';
+									} else {
+										return '업무 등록';
+									}
+								}())
 							]))
 					]))
 			]));
 };
 var $author$project$Presentation$TaskBoard$editorView = function (model) {
-	return model.editorOpen ? A2(
-		$elm$html$Html$div,
-		_List_fromArray(
-			[
-				$elm$html$Html$Attributes$class('detail-layer editor-layer')
-			]),
-		_List_fromArray(
-			[
-				A2(
-				$elm$html$Html$div,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('detail-backdrop'),
-						$elm$html$Html$Events$onClick($author$project$Application$TaskBoard$CloseEditor)
-					]),
-				_List_Nil),
-				A2(
-				$elm$html$Html$aside,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('detail-panel editor-panel'),
-						A2($elm$html$Html$Attributes$attribute, 'role', 'dialog'),
-						A2($elm$html$Html$Attributes$attribute, 'aria-modal', 'true'),
-						A2(
-						$elm$html$Html$Attributes$attribute,
-						'aria-label',
-						(!_Utils_eq(model.editing, $elm$core$Maybe$Nothing)) ? '업무 수정' : '새 업무 등록')
-					]),
-				_List_fromArray(
-					[
-						$author$project$Presentation$TaskBoard$formView(model)
-					]))
-			])) : $elm$html$Html$text('');
+	var _v0 = model.editorOpen;
+	if (_v0) {
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('detail-layer editor-layer')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('detail-backdrop'),
+							$elm$html$Html$Events$onClick($author$project$Application$TaskBoard$CloseEditor)
+						]),
+					_List_Nil),
+					A2(
+					$elm$html$Html$aside,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('detail-panel editor-panel'),
+							A2($elm$html$Html$Attributes$attribute, 'role', 'dialog'),
+							A2($elm$html$Html$Attributes$attribute, 'aria-modal', 'true'),
+							A2(
+							$elm$html$Html$Attributes$attribute,
+							'aria-label',
+							function () {
+								var _v1 = model.editing;
+								if (_v1.$ === 'Just') {
+									return '업무 수정';
+								} else {
+									return '새 업무 등록';
+								}
+							}())
+						]),
+					_List_fromArray(
+						[
+							$author$project$Presentation$TaskBoard$formView(model)
+						]))
+				]));
+	} else {
+		return $elm$html$Html$text('');
+	}
 };
 var $author$project$Application$TaskBoard$ToggleProfile = {$: 'ToggleProfile'};
 var $author$project$Application$TaskBoard$LogoutRequested = {$: 'LogoutRequested'};
@@ -6820,13 +6916,6 @@ var $author$project$Presentation$TaskBoard$headerView = function (model) {
 					]))
 			]));
 };
-var $elm$core$List$isEmpty = function (xs) {
-	if (!xs.b) {
-		return true;
-	} else {
-		return false;
-	}
-};
 var $author$project$Application$TaskBoard$OpenNewTask = {$: 'OpenNewTask'};
 var $author$project$Application$TaskBoard$DragOver = function (a) {
 	return {$: 'DragOver', a: a};
@@ -6850,7 +6939,14 @@ var $author$project$Presentation$TaskBoard$onEnterKey = function (message) {
 		A2(
 			$elm$json$Json$Decode$andThen,
 			function (key) {
-				return ((key === 'Enter') || (key === ' ')) ? $elm$json$Json$Decode$succeed(message) : $elm$json$Json$Decode$fail('ignored');
+				switch (key) {
+					case 'Enter':
+						return $elm$json$Json$Decode$succeed(message);
+					case ' ':
+						return $elm$json$Json$Decode$succeed(message);
+					default:
+						return $elm$json$Json$Decode$fail('ignored');
+				}
 			},
 			A2($elm$json$Json$Decode$field, 'key', $elm$json$Json$Decode$string)));
 };
@@ -6864,15 +6960,36 @@ var $author$project$Presentation$TaskBoard$taskCard = F2(
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$class(
-					'task-card' + ((_Utils_eq(
-						model.draggedTaskId,
-						$elm$core$Maybe$Just(task.taskId)) ? ' is-dragging' : '') + (_Utils_eq(
-						model.selectedTaskId,
-						$elm$core$Maybe$Just(task.taskId)) ? ' is-selected' : ''))),
+					'task-card' + (function () {
+						var _v0 = _Utils_eq(
+							model.draggedTaskId,
+							$elm$core$Maybe$Just(task.taskId));
+						if (_v0) {
+							return ' is-dragging';
+						} else {
+							return '';
+						}
+					}() + function () {
+						var _v1 = _Utils_eq(
+							model.selectedTaskId,
+							$elm$core$Maybe$Just(task.taskId));
+						if (_v1) {
+							return ' is-selected';
+						} else {
+							return '';
+						}
+					}())),
 					A2(
 					$elm$html$Html$Attributes$attribute,
 					'draggable',
-					model.loading ? 'false' : 'true'),
+					function () {
+						var _v2 = model.loading;
+						if (_v2) {
+							return 'false';
+						} else {
+							return 'true';
+						}
+					}()),
 					A2(
 					$elm$html$Html$Events$on,
 					'dragstart',
@@ -6944,7 +7061,15 @@ var $author$project$Presentation$TaskBoard$taskCard = F2(
 					_List_fromArray(
 						[
 							$elm$html$Html$text(
-							(task.description === '') ? '등록된 설명이 없습니다.' : task.description)
+							function () {
+								var _v3 = task.description;
+								if (_v3 === '') {
+									return '등록된 설명이 없습니다.';
+								} else {
+									var description = _v3;
+									return description;
+								}
+							}())
 						])),
 					A2(
 					$elm$html$Html$p,
@@ -7025,9 +7150,16 @@ var $elm$html$Html$Events$preventDefaultOn = F2(
 	});
 var $author$project$Presentation$TaskBoard$kanbanColumn = F2(
 	function (model, taskStatus) {
-		var dropTargetClass = _Utils_eq(
-			model.dropTarget,
-			$elm$core$Maybe$Just(taskStatus)) ? ' is-drop-target' : '';
+		var dropTargetClass = function () {
+			var _v1 = _Utils_eq(
+				model.dropTarget,
+				$elm$core$Maybe$Just(taskStatus));
+			if (_v1) {
+				return ' is-drop-target';
+			} else {
+				return '';
+			}
+		}();
 		var statusTasks = A2(
 			$elm$core$List$filter,
 			function (task) {
@@ -7095,22 +7227,28 @@ var $author$project$Presentation$TaskBoard$kanbanColumn = F2(
 						[
 							$elm$html$Html$Attributes$class('kanban-cards')
 						]),
-					$elm$core$List$isEmpty(statusTasks) ? _List_fromArray(
-						[
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
+					function () {
+						if (!statusTasks.b) {
+							return _List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('column-empty')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('등록된 업무가 없습니다')
-								]))
-						]) : A2(
-						$elm$core$List$map,
-						$author$project$Presentation$TaskBoard$taskCard(model),
-						statusTasks))
+									A2(
+									$elm$html$Html$div,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('column-empty')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('등록된 업무가 없습니다')
+										]))
+								]);
+						} else {
+							return A2(
+								$elm$core$List$map,
+								$author$project$Presentation$TaskBoard$taskCard(model),
+								statusTasks);
+						}
+					}())
 				]));
 	});
 var $author$project$Domain$Task$tasksInQuadrant = F2(
@@ -7232,19 +7370,25 @@ var $author$project$Presentation$TaskBoard$prioritySummary = function (tasks) {
 						[
 							$elm$html$Html$Attributes$class('priority-task-list')
 						]),
-					$elm$core$List$isEmpty(quadrantTasks) ? _List_fromArray(
-						[
-							A2(
-							$elm$html$Html$p,
-							_List_fromArray(
+					function () {
+						if (!quadrantTasks.b) {
+							return _List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('priority-empty')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('배치된 업무가 없습니다')
-								]))
-						]) : A2($elm$core$List$map, $author$project$Presentation$TaskBoard$priorityTaskCard, quadrantTasks))
+									A2(
+									$elm$html$Html$p,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('priority-empty')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text('배치된 업무가 없습니다')
+										]))
+								]);
+						} else {
+							return A2($elm$core$List$map, $author$project$Presentation$TaskBoard$priorityTaskCard, quadrantTasks);
+						}
+					}())
 				]));
 	};
 	return A2(
@@ -7357,25 +7501,32 @@ var $author$project$Presentation$TaskBoard$kanbanBoard = function (model) {
 								$elm$html$Html$text('카드를 원하는 상태로 끌어 옮겨 도메인 진행 상태를 변경하세요.')
 							]))
 					])),
-				(model.loading && $elm$core$List$isEmpty(model.tasks)) ? A2(
-				$elm$html$Html$p,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('empty board-empty')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text('업무를 불러오는 중입니다…')
-					])) : A2(
-				$elm$html$Html$div,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('kanban-board')
-					]),
-				A2(
-					$elm$core$List$map,
-					$author$project$Presentation$TaskBoard$kanbanColumn(model),
-					$author$project$Domain$Task$allStatuses))
+				function () {
+				var _v0 = _Utils_Tuple2(model.loading, model.tasks);
+				if (_v0.a && (!_v0.b.b)) {
+					return A2(
+						$elm$html$Html$p,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('empty board-empty')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('업무를 불러오는 중입니다…')
+							]));
+				} else {
+					return A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('kanban-board')
+							]),
+						A2(
+							$elm$core$List$map,
+							$author$project$Presentation$TaskBoard$kanbanColumn(model),
+							$author$project$Domain$Task$allStatuses));
+				}
+			}()
 			]));
 };
 var $author$project$Application$TaskBoard$SaveProfile = {$: 'SaveProfile'};
@@ -7654,7 +7805,12 @@ var $author$project$Application$TaskBoard$closeEditor = function (model) {
 };
 var $author$project$Application$TaskBoard$replaceTask = F2(
 	function (movedTask, currentTask) {
-		return _Utils_eq(currentTask.taskId, movedTask.taskId) ? movedTask : currentTask;
+		var _v0 = _Utils_eq(currentTask.taskId, movedTask.taskId);
+		if (_v0) {
+			return movedTask;
+		} else {
+			return currentTask;
+		}
 	});
 var $author$project$Application$TaskBoard$errorMessage = F2(
 	function (fallback, error) {
@@ -7666,8 +7822,13 @@ var $author$project$Application$TaskBoard$errorMessage = F2(
 		}
 	});
 var $author$project$Application$TaskBoard$optionalText = function (raw) {
-	return ($elm$core$String$trim(raw) === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
-		$elm$core$String$trim(raw));
+	var _v0 = $elm$core$String$trim(raw);
+	if (_v0 === '') {
+		return $elm$core$Maybe$Nothing;
+	} else {
+		var trimmed = _v0;
+		return $elm$core$Maybe$Just(trimmed);
+	}
 };
 var $author$project$Application$TaskBoard$UpdateProfile = F2(
 	function (a, b) {
@@ -7675,7 +7836,12 @@ var $author$project$Application$TaskBoard$UpdateProfile = F2(
 	});
 var $author$project$Domain$Task$TitleRequired = {$: 'TitleRequired'};
 var $author$project$Domain$Task$validateInput = function (input) {
-	return ($elm$core$String$trim(input.title) === '') ? $elm$core$Result$Err($author$project$Domain$Task$TitleRequired) : $elm$core$Result$Ok(input);
+	var _v0 = $elm$core$String$trim(input.title);
+	if (_v0 === '') {
+		return $elm$core$Result$Err($author$project$Domain$Task$TitleRequired);
+	} else {
+		return $elm$core$Result$Ok(input);
+	}
 };
 var $author$project$Application$TaskBoard$workflowNotice = function (task) {
 	var _v0 = task.status;
@@ -7770,33 +7936,40 @@ var $author$project$Application$TaskBoard$update = F2(
 						{authPassword: password}),
 					_List_Nil);
 			case 'SubmitAuthentication':
-				if (($elm$core$String$trim(model.authEmail) === '') || ($elm$core$String$trim(model.authPassword) === '')) {
+				var displayName = $elm$core$String$trim(model.authDisplayName);
+				var email = $elm$core$String$trim(model.authEmail);
+				var _v1 = _Utils_Tuple3(
+					(email === '') || ($elm$core$String$trim(model.authPassword) === ''),
+					model.authMode,
+					displayName);
+				if (_v1.a) {
 					return A2($author$project$Application$TaskBoard$showNotice, '이메일과 비밀번호를 입력해 주세요.', model);
 				} else {
-					if (_Utils_eq(model.authMode, $author$project$Application$TaskBoard$SignUp) && ($elm$core$String$trim(model.authDisplayName) === '')) {
-						return A2($author$project$Application$TaskBoard$showNotice, '표시 이름을 입력해 주세요.', model);
-					} else {
-						var effect = function () {
-							var _v1 = model.authMode;
-							if (_v1.$ === 'SignIn') {
-								return A2(
-									$author$project$Application$TaskBoard$Login,
-									$elm$core$String$trim(model.authEmail),
-									model.authPassword);
-							} else {
-								return A3(
-									$author$project$Application$TaskBoard$Register,
-									$elm$core$String$trim(model.authEmail),
-									$elm$core$String$trim(model.authDisplayName),
-									model.authPassword);
-							}
-						}();
+					if (_v1.b.$ === 'SignIn') {
+						var _v3 = _v1.b;
 						return _Utils_Tuple2(
 							_Utils_update(
 								model,
 								{notice: $elm$core$Maybe$Nothing, loading: true}),
 							_List_fromArray(
-								[effect]));
+								[
+									A2($author$project$Application$TaskBoard$Login, email, model.authPassword)
+								]));
+					} else {
+						if (_v1.c === '') {
+							var _v2 = _v1.b;
+							return A2($author$project$Application$TaskBoard$showNotice, '표시 이름을 입력해 주세요.', model);
+						} else {
+							var _v4 = _v1.b;
+							return _Utils_Tuple2(
+								_Utils_update(
+									model,
+									{notice: $elm$core$Maybe$Nothing, loading: true}),
+								_List_fromArray(
+									[
+										A3($author$project$Application$TaskBoard$Register, email, displayName, model.authPassword)
+									]));
+						}
 					}
 				}
 			case 'Authenticated':
@@ -7824,9 +7997,9 @@ var $author$project$Application$TaskBoard$update = F2(
 							{loading: false}));
 				}
 			case 'ToggleProfile':
-				var _v3 = model.session;
-				if (_v3.$ === 'Just') {
-					var session = _v3.a;
+				var _v6 = model.session;
+				if (_v6.$ === 'Just') {
+					var session = _v6.a;
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -7843,30 +8016,33 @@ var $author$project$Application$TaskBoard$update = F2(
 						{profileDraft: displayName}),
 					_List_Nil);
 			case 'SaveProfile':
-				var _v4 = model.session;
-				if (_v4.$ === 'Just') {
-					var session = _v4.a;
-					return ($elm$core$String$trim(model.profileDraft) === '') ? A2($author$project$Application$TaskBoard$showNotice, '표시 이름을 입력해 주세요.', model) : _Utils_Tuple2(
-						_Utils_update(
-							model,
-							{notice: $elm$core$Maybe$Nothing, loading: true}),
-						_List_fromArray(
-							[
-								A2(
-								$author$project$Application$TaskBoard$UpdateProfile,
-								session.token,
-								$elm$core$String$trim(model.profileDraft))
-							]));
+				var _v7 = model.session;
+				if (_v7.$ === 'Just') {
+					var session = _v7.a;
+					var _v8 = $elm$core$String$trim(model.profileDraft);
+					if (_v8 === '') {
+						return A2($author$project$Application$TaskBoard$showNotice, '표시 이름을 입력해 주세요.', model);
+					} else {
+						var displayName = _v8;
+						return _Utils_Tuple2(
+							_Utils_update(
+								model,
+								{notice: $elm$core$Maybe$Nothing, loading: true}),
+							_List_fromArray(
+								[
+									A2($author$project$Application$TaskBoard$UpdateProfile, session.token, displayName)
+								]));
+					}
 				} else {
 					return _Utils_Tuple2(model, _List_Nil);
 				}
 			case 'ProfileSaved':
 				var result = msg.a;
-				var _v5 = _Utils_Tuple2(result, model.session);
-				if (_v5.a.$ === 'Ok') {
-					if (_v5.b.$ === 'Just') {
-						var profile = _v5.a.a;
-						var session = _v5.b.a;
+				var _v9 = _Utils_Tuple2(result, model.session);
+				if (_v9.a.$ === 'Ok') {
+					if (_v9.b.$ === 'Just') {
+						var profile = _v9.a.a;
+						var session = _v9.b.a;
 						return A2(
 							$author$project$Application$TaskBoard$showNotice,
 							'프로필을 저장했습니다.',
@@ -7885,7 +8061,7 @@ var $author$project$Application$TaskBoard$update = F2(
 						return _Utils_Tuple2(model, _List_Nil);
 					}
 				} else {
-					var error = _v5.a.a;
+					var error = _v9.a.a;
 					return A2(
 						$author$project$Application$TaskBoard$showNotice,
 						A2($author$project$Application$TaskBoard$errorMessage, '프로필을 저장하지 못했습니다.', error),
@@ -7894,9 +8070,9 @@ var $author$project$Application$TaskBoard$update = F2(
 							{loading: false}));
 				}
 			case 'LogoutRequested':
-				var _v6 = model.session;
-				if (_v6.$ === 'Just') {
-					var session = _v6.a;
+				var _v10 = model.session;
+				if (_v10.$ === 'Just') {
+					var session = _v10.a;
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -7933,12 +8109,17 @@ var $author$project$Application$TaskBoard$update = F2(
 					var stillSelected = A2(
 						$elm$core$Maybe$andThen,
 						function (taskId) {
-							return A2(
+							var _v13 = A2(
 								$elm$core$List$any,
 								function (task) {
 									return _Utils_eq(task.taskId, taskId);
 								},
-								tasks) ? $elm$core$Maybe$Just(taskId) : $elm$core$Maybe$Nothing;
+								tasks);
+							if (_v13) {
+								return $elm$core$Maybe$Just(taskId);
+							} else {
+								return $elm$core$Maybe$Nothing;
+							}
 						},
 						model.selectedTaskId);
 					return _Utils_Tuple2(
@@ -7981,9 +8162,9 @@ var $author$project$Application$TaskBoard$update = F2(
 					_List_Nil);
 			case 'EditStatus':
 				var rawStatus = msg.a;
-				var _v9 = $author$project$Domain$Task$statusFromString(rawStatus);
-				if (_v9.$ === 'Just') {
-					var taskStatus = _v9.a;
+				var _v14 = $author$project$Domain$Task$statusFromString(rawStatus);
+				if (_v14.$ === 'Just') {
+					var taskStatus = _v14.a;
 					return _Utils_Tuple2(
 						A2(
 							$author$project$Application$TaskBoard$updateForm,
@@ -7999,9 +8180,9 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			case 'EditUrgency':
 				var rawUrgency = msg.a;
-				var _v10 = $author$project$Domain$Task$urgencyFromString(rawUrgency);
-				if (_v10.$ === 'Just') {
-					var taskUrgency = _v10.a;
+				var _v15 = $author$project$Domain$Task$urgencyFromString(rawUrgency);
+				if (_v15.$ === 'Just') {
+					var taskUrgency = _v15.a;
 					return _Utils_Tuple2(
 						A2(
 							$author$project$Application$TaskBoard$updateForm,
@@ -8017,9 +8198,9 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			case 'EditImportance':
 				var rawImportance = msg.a;
-				var _v11 = $author$project$Domain$Task$importanceFromString(rawImportance);
-				if (_v11.$ === 'Just') {
-					var taskImportance = _v11.a;
+				var _v16 = $author$project$Domain$Task$importanceFromString(rawImportance);
+				if (_v16.$ === 'Just') {
+					var taskImportance = _v16.a;
 					return _Utils_Tuple2(
 						A2(
 							$author$project$Application$TaskBoard$updateForm,
@@ -8080,15 +8261,15 @@ var $author$project$Application$TaskBoard$update = F2(
 					$author$project$Application$TaskBoard$closeEditor(model),
 					_List_Nil);
 			case 'SubmitTask':
-				var _v12 = $author$project$Domain$Task$validateInput(model.draft);
-				if (_v12.$ === 'Err') {
-					var _v13 = _v12.a;
+				var _v17 = $author$project$Domain$Task$validateInput(model.draft);
+				if (_v17.$ === 'Err') {
+					var _v18 = _v17.a;
 					return A2($author$project$Application$TaskBoard$showNotice, '업무 제목을 입력해 주세요.', model);
 				} else {
-					var input = _v12.a;
-					var _v14 = model.editing;
-					if (_v14.$ === 'Just') {
-						var task = _v14.a;
+					var input = _v17.a;
+					var _v19 = model.editing;
+					if (_v19.$ === 'Just') {
+						var task = _v19.a;
 						return _Utils_Tuple2(
 							_Utils_update(
 								model,
@@ -8176,19 +8357,24 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			case 'DragStarted':
 				var taskId = msg.a;
-				return model.loading ? _Utils_Tuple2(model, _List_Nil) : _Utils_Tuple2(
-					_Utils_update(
-						model,
-						{
-							notice: $elm$core$Maybe$Nothing,
-							dropTarget: $elm$core$Maybe$Nothing,
-							draggedTaskId: $elm$core$Maybe$Just(taskId)
-						}),
-					_List_Nil);
+				var _v22 = model.loading;
+				if (_v22) {
+					return _Utils_Tuple2(model, _List_Nil);
+				} else {
+					return _Utils_Tuple2(
+						_Utils_update(
+							model,
+							{
+								notice: $elm$core$Maybe$Nothing,
+								dropTarget: $elm$core$Maybe$Nothing,
+								draggedTaskId: $elm$core$Maybe$Just(taskId)
+							}),
+						_List_Nil);
+				}
 			case 'DragOver':
 				var taskStatus = msg.a;
-				var _v17 = model.draggedTaskId;
-				if (_v17.$ === 'Just') {
+				var _v23 = model.draggedTaskId;
+				if (_v23.$ === 'Just') {
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -8207,27 +8393,32 @@ var $author$project$Application$TaskBoard$update = F2(
 					_List_Nil);
 			case 'DroppedOn':
 				var targetStatus = msg.a;
-				var _v18 = _Utils_Tuple2(model.loading, model.draggedTaskId);
-				if ((!_v18.a) && (_v18.b.$ === 'Just')) {
-					var taskId = _v18.b.a;
-					var _v19 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
-					if (_v19.$ === 'Just') {
-						var task = _v19.a;
-						return _Utils_eq(task.status, targetStatus) ? _Utils_Tuple2(
-							_Utils_update(
-								model,
-								{dropTarget: $elm$core$Maybe$Nothing, draggedTaskId: $elm$core$Maybe$Nothing}),
-							_List_Nil) : _Utils_Tuple2(
-							_Utils_update(
-								model,
-								{notice: $elm$core$Maybe$Nothing, loading: true, dropTarget: $elm$core$Maybe$Nothing, draggedTaskId: $elm$core$Maybe$Nothing}),
-							_List_fromArray(
-								[
-									A2(
-									$author$project$Application$TaskBoard$MoveTask,
-									taskId,
-									{title: task.title, status: targetStatus, urgency: task.urgency, taskOwner: task.taskOwner, importance: task.importance, description: task.description, outcomeOwner: task.outcomeOwner, expectedResult: task.expectedResult})
-								]));
+				var _v24 = _Utils_Tuple2(model.loading, model.draggedTaskId);
+				if ((!_v24.a) && (_v24.b.$ === 'Just')) {
+					var taskId = _v24.b.a;
+					var _v25 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
+					if (_v25.$ === 'Just') {
+						var task = _v25.a;
+						var _v26 = _Utils_eq(task.status, targetStatus);
+						if (_v26) {
+							return _Utils_Tuple2(
+								_Utils_update(
+									model,
+									{dropTarget: $elm$core$Maybe$Nothing, draggedTaskId: $elm$core$Maybe$Nothing}),
+								_List_Nil);
+						} else {
+							return _Utils_Tuple2(
+								_Utils_update(
+									model,
+									{notice: $elm$core$Maybe$Nothing, loading: true, dropTarget: $elm$core$Maybe$Nothing, draggedTaskId: $elm$core$Maybe$Nothing}),
+								_List_fromArray(
+									[
+										A2(
+										$author$project$Application$TaskBoard$MoveTask,
+										taskId,
+										{title: task.title, status: targetStatus, urgency: task.urgency, taskOwner: task.taskOwner, importance: task.importance, description: task.description, outcomeOwner: task.outcomeOwner, expectedResult: task.expectedResult})
+									]));
+						}
 					} else {
 						return _Utils_Tuple2(
 							_Utils_update(
@@ -8265,9 +8456,9 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			case 'OpenTask':
 				var taskId = msg.a;
-				var _v21 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
-				if (_v21.$ === 'Just') {
-					var task = _v21.a;
+				var _v28 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
+				if (_v28.$ === 'Just') {
+					var task = _v28.a;
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -8300,29 +8491,31 @@ var $author$project$Application$TaskBoard$update = F2(
 					_List_Nil);
 			case 'SubmitResult':
 				var taskId = msg.a;
-				var _v22 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
-				if (_v22.$ === 'Just') {
-					var task = _v22.a;
-					return ($elm$core$String$trim(model.submissionDraft) === '') ? A2($author$project$Application$TaskBoard$showNotice, '제출 결과물을 입력해 주세요.', model) : _Utils_Tuple2(
-						_Utils_update(
-							model,
-							{notice: $elm$core$Maybe$Nothing, loading: true}),
-						_List_fromArray(
-							[
-								A3(
-								$author$project$Application$TaskBoard$SubmitTaskResult,
-								taskId,
-								task.taskOwner,
-								$elm$core$String$trim(model.submissionDraft))
-							]));
+				var _v29 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
+				if (_v29.$ === 'Just') {
+					var task = _v29.a;
+					var _v30 = $elm$core$String$trim(model.submissionDraft);
+					if (_v30 === '') {
+						return A2($author$project$Application$TaskBoard$showNotice, '제출 결과물을 입력해 주세요.', model);
+					} else {
+						var submission = _v30;
+						return _Utils_Tuple2(
+							_Utils_update(
+								model,
+								{notice: $elm$core$Maybe$Nothing, loading: true}),
+							_List_fromArray(
+								[
+									A3($author$project$Application$TaskBoard$SubmitTaskResult, taskId, task.taskOwner, submission)
+								]));
+					}
 				} else {
 					return _Utils_Tuple2(model, _List_Nil);
 				}
 			case 'ApproveResult':
 				var taskId = msg.a;
-				var _v23 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
-				if (_v23.$ === 'Just') {
-					var task = _v23.a;
+				var _v31 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
+				if (_v31.$ === 'Just') {
+					var task = _v31.a;
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -8340,9 +8533,9 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			case 'RequestRevision':
 				var taskId = msg.a;
-				var _v24 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
-				if (_v24.$ === 'Just') {
-					var task = _v24.a;
+				var _v32 = A2($author$project$Application$TaskBoard$findTask, taskId, model);
+				if (_v32.$ === 'Just') {
+					var task = _v32.a;
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
@@ -8387,11 +8580,16 @@ var $author$project$Application$TaskBoard$update = F2(
 				}
 			default:
 				var version = msg.a;
-				return _Utils_eq(model.noticeVersion, version) ? _Utils_Tuple2(
-					_Utils_update(
-						model,
-						{notice: $elm$core$Maybe$Nothing}),
-					_List_Nil) : _Utils_Tuple2(model, _List_Nil);
+				var _v34 = _Utils_eq(model.noticeVersion, version);
+				if (_v34) {
+					return _Utils_Tuple2(
+						_Utils_update(
+							model,
+							{notice: $elm$core$Maybe$Nothing}),
+						_List_Nil);
+				} else {
+					return _Utils_Tuple2(model, _List_Nil);
+				}
 		}
 	});
 var $elm$core$Basics$never = function (_v0) {

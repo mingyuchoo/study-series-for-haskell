@@ -55,7 +55,7 @@ instance ToRow Parameters where
 
 data OutcomeRow = OutcomeRow Int Text Text Status
 
-newtype TaskRow = TaskRow { fromTaskRow :: TaskItem }
+newtype TaskRow = TaskRow {fromTaskRow :: TaskItem}
 
 instance FromRow TaskRow where
   fromRow =
@@ -267,5 +267,5 @@ readEnum label = fieldWith $ \storedField -> do
     (readMaybe (Text.unpack value))
 
 firstOrNothing :: [a] -> Maybe a
-firstOrNothing []          = Nothing
+firstOrNothing [] = Nothing
 firstOrNothing (value : _) = Just value

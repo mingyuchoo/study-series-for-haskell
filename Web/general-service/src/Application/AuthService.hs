@@ -32,7 +32,7 @@ import Domain.User
 
 data Session = Session
   { sessionToken :: Text
-  , sessionUser  :: UserProfile
+  , sessionUser :: UserProfile
   }
   deriving (Eq, Show)
 
@@ -96,4 +96,4 @@ hashSecret secret = do
   hashed <- hashPasswordUsingPolicy slowerBcryptHashingPolicy (Text.encodeUtf8 secret)
   case hashed of
     Just value -> pure (Text.decodeUtf8 value)
-    Nothing    -> fail "bcrypt could not generate a hash"
+    Nothing -> fail "bcrypt could not generate a hash"

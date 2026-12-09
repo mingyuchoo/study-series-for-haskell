@@ -23,10 +23,12 @@ import Infrastructure.SQLiteTaskRepository (newSQLiteTaskRepository, seedInitial
 import Infrastructure.SQLiteUserRepository (newSQLiteUserRepository)
 import System.Directory (doesFileExist, getTemporaryDirectory, removeFile)
 import System.Exit (exitFailure)
-import System.IO (hClose, openTempFile)
+import System.IO (hClose, hSetEncoding, openTempFile, stderr, stdout, utf8)
 
 main :: IO ()
 main = do
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
   let input =
         TaskInput
           "업무"
@@ -236,10 +238,10 @@ expectRight :: String -> Either a b -> IO b
 expectRight label result =
   case result of
     Right value -> putStrLn ("PASS: " <> label) >> pure value
-    Left _      -> putStrLn ("FAIL: " <> label) >> exitFailure
+    Left _ -> putStrLn ("FAIL: " <> label) >> exitFailure
 
 expectRightMaybe :: String -> Either a (Maybe b) -> IO b
 expectRightMaybe label result =
   case result of
     Right (Just value) -> putStrLn ("PASS: " <> label) >> pure value
-    _                  -> putStrLn ("FAIL: " <> label) >> exitFailure
+    _ -> putStrLn ("FAIL: " <> label) >> exitFailure

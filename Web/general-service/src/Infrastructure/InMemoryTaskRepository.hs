@@ -60,14 +60,14 @@ createOutcomeInStore input store@(Store storedTasks outcomes)
       (store, Left TaskNotApproved)
   | otherwise =
       case assembleOutcome (nextOutcomeId outcomes) input selectedTasks of
-        Left err      -> (store, Left err)
+        Left err -> (store, Left err)
         Right outcome -> (Store storedTasks (outcomes <> [outcome]), Right outcome)
   where
     selectedTasks =
       filter (\task -> taskId task `elem` inputSourceTaskIds input) storedTasks
 
 nextId :: [TaskItem] -> Int
-nextId []    = 1
+nextId [] = 1
 nextId tasks = maximum (map taskId tasks) + 1
 
 replace :: TaskItem -> TaskItem -> TaskItem
@@ -76,5 +76,5 @@ replace updated task
   | otherwise = task
 
 nextOutcomeId :: [Outcome] -> Int
-nextOutcomeId []       = 1
+nextOutcomeId [] = 1
 nextOutcomeId outcomes = maximum (map outcomeId outcomes) + 1

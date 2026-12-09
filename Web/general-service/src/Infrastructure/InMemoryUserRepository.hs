@@ -46,7 +46,7 @@ newInMemoryUserRepository = do
       }
 
 nextId :: [User] -> Int
-nextId []    = 1
+nextId [] = 1
 nextId users = maximum (map userId users) + 1
 
 replaceUser :: User -> User -> User

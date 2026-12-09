@@ -21,9 +21,12 @@ import Infrastructure.SQLiteUserRepository (newSQLiteUserRepository)
 import Interface.Http.TaskRoutes (application)
 import Network.Wai.Handler.Warp (run)
 import System.Environment (lookupEnv)
+import System.IO (hSetEncoding, stderr, stdout, utf8)
 
 main :: IO ()
 main = do
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
   port <- maybe 3000 read <$> lookupEnv "PORT"
   databasePath <- fromMaybe "general-service.sqlite3" <$> lookupEnv "DATABASE_PATH"
   seedExampleData <- (/= Just "false") <$> lookupEnv "SEED_EXAMPLE_DATA"

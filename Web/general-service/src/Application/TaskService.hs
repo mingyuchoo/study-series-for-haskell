@@ -35,7 +35,7 @@ createTask
   :: (Applicative m) => TaskRepository m -> TaskInput -> m (Either TaskError TaskItem)
 createTask repository input =
   case validateTaskInput input of
-    Left err         -> pure (Left err)
+    Left err -> pure (Left err)
     Right validInput -> Right <$> Repository.createStoredTask repository validInput
 
 updateTask
