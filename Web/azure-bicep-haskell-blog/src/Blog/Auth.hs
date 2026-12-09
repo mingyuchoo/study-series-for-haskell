@@ -19,7 +19,7 @@ import Data.Bits (xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder (toLazyByteString)
-import Data.List (foldl')
+import Data.List qualified as L
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -142,7 +142,7 @@ splitLast c t = case T.breakOnEnd (T.singleton c) t of
 constEqText :: Text -> Text -> Bool
 constEqText a b =
   BS.length xs == BS.length ys
-    && foldl' (\acc i -> acc .|. xor (BS.index xs i) (BS.index ys i)) 0 [0 .. BS.length xs - 1]
+    && L.foldl' (\acc i -> acc .|. xor (BS.index xs i) (BS.index ys i)) 0 [0 .. BS.length xs - 1]
       == 0
   where
     xs = encodeUtf8 a
