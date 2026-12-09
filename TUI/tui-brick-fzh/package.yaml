@@ -16,7 +16,7 @@ extra-source-files:
 language: GHC2024
 
 dependencies:
-- base ^>= 4.22.0.0
+- base ^>= 4.20.2.0
 - fzh-application
 - fzh-terminal
 

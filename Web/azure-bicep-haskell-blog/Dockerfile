@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
 # ============================================================
-# Build stage — GHC 9.8 + cabal (libpq 링크 필요)
+# Build stage — GHC 9.10.3 + cabal (libpq 링크 필요)
 # ============================================================
-FROM haskell:9.8-slim AS builder
+FROM haskell:9.10.3-slim-bullseye AS builder
 
 # postgresql-simple는 libpq에 링크된다. 또한 postgresql-libpq-configure(0.11+)는
-# libpq >= 14.12 를 요구하는데, haskell:9.8-slim(Debian bullseye)의 libpq-dev는 13 이라
+# libpq >= 14.12 를 요구하는데, haskell:9.10.3-slim-bullseye(Debian bullseye)의 libpq-dev는 13 이라
 # 그대로는 빌드가 실패한다. PostgreSQL 공식 저장소(PGDG)에서 최신 libpq-dev 를 설치한다.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates gnupg wget zlib1g-dev \

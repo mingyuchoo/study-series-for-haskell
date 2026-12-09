@@ -35,7 +35,7 @@ executable fzh-exe
       apps/fzh
   ghc-options: -Wall -O2 -threaded -rtsopts -with-rtsopts=-N
   build-depends:
-      base >=4.22.0.0 && <4.23
+      base >=4.20.2.0 && <4.21
     , fzh-application
     , fzh-terminal
   default-language: GHC2024

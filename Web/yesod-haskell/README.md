@@ -4,7 +4,7 @@ Haskell Yesod 웹 프레임워크 기반 블로그 애플리케이션입니다.
 
 ## 기술 스택
 
-- **언어**: Haskell (GHC 9.12.2, GHC2024 언어 표준)
+- **언어**: Haskell (GHC 9.10.3, GHC2024 언어 표준)
 - **웹 프레임워크**: Yesod
 - **템플릿**: Shakespeare (Hamlet, Cassius, Julius)
 - **ORM**: Persistent + SQLite3 (`blog.sqlite3`)

@@ -16,7 +16,7 @@ COPY frontend/ ./frontend/
 RUN npm run build:frontend
 
 # ---------- Stage 2: 백엔드(Haskell) 빌드 ----------
-FROM haskell:9.6.6 AS backend
+FROM haskell:9.10.3-bullseye AS backend
 WORKDIR /build
 # postgresql-simple 빌드에 libpq 헤더가 필요하다.
 RUN apt-get update \

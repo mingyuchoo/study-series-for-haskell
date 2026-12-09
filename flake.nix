@@ -11,7 +11,7 @@
           devShell = pkgs.mkShell {
             buildInputs = with pkgs; [
               direnv
-              haskell.compiler.ghc963
+              haskell.compiler.ghc9103
               haskellPackages.cabal-install
               haskellPackages.haskell-language-server
               haskellPackages.stack

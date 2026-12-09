@@ -42,7 +42,7 @@ azure-bicep-haskell-luck/
 
 ## 빠른 시작
 
-사전 요구사항: Docker, GHC + cabal (GHC 9.6 이상 권장), Node.js 18 이상.
+사전 요구사항: Docker, GHC 9.10.3 + cabal, Node.js 18 이상.
 
 ### 1) 데이터베이스 기동
 

@@ -1,4 +1,4 @@
-FROM haskell:9.14.1-slim-bookworm
+FROM haskell:9.10.3-slim-bookworm
 WORKDIR /app
 
 COPY stack.yaml stack.yaml.lock package.yaml fzh.cabal Setup.hs cabal.project ./

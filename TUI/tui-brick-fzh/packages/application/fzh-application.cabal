@@ -22,7 +22,7 @@ library
       src
   ghc-options: -Wall
   build-depends:
-      base >=4.22.0.0 && <4.23
+      base >=4.20.2.0 && <4.21
     , fzh-domain
   default-language: GHC2024
 
@@ -37,9 +37,9 @@ test-suite application-test
       test
   ghc-options: -Wall -threaded -rtsopts
   build-depends:
-      base >=4.22.0.0 && <4.23
+      base >=4.20.2.0 && <4.21
     , fzh-application
     , fzh-domain
     , hspec >=2.11.18 && <2.12
-    , mtl >=2.3.2 && <2.4
+    , mtl >=2.3.1 && <2.4
   default-language: GHC2024

@@ -1,4 +1,4 @@
-FROM haskell:9.0.2
+FROM haskell:9.10.3
 
 RUN mkdir /app
 COPY . /app

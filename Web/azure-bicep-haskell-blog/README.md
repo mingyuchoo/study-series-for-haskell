@@ -6,7 +6,7 @@ Haskell(Scotty) + PostgreSQL로 만든 동적 블로그 샘플. **Azure Containe
 ## 스택
 
 - 앱: Haskell, Scotty(웹), postgresql-simple + resource-pool(DB), blaze-html(뷰)
-- 런타임 이미지: 멀티스테이지 빌드 — `haskell:9.8-slim`으로 빌드, `debian:bookworm-slim`(glibc) 위에서 실행
+- 런타임 이미지: 멀티스테이지 빌드 — `haskell:9.10.3-slim-bullseye`로 빌드, `debian:bookworm-slim`(glibc) 위에서 실행
 - 인프라: Azure Container Apps(ACA), PostgreSQL Flexible Server(Burstable B1ms), ACR
 - 배포: azd(`azure.yaml` + `infra/*.bicep`), GitHub Actions(OIDC)
 

@@ -3,7 +3,7 @@ let
 in
 pkgs.mkShell {
   packages = with pkgs; [
-    haskell.compiler.ghc9141
+    haskell.compiler.ghc9103
     stack
     cabal-install
     haskellPackages.stylish-haskell

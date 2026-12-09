@@ -13,7 +13,7 @@ Scotty 웹 프레임워크를 사용한 간단한 URL 단축기(URL Shortener) �
 
 | 항목 | 내용 |
 |------|------|
-| 언어 | Haskell (GHC 9.10.2) |
+| 언어 | Haskell (GHC 9.10.3) |
 | 빌드 도구 | Stack (LTS 24.20) |
 | 웹 프레임워크 | Scotty |
 | HTML 렌더링 | blaze-html |

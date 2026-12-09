@@ -3,7 +3,7 @@ version: 0.1.0.0
 license: BSD-3-Clause
 language: GHC2024
 dependencies:
-- base ^>= 4.22.0.0
+- base ^>= 4.20.2.0
 - fzh-domain
 ghc-options: -Wall
 library:
@@ -16,4 +16,4 @@ tests:
     dependencies:
     - fzh-application
     - hspec ^>= 2.11.18
-    - mtl ^>= 2.3.2
+    - mtl ^>= 2.3.1

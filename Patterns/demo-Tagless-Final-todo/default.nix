@@ -1,7 +1,7 @@
 # default.nix
 let
   pkgs = import <nixpkgs> {};
-  compilerVersion = "ghc963";
+  compilerVersion = "ghc9103";
   compiler = pkgs.haskell.packages."${compilerVersion}";
 in
   compiler.developPackage {

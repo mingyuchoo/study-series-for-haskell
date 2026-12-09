@@ -3,7 +3,7 @@ version: 0.1.0.0
 license: BSD-3-Clause
 language: GHC2024
 dependencies:
-- base ^>= 4.22.0.0
+- base ^>= 4.20.2.0
 ghc-options: -Wall
 library:
   source-dirs: src
