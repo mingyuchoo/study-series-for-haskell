@@ -11,7 +11,7 @@ import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
+import Graphics.Vty.Input.Events (Key (..), Modifier (MAlt, MCtrl, MMeta, MShift))
 import Identity.AuthStatus (AuthStatus (AuthStatus))
 import Identity.AuthStatus qualified as AuthStatus
 import Kernel.Error qualified as Error
@@ -22,6 +22,7 @@ import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.App qualified as App
 import Presentation.Editor qualified as Editor
 import Presentation.Layout qualified as Layout
+import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
@@ -52,6 +53,12 @@ yes = App.Key (KChar 'y') []
 
 ctrl :: Char -> App.Message
 ctrl character = App.Key (KChar character) [MCtrl]
+
+meta :: Char -> App.Message
+meta character = App.Key (KChar character) [MMeta]
+
+alt :: Char -> App.Message
+alt character = App.Key (KChar character) [MAlt]
 
 submit :: App.Model -> Text -> Run
 submit model text = apply model (typed text <> [enter])
@@ -161,8 +168,24 @@ tests =
         "earlier reply keeps its format"
         [Transcript.Assistant ReplyFormat.Markdown "answer"]
         [entry | entry@(Transcript.Assistant _ _) <- App.entries switched]
-      assertBool "already selected" (isNotice (newest same))
+      assertEqual "already selected" True (isNotice (newest same))
       assertEqual "unchanged" switched.conversation same.conversation
+  , testCase "raw toggles rendered and raw reply view even while busy" $ do
+      let (sent, _) = submit idle "hi"
+          (streamed, _) = apply sent [App.AgentEvent (Event.Text "**bold**"), App.Finished]
+          (rawModel, rawActions) = submit streamed "/raw"
+          (backModel, backActions) = submit rawModel "/raw"
+          (busyRaw, busyActions) = submit (fst initial) "/raw"
+          shown model = map Transcript.lineText (Layout.window model.transcript 20 0)
+      assertEqual "starts rendered" Syntax.Rendered (Layout.mode streamed.transcript)
+      assertBool "rendered hides markers" ("bold" `elem` shown streamed)
+      assertEqual "raw mode" Syntax.Raw (Layout.mode rawModel.transcript)
+      assertEqual "no actions" [] rawActions
+      assertBool "raw shows markers" ("**bold**" `elem` shown rawModel)
+      assertEqual "back to rendered" Syntax.Rendered (Layout.mode backModel.transcript)
+      assertEqual "no actions back" [] backActions
+      assertEqual "works while busy" Syntax.Raw (Layout.mode busyRaw.transcript)
+      assertEqual "no actions while busy" [] busyActions
   , testCase "permission dialog" $ do
       let (sent, _) = submit idle "hi"
           (asked, askActions) = apply sent [App.Asked bashRequest, App.Armed 1]
@@ -310,4 +333,64 @@ tests =
             apply signing [App.SignInFinished Provider.Claude (Right status), App.Finished]
       assertEqual "sign in" [App.SignIn Provider.Claude False] actions
       assertEqual "signed in" (App.SignedIn status) (App.authOf model Provider.Claude)
+  , testCase "focus switches via C-x o, Tab, mouse click, and C-g" $ do
+      let reply = Text.intercalate "\n" (replicate 100 "line")
+          (sent, _) = submit idle "hi"
+          (shown, _) = apply sent [App.AgentEvent (Event.Text reply), App.Finished]
+          (viaChord, _) = apply shown [ctrl 'x', App.Key (KChar 'o') []]
+          (scrolled, _) = apply viaChord [ctrl 'p', ctrl 'p', App.Key (KChar 'n') []]
+          (atTop, _) = apply scrolled [meta '<']
+          (atBottom, _) = apply atTop [alt '>']
+          (backViaG, _) = apply atBottom [ctrl 'g']
+          (viaClick, _) = apply backViaG [App.Clicked 5]
+          (backViaClick, _) = apply viaClick [App.Clicked 23]
+          (viaTab, _) = apply backViaClick [App.Key (KChar '\t') []]
+          (backViaQ, _) = apply viaTab [App.Key (KChar 'q') []]
+          (_, quitActions) = apply backViaQ [ctrl 'x', ctrl 'c']
+      assertEqual "starts in input" App.Input shown.focus
+      assertEqual "C-x o focuses transcript" App.Transcript viaChord.focus
+      assertEqual "line scrolling in transcript" 1 scrolled.scroll
+      assertEqual "M-< jumps to top" (Layout.total atTop.transcript - 21) atTop.scroll
+      assertEqual "M-> jumps to bottom" 0 atBottom.scroll
+      assertEqual "C-g returns to input" App.Input backViaG.focus
+      assertEqual "clicking transcript focuses it" App.Transcript viaClick.focus
+      assertEqual "clicking input focuses it" App.Input backViaClick.focus
+      assertEqual "Tab toggles to transcript" App.Transcript viaTab.focus
+      assertEqual "q returns to input" App.Input backViaQ.focus
+      assertEqual "C-x C-c quits" [App.Quit] quitActions
+  , testCase "emacs scrolling works directly from input and pins while streaming" $ do
+      let reply = Text.intercalate "\n" (replicate 80 "line")
+          (sent, _) = submit idle "hi"
+          (streaming, _) = apply sent [App.AgentEvent (Event.Text reply)]
+          (upPage, _) = apply streaming [meta 'v']
+          (downLine, _) = apply upPage [App.Key KDown [MShift]]
+          (afterMore, _) = apply downLine [App.AgentEvent (Event.Text "\nextra1\nextra2")]
+      assertEqual "still in input focus" App.Input upPage.focus
+      assertBool "M-v scrolled up" (upPage.scroll > 0)
+      assertEqual "Shift-Down scrolled down 1" (upPage.scroll - 1) downLine.scroll
+      assertEqual
+        "streaming pins viewport while scrolled up"
+        (downLine.scroll + 2)
+        afterMore.scroll
+  , testCase "emacs input editing supports word motion, kill, yank, transpose, and M-p/M-n" $ do
+      let (loaded, _) = apply idle [App.HistoryLoaded Provider.Claude ["first", "second"]]
+          (recalled, _) = apply loaded [meta 'p', meta 'p', meta 'n']
+          (edited, _) =
+            apply
+              idle
+              ( typed "alpha beta"
+                  <> [ meta 'b'
+                     , ctrl 'k'
+                     , ctrl 'h'
+                     , ctrl 'a'
+                     , ctrl 'y'
+                     , App.Key (KChar ' ') []
+                     , ctrl 'e'
+                     , ctrl 't'
+                     ]
+              )
+          (cleared, _) = apply edited [ctrl 'g']
+      assertEqual "M-p/M-n recalls history" "first" (Editor.contents recalled.editor)
+      assertEqual "kill and yank and transpose" "beta alpah" (Editor.contents edited.editor)
+      assertBool "C-g clears draft" (Editor.isEmpty cleared.editor)
   ]

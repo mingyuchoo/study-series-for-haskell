@@ -1,14 +1,21 @@
 module TranscriptTest (tests) where
 
 import Chat.ReplyFormat qualified as ReplyFormat
+import Data.Bits ((.|.))
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Graphics.Vty.Attributes qualified as Attributes
+import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 import Test.Tasty (TestTree)
-import Test.Tasty.HUnit (assertEqual, testCase)
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
 
 texts :: [Transcript.Entry] -> Int -> Int -> [Text]
 texts entries width limit = map Transcript.lineText (Transcript.lines entries width limit)
+
+rawTexts :: [Transcript.Entry] -> Int -> Int -> [Text]
+rawTexts entries width limit =
+  map Transcript.lineText (Transcript.linesWith Syntax.Raw entries width limit)
 
 tests :: [TestTree]
 tests =
@@ -35,9 +42,32 @@ tests =
         "wrapped"
         ["안녕", "하세", "요"]
         (texts [Transcript.Assistant ReplyFormat.Markdown "안녕하세요"] 5 10)
-  , testCase "assistant markdown keeps its markers and gains colours" $ do
+  , testCase "assistant markdown renders without raw markers by default" $ do
       assertEqual
-        "segments"
+        "rendered segments"
+        [
+          [ ("say ", Attributes.defAttr)
+          , ("hi", Attributes.withStyle Attributes.defAttr Attributes.bold)
+          ]
+        ]
+        [ [(segment.text, segment.attr) | segment <- row.segments]
+        | row <- Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "say **hi**"] 40 10
+        ]
+      assertEqual
+        "combined bold italic"
+        [
+          [
+            ( "both"
+            , Attributes.withStyle Attributes.defAttr (Attributes.bold .|. Attributes.italic)
+            )
+          ]
+        ]
+        [ [(segment.text, segment.attr) | segment <- row.segments]
+        | row <- Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "***both***"] 40 10
+        ]
+  , testCase "raw mode keeps markdown markers and colours" $ do
+      assertEqual
+        "raw segments"
         [
           [ ("say ", Attributes.defAttr)
           , ("**", Attributes.withForeColor Attributes.defAttr Attributes.brightBlack)
@@ -46,30 +76,115 @@ tests =
           ]
         ]
         [ [(segment.text, segment.attr) | segment <- row.segments]
-        | row <- Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "say **hi**"] 40 10
+        | row <-
+            Transcript.linesWith
+              Syntax.Raw
+              [Transcript.Assistant ReplyFormat.Markdown "say **hi**"]
+              40
+              10
         ]
-  , testCase "assistant org replies use org rules" $ do
-      let texts_ format =
+  , testCase "assistant org replies render using org rules" $ do
+      let rendered format =
             [ [(segment.text, segment.attr) | segment <- row.segments]
             | row <- Transcript.lines [Transcript.Assistant format "* say *hi*"] 40 10
             ]
-          heading =
+          heading1 =
             Attributes.withStyle
               (Attributes.withForeColor Attributes.defAttr Attributes.brightBlue)
-              Attributes.bold
-      assertEqual "org heading" [[("* say *hi*", heading)]] (texts_ ReplyFormat.Org)
+              (Attributes.bold .|. Attributes.underline)
+      assertEqual "org heading rendered" [[("say hi", heading1)]] (rendered ReplyFormat.Org)
       assertEqual
-        "markdown bullet"
-        [Attributes.SetTo Attributes.cyan]
-        [ Attributes.attrForeColor attr | (_, attr) <- take 1 (concat (texts_ ReplyFormat.Markdown))
-        ]
+        "markdown bullet rendered"
+        ["• say hi"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "* say *hi*"] 40 10)
+      assertEqual
+        "org heading raw"
+        ["* say *hi*"]
+        (rawTexts [Transcript.Assistant ReplyFormat.Org "* say *hi*"] 40 10)
   , testCase "styles survive wrapping" $ do
       let rows = Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "aa `code span` bb"] 8 10
-      assertEqual "texts" ["aa", "`code", "span` bb"] (map Transcript.lineText rows)
+      assertEqual "texts" ["aa code", "span bb"] (map Transcript.lineText rows)
       assertEqual
         "code colour carries over"
         [Attributes.SetTo Attributes.green]
-        [Attributes.attrForeColor segment.attr | segment <- take 1 (rows !! 2).segments]
+        [ Attributes.attrForeColor segment.attr
+        | segment <- take 1 (rows !! 1).segments
+        ]
+  , testCase "rendered lists and quotes keep hanging indents" $ do
+      assertEqual
+        "bullet hanging indent"
+        ["• one two", "  three"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "- one two three"] 10 10)
+      assertEqual
+        "quote hanging indent"
+        ["│ one two", "│ three"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "> one two three"] 10 10)
+  , testCase "rendered rules and fenced code blocks fit width" $ do
+      assertEqual
+        "rule"
+        [Text.replicate 10 "─"]
+        (texts [Transcript.Assistant ReplyFormat.Markdown "---"] 10 10)
+      assertEqual
+        "code block"
+        ["┌─ hs ──────────", "│ main = putStr", "└───────────────"]
+        ( texts
+            [Transcript.Assistant ReplyFormat.Markdown "```hs\nmain = putStr\n```"]
+            16
+            10
+        )
+  , testCase "rendered markdown table aligns wide characters and columns" $ do
+      let tableMd =
+            Text.intercalate
+              "\n"
+              [ "| 이름 | 값 |"
+              , "| --- | ---: |"
+              , "| 철수 | 10 |"
+              , "| 영희 | 200 |"
+              ]
+          rendered = texts [Transcript.Assistant ReplyFormat.Markdown tableMd] 40 20
+      assertEqual
+        "table rows"
+        [ "┌──────┬─────┐"
+        , "│ 이름 │  값 │"
+        , "├──────┼─────┤"
+        , "│ 철수 │  10 │"
+        , "│ 영희 │ 200 │"
+        , "└──────┴─────┘"
+        ]
+        rendered
+      assertBool
+        "all rows have equal display width"
+        (all (\row -> Transcript.textWidth row == 14) rendered)
+  , testCase "rendered markdown table wraps wide columns to fit terminal width" $ do
+      let tableMd =
+            Text.intercalate
+              "\n"
+              [ "| ID | Description |"
+              , "| --- | --- |"
+              , "| 1 | alpha beta gamma delta |"
+              ]
+          rendered = texts [Transcript.Assistant ReplyFormat.Markdown tableMd] 20 20
+      assertBool
+        "fits within 20 columns"
+        (all (\row -> Transcript.textWidth row <= 20) rendered)
+      assertBool "wrapped onto multiple rows" (length rendered > 5)
+  , testCase "rendered org table draws borders and promotes header" $ do
+      let tableOrg =
+            Text.intercalate
+              "\n"
+              [ "| Key | Val |"
+              , "|-----+-----|"
+              , "| a   | 1   |"
+              ]
+      assertEqual
+        "org table rows"
+        [ "┌─────┬─────┐"
+        , "│ Key │ Val │"
+        , "├─────┼─────┤"
+        , "│ a   │ 1   │"
+        , "└─────┴─────┘"
+        ]
+        (texts [Transcript.Assistant ReplyFormat.Org tableOrg] 40 20)
   , testCase "other entries keep a single colour" $ do
       let rows = Transcript.lines [Transcript.Notice "**not markdown**"] 40 10
       assertEqual

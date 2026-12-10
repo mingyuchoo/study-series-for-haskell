@@ -31,4 +31,22 @@ tests =
         "안"
         (Editor.contents (Editor.backspace (Editor.ofText "안녕")))
       assertBool "empty" (Editor.isEmpty Editor.empty)
+  , testCase "emacs word motion, transpose, and kill-ring cuts" $ do
+      let base = Editor.ofText "one two three"
+          backOne = Editor.wordLeft base
+          backTwo = Editor.wordLeft backOne
+          forwardOne = Editor.wordRight backTwo
+          (killed, afterKill) = Editor.cutWordForward backTwo
+          yanked = Editor.insertText (Editor.end afterKill) (" " <> killed)
+          swappedEnd = Editor.transpose (Editor.ofText "ab")
+          swappedMid = Editor.transpose (Editor.left (Editor.left (Editor.ofText "abc")))
+      assertEqual "wordLeft 1" "one two " (Editor.beforeCursor backOne)
+      assertEqual "wordLeft 2" "one " (Editor.beforeCursor backTwo)
+      assertEqual "wordRight" "one two" (Editor.beforeCursor forwardOne)
+      assertEqual "cutWordForward killed" "two" killed
+      assertEqual "cutWordForward remaining" "one  three" (Editor.contents afterKill)
+      assertEqual "yanked" "one  three two" (Editor.contents yanked)
+      assertEqual "transpose at end" "ba" (Editor.contents swappedEnd)
+      assertEqual "transpose in middle" "bac" (Editor.contents swappedMid)
+      assertEqual "transpose cursor" "ba" (Editor.beforeCursor swappedMid)
   ]

@@ -11,8 +11,8 @@ import Control.Monad (forever, when)
 import Data.Text.Encoding (decodeUtf8With)
 import Data.Text.Encoding.Error (lenientDecode)
 import Graphics.Vty
-  ( Button (BScrollDown, BScrollUp)
-  , Cursor (AbsoluteCursor)
+  ( Button (BLeft, BScrollDown, BScrollUp)
+  , Cursor (AbsoluteCursor, NoCursor)
   , Event (EvKey, EvMouseDown, EvPaste, EvResize)
   , Image
   , Mode (BracketedPaste, Mouse)
@@ -53,9 +53,11 @@ with = bracket open close
 size :: Terminal -> IO (Int, Int)
 size (Terminal vty) = displayBounds (outputIface vty)
 
-draw :: Terminal -> Image -> (Int, Int) -> IO ()
-draw (Terminal vty) image (column, row) =
-  update vty (picForImage image) {picCursor = AbsoluteCursor column row}
+draw :: Terminal -> Image -> Maybe (Int, Int) -> IO ()
+draw (Terminal vty) image cursor =
+  update
+    vty
+    (picForImage image) {picCursor = maybe NoCursor (uncurry AbsoluteCursor) cursor}
 
 readEvents :: Terminal -> (App.Message -> IO ()) -> IO ()
 readEvents (Terminal vty) post = forever $ do
@@ -64,6 +66,7 @@ readEvents (Terminal vty) post = forever $ do
     EvKey key modifiers -> post (App.Key key modifiers)
     EvPaste bytes -> post (App.Pasted (decodeUtf8With lenientDecode bytes))
     EvResize columns rows -> post (App.Resized columns rows)
+    EvMouseDown _ row BLeft _ -> post (App.Clicked row)
     EvMouseDown _ _ BScrollUp _ -> post (App.Wheel wheelRows)
     EvMouseDown _ _ BScrollDown _ -> post (App.Wheel (negate wheelRows))
     _ -> pure ()

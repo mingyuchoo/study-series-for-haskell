@@ -3,8 +3,11 @@ module Presentation.Layout
   , Layout
   , sequential
   , empty
+  , emptyWith
   , ofEntries
+  , ofEntriesWith
   , width
+  , mode
   , total
   , entries
   , newest
@@ -12,10 +15,12 @@ module Presentation.Layout
   , extendAssistant
   , replaceTool
   , resize
+  , setMode
   , window
   ) where
 
 import Data.Text (Text)
+import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript (Entry, Line, Tail)
 import Presentation.Transcript qualified as Transcript
 
@@ -31,6 +36,7 @@ data Block = Block
 
 data Layout = Layout
   { width :: Int
+  , mode :: Syntax.Mode
   , blocks :: [Block]
   , total :: Int
   }
@@ -39,22 +45,33 @@ data Layout = Layout
 sequential :: Map
 sequential = Map map
 
-block :: Int -> Entry -> Block
-block columns entry = Block {entry, revLines = reverse rows, height = length rows, tail = tail_}
+block :: Syntax.Mode -> Int -> Entry -> Block
+block currentMode columns entry =
+  Block {entry, revLines = reverse rows, height = length rows, tail = tail_}
   where
-    (rows, tail_) = Transcript.entryLayout columns entry
+    (rows, tail_) = Transcript.entryLayoutWith currentMode columns entry
+
+emptyWith :: Syntax.Mode -> Int -> Layout
+emptyWith currentMode columns =
+  Layout {width = columns, mode = currentMode, blocks = [], total = 0}
 
 empty :: Int -> Layout
-empty columns = Layout {width = columns, blocks = [], total = 0}
+empty = emptyWith Syntax.Rendered
+
+ofEntriesWith :: Map -> Syntax.Mode -> Int -> [Entry] -> Layout
+ofEntriesWith (Map apply) currentMode columns items =
+  Layout {width = columns, mode = currentMode, blocks, total = sum (map (.height) blocks)}
+  where
+    blocks = apply (block currentMode columns) items
 
 ofEntries :: Map -> Int -> [Entry] -> Layout
-ofEntries (Map apply) columns items =
-  Layout {width = columns, blocks, total = sum (map (.height) blocks)}
-  where
-    blocks = apply (block columns) items
+ofEntries strategy = ofEntriesWith strategy Syntax.Rendered
 
 width :: Layout -> Int
 width layout = layout.width
+
+mode :: Layout -> Syntax.Mode
+mode layout = layout.mode
 
 total :: Layout -> Int
 total layout = layout.total
@@ -71,7 +88,7 @@ push :: Layout -> Entry -> Layout
 push layout entry =
   layout {blocks = added : layout.blocks, total = layout.total + added.height}
   where
-    added = block layout.width entry
+    added = block layout.mode layout.width entry
 
 extendAssistant :: Layout -> Text -> Maybe Layout
 extendAssistant layout delta = case layout.blocks of
@@ -101,7 +118,7 @@ replaceTool layout toolId line = search [] layout.blocks
       [] -> Nothing
       Block {entry = Transcript.Tool {id = current}, height} : older
         | current == toolId ->
-            let replaced = block layout.width Transcript.Tool {id = toolId, line}
+            let replaced = block layout.mode layout.width Transcript.Tool {id = toolId, line}
              in Just
                   layout
                     { blocks = reverse seen <> (replaced : older)
@@ -112,7 +129,12 @@ replaceTool layout toolId line = search [] layout.blocks
 resize :: Map -> Layout -> Int -> Layout
 resize strategy layout columns
   | columns == layout.width = layout
-  | otherwise = ofEntries strategy columns (entries layout)
+  | otherwise = ofEntriesWith strategy layout.mode columns (entries layout)
+
+setMode :: Map -> Layout -> Syntax.Mode -> Layout
+setMode strategy layout next
+  | next == layout.mode = layout
+  | otherwise = ofEntriesWith strategy next layout.width (entries layout)
 
 window :: Layout -> Int -> Int -> [Line]
 window layout rows scroll = take rows (drop (length gathered - wanted) gathered)

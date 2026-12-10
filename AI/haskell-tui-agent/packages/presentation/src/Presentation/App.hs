@@ -3,6 +3,8 @@ module Presentation.App
   , Dialog (..)
   , Pending (..)
   , DialogView (..)
+  , Focus (..)
+  , Prefix (..)
   , Phase (..)
   , Reply (..)
   , Model (..)
@@ -35,7 +37,7 @@ import Data.Foldable (find)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Graphics.Vty.Input.Events (Key (..), Modifier (MCtrl))
+import Graphics.Vty.Input.Events (Key (..), Modifier (MAlt, MCtrl, MMeta, MShift))
 import Identity.AuthStatus (AuthStatus)
 import Identity.AuthStatus qualified as AuthStatus
 import Identity.Model qualified as Identity
@@ -56,6 +58,7 @@ import Presentation.Editor qualified as Editor
 import Presentation.Layout (Layout)
 import Presentation.Layout qualified as Layout
 import Presentation.Render qualified as Render
+import Presentation.Syntax qualified as Syntax
 import Presentation.ToolNames (ToolNames)
 import Presentation.ToolNames qualified as ToolNames
 import Presentation.Transcript qualified as Transcript
@@ -87,6 +90,16 @@ data DialogView = DialogView
   }
   deriving stock (Eq, Show)
 
+data Focus
+  = Input
+  | Transcript
+  deriving stock (Eq, Show)
+
+data Prefix
+  = NoPrefix
+  | CtrlX
+  deriving stock (Eq, Show)
+
 data Phase
   = Idle
   | Working {activity :: Text, pending :: Maybe Pending}
@@ -104,6 +117,9 @@ data Model = Model
   , reply :: Reply
   , names :: ToolNames
   , editor :: Editor
+  , killRing :: Text
+  , focus :: Focus
+  , prefix :: Prefix
   , history :: [Text]
   , recall :: Maybe Int
   , phase :: Phase
@@ -116,6 +132,7 @@ data Message
   = Key Key [Modifier]
   | Pasted Text
   | Wheel Int
+  | Clicked Int
   | HistoryLoaded Provider [Text]
   | HistoryFailed Error
   | Resized Int Int
@@ -147,7 +164,10 @@ greeting :: Text
 greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for commands"
 
 layoutWidth :: (Int, Int) -> Int
-layoutWidth (columns, _) = max 10 columns
+layoutWidth (columns, _) = max 10 columns - 1
+
+dialogWidth :: (Int, Int) -> Int
+dialogWidth (columns, _) = max 10 columns
 
 start :: Provider -> Layout.Map -> (Int, Int) -> (Model, [Action])
 start provider layoutMap size =
@@ -160,6 +180,9 @@ start provider layoutMap size =
       , reply = Silent
       , names = ToolNames.empty
       , editor = Editor.empty
+      , killRing = Text.empty
+      , focus = Input
+      , prefix = NoPrefix
       , history = []
       , recall = Nothing
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
@@ -187,7 +210,7 @@ dialogCapacity :: Model -> Int
 dialogCapacity model = max 1 (snd model.size - 6)
 
 dialogBody :: Model -> Dialog -> [Text]
-dialogBody model current = concatMap (Transcript.wrapPlain (layoutWidth model.size)) described
+dialogBody model current = concatMap (Transcript.wrapPlain (dialogWidth model.size)) described
   where
     described = case current of
       Permission request -> Approval.describe request
@@ -213,10 +236,10 @@ dialogFooter pending hidden = case pending.dialog of
     | hidden > 0 -> more <> " to read all of it before allowing. [n] deny"
     | otherwise -> "Allow this request once? [y] allow  [n] deny (Enter/Esc: deny)"
   Questions {}
-    | hidden > 0 -> more <> ". Type an answer and press Enter (Esc: cancel)"
-    | otherwise -> "Type an answer and press Enter (Esc: cancel)"
+    | hidden > 0 -> more <> ". Type an answer and press Enter (Esc/C-g: cancel)"
+    | otherwise -> "Type an answer and press Enter (Esc/C-g: cancel)"
   where
-    more = Text.pack (show hidden) <> " more line(s) below: PgDn"
+    more = Text.pack (show hidden) <> " more line(s) below: C-v/PgDn"
 
 dialogView :: Model -> Maybe DialogView
 dialogView model = shown <$> pendingOf model
@@ -255,9 +278,20 @@ setAuth model provider state =
       | known == provider = state
       | otherwise = current
 
+withTranscript :: Model -> Layout -> Model
+withTranscript model next = model {transcript = next, scroll = adjusted}
+  where
+    delta = Layout.total next - Layout.total model.transcript
+    limit = max 0 (Layout.total next - transcriptHeight model)
+    adjusted
+      | model.scroll > 0 = max 0 (min limit (model.scroll + delta))
+      | otherwise = 0
+
 push :: Model -> Transcript.Entry -> Model
 push model entry =
-  model {transcript = Layout.push model.transcript entry, reply = closeReply model.reply}
+  (withTranscript model (Layout.push model.transcript entry))
+    { reply = closeReply model.reply
+    }
 
 pushAll :: Model -> [Transcript.Entry] -> Model
 pushAll = foldl push
@@ -324,6 +358,20 @@ setFormat model format
   where
     fresh = model {conversation = Conversation.reset model.conversation}
 
+toggleRaw :: Model -> (Model, [Action])
+toggleRaw model =
+  ( notice (scroll model {transcript = switched} 0) ("Reply view: " <> label)
+  , []
+  )
+  where
+    next = case Layout.mode model.transcript of
+      Syntax.Rendered -> Syntax.Raw
+      Syntax.Raw -> Syntax.Rendered
+    switched = Layout.setMode model.layoutMap model.transcript next
+    label = case next of
+      Syntax.Rendered -> "rendered"
+      Syntax.Raw -> "raw"
+
 switchProvider :: Model -> Provider -> (Model, [Action])
 switchProvider model provider
   | provider == model.provider =
@@ -343,6 +391,7 @@ switchProvider model provider
 runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
+  Command.ToggleRaw -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
@@ -386,6 +435,7 @@ execute model command
         , []
         )
       Command.SetFormat format -> setFormat model format
+      Command.ToggleRaw -> toggleRaw model
       Command.SetPermissionMode mode -> setPermissionMode model mode
       Command.SetApproval approval ->
         setCodexPolicy
@@ -439,10 +489,22 @@ recall model step = case target of
 transcriptHeight :: Model -> Int
 transcriptHeight model = max 1 (snd model.size - 3)
 
+scrollLimit :: Model -> Int
+scrollLimit model = max 0 (Layout.total model.transcript - transcriptHeight model)
+
 scroll :: Model -> Int -> Model
-scroll model step = model {scroll = max 0 (min limit (model.scroll + step))}
-  where
-    limit = max 0 (Layout.total model.transcript - transcriptHeight model)
+scroll model step = model {scroll = max 0 (min (scrollLimit model) (model.scroll + step))}
+
+scrollToTop :: Model -> Model
+scrollToTop model = model {scroll = scrollLimit model}
+
+scrollToBottom :: Model -> Model
+scrollToBottom model = model {scroll = 0}
+
+toggleFocus :: Model -> Model
+toggleFocus model = case model.focus of
+  Input -> model {focus = Transcript, prefix = NoPrefix}
+  Transcript -> model {focus = Input, prefix = NoPrefix}
 
 closeDialog :: Model -> Model
 closeDialog model = case model.phase of
@@ -496,27 +558,51 @@ answerQuestion model remaining answers = case remaining of
 isCtrl :: [Modifier] -> Bool
 isCtrl = elem MCtrl
 
+isMeta :: [Modifier] -> Bool
+isMeta modifiers = MMeta `elem` modifiers || MAlt `elem` modifiers
+
+isShift :: [Modifier] -> Bool
+isShift = elem MShift
+
 change :: Model -> (Editor -> Editor) -> Model
 change model apply = model {editor = apply model.editor, recall = Nothing}
+
+killWith :: Model -> (Editor -> (Text, Editor)) -> Model
+killWith model cut =
+  let (killed, edited) = cut model.editor
+      ring
+        | Text.null killed = model.killRing
+        | otherwise = killed
+   in model {editor = edited, killRing = ring, recall = Nothing}
 
 insert :: Char -> Editor -> Editor
 insert character current = Editor.insert current character
 
 edit :: Model -> Key -> [Modifier] -> Model
 edit model pressed modifiers = case pressed of
+  KBS | isMeta modifiers -> killWith model Editor.cutWord
   KBS -> change model Editor.backspace
   KDel -> change model Editor.delete
+  KLeft | isMeta modifiers -> change model Editor.wordLeft
   KLeft -> change model Editor.left
+  KRight | isMeta modifiers -> change model Editor.wordRight
   KRight -> change model Editor.right
   KHome -> change model Editor.home
   KEnd -> change model Editor.end
   KChar 'a' | isCtrl modifiers -> change model Editor.home
   KChar 'e' | isCtrl modifiers -> change model Editor.end
-  KChar 'u' | isCtrl modifiers -> change model Editor.killToStart
-  KChar 'k' | isCtrl modifiers -> change model Editor.killToEnd
-  KChar 'w' | isCtrl modifiers -> change model Editor.killWord
+  KChar 'b' | isCtrl modifiers -> change model Editor.left
+  KChar 'f' | isCtrl modifiers -> change model Editor.right
+  KChar 'b' | isMeta modifiers -> change model Editor.wordLeft
+  KChar 'f' | isMeta modifiers -> change model Editor.wordRight
+  KChar 'h' | isCtrl modifiers -> change model Editor.backspace
   KChar 'd' | isCtrl modifiers -> change model Editor.delete
-  KChar '\t' -> change model (insert ' ')
+  KChar 'd' | isMeta modifiers -> killWith model Editor.cutWordForward
+  KChar 'u' | isCtrl modifiers -> killWith model Editor.cutToStart
+  KChar 'k' | isCtrl modifiers -> killWith model Editor.cutToEnd
+  KChar 'w' | isCtrl modifiers -> killWith model Editor.cutWord
+  KChar 'y' | isCtrl modifiers -> change model (`Editor.insertText` model.killRing)
+  KChar 't' | isCtrl modifiers -> change model Editor.transpose
   KChar character | null modifiers -> change model (insert character)
   _ -> model
 
@@ -529,7 +615,10 @@ pasteCharacter character
 pasted :: Model -> Text -> Model
 pasted model text = case dialog model of
   Just (Permission _) -> model
-  _ -> change model (\current -> Text.foldl' Editor.insert current cleaned)
+  _ ->
+    change
+      model {focus = Input, prefix = NoPrefix}
+      (\current -> Text.foldl' Editor.insert current cleaned)
   where
     cleaned = Text.pack (mapMaybe pasteCharacter (Text.unpack text))
 
@@ -539,8 +628,17 @@ interrupt model = case dialog model of
   Nothing
     | busy model -> (notice model "Cancelling…", [Cancel])
     | not (Editor.isEmpty model.editor) ->
-        (model {editor = Editor.empty, recall = Nothing}, [])
+        (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix}, [])
     | otherwise -> (model, [Quit])
+
+keyboardQuit :: Model -> (Model, [Action])
+keyboardQuit model = case dialog model of
+  Just current -> cancelDialog model current
+  Nothing
+    | model.focus == Transcript -> (model {focus = Input, prefix = NoPrefix}, [])
+    | not (Editor.isEmpty model.editor) ->
+        (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix}, [])
+    | otherwise -> (model {prefix = NoPrefix}, [])
 
 page :: Model -> Int
 page model = max 1 (transcriptHeight model `div` 2)
@@ -559,6 +657,15 @@ wheel model rows = case find (dialogOverflows model) (pendingOf model) of
   Just pending -> scrollDialogLines model pending (negate rows)
   Nothing -> scroll model rows
 
+clicked :: Model -> Int -> Model
+clicked model row
+  | isJust (dialog model) = model
+  | row >= 1 && row <= transcriptHeight model =
+      model {focus = Transcript, prefix = NoPrefix}
+  | row >= snd model.size - 1 =
+      model {focus = Input, prefix = NoPrefix}
+  | otherwise = model
+
 permissionKey :: Model -> Interaction.Request -> Key -> [Modifier] -> (Model, [Action])
 permissionKey model request pressed modifiers = case (pendingOf model, pressed) of
   (Just pending, _) | not pending.armed -> (model, [])
@@ -571,33 +678,103 @@ permissionKey model request pressed modifiers = case (pendingOf model, pressed) 
   (_, KEsc) -> answerPermission model request Interaction.Deny
   _ -> (model, [])
 
+ctrlXKey :: Model -> Key -> [Modifier] -> (Model, [Action])
+ctrlXKey model pressed modifiers = case pressed of
+  KChar 'o' | null modifiers || isCtrl modifiers -> (toggleFocus model, [])
+  KChar 'c' | isCtrl modifiers -> (cleared, [Quit])
+  KChar 'g' | isCtrl modifiers -> (cleared, [])
+  KEsc -> (cleared, [])
+  _ -> (cleared, [])
+  where
+    cleared = model {prefix = NoPrefix}
+
+transcriptKey :: Model -> Key -> [Modifier] -> (Model, [Action])
+transcriptKey model pressed modifiers = case pressed of
+  KUp -> (scroll model 1, [])
+  KDown -> (scroll model (-1), [])
+  KChar 'p' | null modifiers || isCtrl modifiers -> (scroll model 1, [])
+  KChar 'n' | null modifiers || isCtrl modifiers -> (scroll model (-1), [])
+  KChar ' ' | null modifiers -> (scroll model (negate (page model)), [])
+  KChar 'b' | null modifiers -> (scroll model (page model), [])
+  KBS -> (scroll model (page model), [])
+  KDel -> (scroll model (page model), [])
+  KHome -> (scrollToTop model, [])
+  KEnd -> (scrollToBottom model, [])
+  KChar '<' | null modifiers -> (scrollToTop model, [])
+  KChar '>' | null modifiers -> (scrollToBottom model, [])
+  KEsc -> (model {focus = Input}, [])
+  KEnter -> (model {focus = Input}, [])
+  KChar 'q' | null modifiers -> (model {focus = Input}, [])
+  _ -> (model, [])
+
 key :: Model -> Key -> [Modifier] -> (Model, [Action])
-key model pressed modifiers = case (pressed, dialog model) of
-  (KChar 'c', _) | isCtrl modifiers -> interrupt model
-  (KChar 'd', Nothing)
-    | isCtrl modifiers && Editor.isEmpty model.editor && not (busy model) -> (model, [Quit])
-  (KPageUp, _) | Just pending <- overflowing -> (scrollDialog model pending (-1), [])
-  (KPageDown, _) | Just pending <- overflowing -> (scrollDialog model pending 1, [])
-  (KPageUp, _) -> (scroll model (page model), [])
-  (KPageDown, _) -> (scroll model (negate (page model)), [])
-  (_, Just (Permission request)) -> permissionKey model request pressed modifiers
-  (KEsc, Just current@Questions {}) -> cancelDialog model current
-  (KEnter, Just Questions {remaining, answers}) -> answerQuestion model remaining answers
-  (KEnter, Nothing) -> submit model
-  (KUp, Nothing) -> (recall model 1, [])
-  (KDown, Nothing) -> (recall model (-1), [])
-  _ -> (edit model pressed modifiers, [])
+key model pressed modifiers
+  | model.prefix == CtrlX = ctrlXKey model pressed modifiers
+  | otherwise = case (pressed, dialog model) of
+      (KChar 'c', _) | isCtrl modifiers -> interrupt model
+      (KChar 'g', _) | isCtrl modifiers -> keyboardQuit model
+      (KChar 'x', Nothing) | isCtrl modifiers -> (model {prefix = CtrlX}, [])
+      (KChar 'd', Nothing)
+        | model.focus == Input
+        , isCtrl modifiers
+        , Editor.isEmpty model.editor
+        , not (busy model) ->
+            (model, [Quit])
+      (KPageUp, _) | Just pending <- overflowing -> (scrollDialog model pending (-1), [])
+      (KPageDown, _) | Just pending <- overflowing -> (scrollDialog model pending 1, [])
+      (KChar 'v', _)
+        | isMeta modifiers
+        , Just pending <- overflowing ->
+            (scrollDialog model pending (-1), [])
+      (KChar 'v', _)
+        | isCtrl modifiers
+        , Just pending <- overflowing ->
+            (scrollDialog model pending 1, [])
+      (KUp, Just (Permission _))
+        | Just pending <- overflowing ->
+            (scrollDialogLines model pending (-1), [])
+      (KDown, Just (Permission _))
+        | Just pending <- overflowing ->
+            (scrollDialogLines model pending 1, [])
+      (KChar 'p', Just (Permission _))
+        | isCtrl modifiers
+        , Just pending <- overflowing ->
+            (scrollDialogLines model pending (-1), [])
+      (KChar 'n', Just (Permission _))
+        | isCtrl modifiers
+        , Just pending <- overflowing ->
+            (scrollDialogLines model pending 1, [])
+      (KPageUp, Nothing) -> (scroll model (page model), [])
+      (KPageDown, Nothing) -> (scroll model (negate (page model)), [])
+      (KChar 'v', Nothing) | isMeta modifiers -> (scroll model (page model), [])
+      (KChar 'v', Nothing) | isCtrl modifiers -> (scroll model (negate (page model)), [])
+      (KChar '<', Nothing) | isMeta modifiers -> (scrollToTop model, [])
+      (KChar '>', Nothing) | isMeta modifiers -> (scrollToBottom model, [])
+      (KUp, Nothing) | isShift modifiers -> (scroll model 1, [])
+      (KDown, Nothing) | isShift modifiers -> (scroll model (-1), [])
+      (KChar '\t', Nothing) | null modifiers -> (toggleFocus model, [])
+      (_, Just (Permission request)) -> permissionKey model request pressed modifiers
+      (KEsc, Just current@Questions {}) -> cancelDialog model current
+      (KEnter, Just Questions {remaining, answers}) -> answerQuestion model remaining answers
+      (_, Nothing) | model.focus == Transcript -> transcriptKey model pressed modifiers
+      (KEnter, Nothing) -> submit model
+      (KUp, Nothing) -> (recall model 1, [])
+      (KDown, Nothing) -> (recall model (-1), [])
+      (KChar 'p', Nothing) | isCtrl modifiers || isMeta modifiers -> (recall model 1, [])
+      (KChar 'n', Nothing) | isCtrl modifiers || isMeta modifiers -> (recall model (-1), [])
+      _ -> (edit model pressed modifiers, [])
   where
     overflowing = find (dialogOverflows model) (pendingOf model)
 
 appendText :: Model -> Text -> Model
 appendText model delta = case extended of
-  Just transcript -> model {transcript}
+  Just nextTranscript -> withTranscript model nextTranscript
   Nothing ->
-    model
-      { transcript =
-          Layout.push model.transcript (Transcript.Assistant (options model).replyFormat delta)
-      , reply = Streaming
+    ( withTranscript
+        model
+        (Layout.push model.transcript (Transcript.Assistant (options model).replyFormat delta))
+    )
+      { reply = Streaming
       }
   where
     extended
@@ -606,7 +783,7 @@ appendText model delta = case extended of
 
 showTool :: Model -> ToolActivity -> Model
 showTool model reported = case Layout.replaceTool closed.transcript resolved.id line of
-  Just transcript -> closed {transcript}
+  Just nextTranscript -> withTranscript closed nextTranscript
   Nothing -> push closed Transcript.Tool {id = resolved.id, line}
   where
     (names, resolved) = ToolNames.resolve model.names reported
@@ -631,6 +808,8 @@ asked :: Model -> Interaction.Request -> (Model, [Action])
 asked model request =
   ( model
       { editor = Editor.empty
+      , focus = Input
+      , prefix = NoPrefix
       , asks = serial
       , phase =
           Working
@@ -687,16 +866,19 @@ turnFinished model = \case
 
 resized :: Model -> (Int, Int) -> Model
 resized model size =
-  model
-    { size
-    , transcript = Layout.resize model.layoutMap model.transcript (layoutWidth size)
-    }
+  scroll
+    model
+      { size
+      , transcript = Layout.resize model.layoutMap model.transcript (layoutWidth size)
+      }
+    0
 
 update :: Model -> Message -> (Model, [Action])
 update model = \case
   Key pressed modifiers -> key model pressed modifiers
   Pasted text -> (pasted model text, [])
   Wheel rows -> (wheel model rows, [])
+  Clicked row -> (clicked model row, [])
   HistoryLoaded provider items
     | provider == model.provider -> (model {history = items, recall = Nothing}, [])
     | otherwise -> (model, [])

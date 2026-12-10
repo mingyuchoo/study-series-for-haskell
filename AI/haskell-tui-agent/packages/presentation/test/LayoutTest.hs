@@ -1,11 +1,13 @@
 module LayoutTest (tests) where
 
+import Chat.ReplyFormat (ReplyFormat)
 import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (fromJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Presentation.Layout (Layout)
 import Presentation.Layout qualified as Layout
+import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertEqual, testCase)
@@ -36,13 +38,23 @@ alphabet =
   , "**"
   , "*"
   , "_"
+  , "~~"
   , "`"
   , "```"
   , "# "
   , "- "
+  , "- [x] "
   , "> "
   , "[a](b)"
   , "https://x.y"
+  , "|"
+  , " | "
+  , "| --- | --- |"
+  , "|---+---|"
+  , "#+begin_src"
+  , "#+end_src"
+  , "#+begin_quote"
+  , "#+end_quote"
   ]
 
 chunks :: Gen [Text]
@@ -55,13 +67,13 @@ chunks = do
 everything :: Layout -> [Transcript.Line]
 everything layout = Layout.window layout (Layout.total layout + 1) 0
 
-streamed :: Int -> [Text] -> Layout
-streamed width = \case
-  [] -> Layout.empty width
+streamed :: Syntax.Mode -> ReplyFormat -> Int -> [Text] -> Layout
+streamed mode format width = \case
+  [] -> Layout.emptyWith mode width
   first : rest ->
     foldl
       (\layout chunk -> fromJust (Layout.extendAssistant layout chunk))
-      (Layout.push (Layout.empty width) (Transcript.Assistant ReplyFormat.Markdown first))
+      (Layout.push (Layout.emptyWith mode width) (Transcript.Assistant format first))
       rest
 
 longChunks :: Gen [Text]
@@ -75,30 +87,119 @@ longChunks = do
 notices :: Int -> [Transcript.Entry]
 notices count = [Transcript.Notice (Text.pack (show index)) | index <- [0 .. count - 1]]
 
+checkIncremental :: Syntax.Mode -> ReplyFormat -> Int -> [Text] -> Bool
+checkIncremental mode format width pieces =
+  let incremental = streamed mode format width pieces
+      full =
+        Layout.ofEntriesWith
+          Layout.sequential
+          mode
+          width
+          [Transcript.Assistant format (Text.concat pieces)]
+   in everything incremental == everything full
+        && Layout.total incremental == Layout.total full
+
 tests :: [TestTree]
 tests =
-  [ testProperty "incremental wrapping matches full wrapping" $
+  [ testProperty "incremental wrapping matches full wrapping (markdown rendered)" $
       withNumTests 2000 $
         forAll ((,) <$> chooseInt (1, 24) <*> chunks) $ \(width, pieces) ->
-          let incremental = streamed width pieces
+          let incremental = streamed Syntax.Rendered ReplyFormat.Markdown width pieces
               full =
-                Layout.ofEntries
+                Layout.ofEntriesWith
                   Layout.sequential
+                  Syntax.Rendered
                   width
                   [Transcript.Assistant ReplyFormat.Markdown (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
-  , testProperty "incremental wrapping matches full wrapping for long lines" $
-      withNumTests 200 $
-        forAll ((,) <$> chooseInt (1, 40) <*> longChunks) $ \(width, pieces) ->
-          let incremental = streamed width pieces
+  , testProperty "incremental wrapping matches full wrapping (org rendered)" $
+      withNumTests 2000 $
+        forAll ((,) <$> chooseInt (1, 24) <*> chunks) $ \(width, pieces) ->
+          let incremental = streamed Syntax.Rendered ReplyFormat.Org width pieces
               full =
-                Layout.ofEntries
+                Layout.ofEntriesWith
                   Layout.sequential
+                  Syntax.Rendered
                   width
-                  [Transcript.Assistant ReplyFormat.Markdown (Text.concat pieces)]
+                  [Transcript.Assistant ReplyFormat.Org (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
+  , testProperty "incremental wrapping matches full wrapping (raw)"
+      $ withNumTests 500
+      $ forAll
+        ( (,,)
+            <$> elements [ReplyFormat.Markdown, ReplyFormat.Org]
+            <*> chooseInt (1, 24)
+            <*> chunks
+        )
+      $ \(format, width, pieces) ->
+        checkIncremental Syntax.Raw format width pieces
+  , testProperty "incremental wrapping matches full wrapping for long lines"
+      $ withNumTests 200
+      $ forAll
+        ( (,,,)
+            <$> elements [Syntax.Rendered, Syntax.Raw]
+            <*> elements [ReplyFormat.Markdown, ReplyFormat.Org]
+            <*> chooseInt (1, 40)
+            <*> longChunks
+        )
+      $ \(mode, format, width, pieces) ->
+        let incremental = streamed mode format width pieces
+            full =
+              Layout.ofEntriesWith
+                Layout.sequential
+                mode
+                width
+                [Transcript.Assistant format (Text.concat pieces)]
+         in everything incremental === everything full
+              .&&. Layout.total incremental === Layout.total full
+  , testCase "streaming a markdown table incrementally matches full layout" $ do
+      let tableChunks =
+            [ "| Name | "
+            , "Val |\n| --"
+            , "- | ---: |\n"
+            , "| Alice | 10 |\n"
+            , "| Bob | 20000 |\n"
+            , "\nAfter"
+            ]
+          incremental = streamed Syntax.Rendered ReplyFormat.Markdown 30 tableChunks
+          full =
+            Layout.ofEntriesWith
+              Layout.sequential
+              Syntax.Rendered
+              30
+              [Transcript.Assistant ReplyFormat.Markdown (Text.concat tableChunks)]
+      assertEqual "lines" (everything full) (everything incremental)
+      assertEqual "total" (Layout.total full) (Layout.total incremental)
+  , testCase "streaming an org table incrementally matches full layout" $ do
+      let tableChunks =
+            [ "| A | B |\n"
+            , "|---+---|\n"
+            , "| 1 | 2000 |\n"
+            , "done"
+            ]
+          incremental = streamed Syntax.Rendered ReplyFormat.Org 30 tableChunks
+          full =
+            Layout.ofEntriesWith
+              Layout.sequential
+              Syntax.Rendered
+              30
+              [Transcript.Assistant ReplyFormat.Org (Text.concat tableChunks)]
+      assertEqual "lines" (everything full) (everything incremental)
+      assertEqual "total" (Layout.total full) (Layout.total incremental)
+  , testCase "setMode switches between rendered and raw" $ do
+      let entries =
+            [ Transcript.Assistant ReplyFormat.Markdown "**bold**"
+            , Transcript.Assistant ReplyFormat.Org "* Title"
+            ]
+          rendered = Layout.ofEntriesWith Layout.sequential Syntax.Rendered 40 entries
+          raw = Layout.setMode Layout.sequential rendered Syntax.Raw
+          freshRaw = Layout.ofEntriesWith Layout.sequential Syntax.Raw 40 entries
+          back = Layout.setMode Layout.sequential raw Syntax.Rendered
+      assertEqual "mode raw" Syntax.Raw (Layout.mode raw)
+      assertEqual "raw lines" (everything freshRaw) (everything raw)
+      assertEqual "back to rendered" (everything rendered) (everything back)
   , testCase "resize matches a fresh layout" $ do
       let entries =
             [ Transcript.Assistant ReplyFormat.Markdown "a long reply that wraps over several rows"

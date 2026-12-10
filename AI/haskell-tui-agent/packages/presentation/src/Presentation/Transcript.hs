@@ -5,7 +5,9 @@ module Presentation.Transcript
   , Tail
   , lineText
   , lines
+  , linesWith
   , count
+  , countWith
   , textWidth
   , fitLeft
   , fitRight
@@ -13,7 +15,9 @@ module Presentation.Transcript
   , printable
   , wrapPlain
   , entryLines
+  , entryLinesWith
   , entryLayout
+  , entryLayoutWith
   , continueAssistant
   ) where
 
@@ -22,11 +26,22 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe qualified as Unsafe
-import Graphics.Text.Width (safeWcwidth)
 import Graphics.Vty.Attributes (Attr)
 import Graphics.Vty.Attributes qualified as Attributes
 import Presentation.Highlight qualified as Highlight
 import Presentation.Syntax qualified as Syntax
+import Presentation.Table qualified as Table
+import Presentation.Wrap
+  ( expandLine
+  , fitLeft
+  , fitRight
+  , printable
+  , sanitize
+  , slice
+  , textWidth
+  , wrapPlain
+  , wrapRanges
+  )
 import Prelude hiding (lines)
 
 data Entry
@@ -48,98 +63,27 @@ newtype Line = Line
   }
   deriving stock (Eq, Show)
 
+data FastTail = FastTail
+  { prefix :: [Segment]
+  , attr :: Attr
+  , content :: Text
+  }
+  deriving stock (Eq, Show)
+
 data Tail = Tail
-  { state :: Syntax.State
+  { mode :: Syntax.Mode
+  , state :: Syntax.State
   , source :: Text
   , rows :: Int
-  , final :: Maybe Line
+  , final :: Maybe FastTail
   }
   deriving stock (Eq, Show)
 
 lineText :: Line -> Text
 lineText line = Text.concat (map (.text) line.segments)
 
-isControl :: Char -> Bool
-isControl character = character < ' ' || (character >= '\DEL' && character < '\xa0')
-
-charWidth :: Char -> Int
-charWidth character
-  | character >= ' ' && character < '\DEL' = 1
-  | otherwise = max 0 (safeWcwidth character)
-
-tabWidth :: Int
-tabWidth = 4
-
-expandLine :: Text -> Text
-expandLine line
-  | Text.any isControl line = Text.concatMap expand line
-  | otherwise = line
-  where
-    expand character
-      | character == '\t' = Text.replicate tabWidth " "
-      | isControl character = Text.empty
-      | otherwise = Text.singleton character
-
-printable :: Text -> Text
-printable text
-  | Text.any isControl text = Text.filter (not . isControl) text
-  | otherwise = text
-
-sanitize :: Text -> [Text]
-sanitize text = map expandLine (Text.split (== '\n') text)
-
-textWidth :: Text -> Int
-textWidth = Text.foldl' (\total character -> total + charWidth character) 0
-
-slice :: Int -> Int -> Text -> Text
-slice from to text = Unsafe.takeWord8 (to - from) (Unsafe.dropWord8 from text)
-
-fitRight :: Text -> Int -> Text
-fitRight text width = Unsafe.takeWord8 (measure 0 (max 0 width)) text
-  where
-    end = Unsafe.lengthWord8 text
-    measure position room
-      | position >= end || cells > room = position
-      | otherwise = measure (position + delta) (room - cells)
-      where
-        Unsafe.Iter character delta = Unsafe.iter text position
-        cells = charWidth character
-
-fitLeft :: Text -> Int -> Text
-fitLeft text width = Unsafe.dropWord8 (measure (Unsafe.lengthWord8 text - 1) (max 0 width) + 1) text
-  where
-    measure position room
-      | position < 0 || cells > room = position
-      | otherwise = measure (position + delta) (room - cells)
-      where
-        Unsafe.Iter character delta = Unsafe.reverseIter text position
-        cells = charWidth character
-
-wrapRanges :: Int -> Text -> [(Int, Int)]
-wrapRanges requested text = go 0 0 0 (-1) 0
-  where
-    width = max 1 requested
-    end = Unsafe.lengthWord8 text
-    trimmed start finish =
-      start + Unsafe.lengthWord8 (Text.dropWhileEnd (== ' ') (slice start finish text))
-    go start position used space carried
-      | position >= end = [(start, position)]
-      | fits && character == ' ' = go start following (used + cells) position 0
-      | fits = go start following (used + cells) space (carried + cells)
-      | space < 0 = (start, position) : go position position 0 (-1) 0
-      | space + 1 == position = (start, trimmed start position) : go position position 0 (-1) 0
-      | otherwise = (start, space) : go (space + 1) position carried (-1) carried
-      where
-        Unsafe.Iter character delta = Unsafe.iter text position
-        cells = charWidth character
-        following = position + delta
-        fits = used + cells <= width || position == start
-
-wrapText :: Int -> Text -> [Text]
-wrapText width text = [slice from to text | (from, to) <- wrapRanges width text]
-
-wrapPlain :: Int -> Text -> [Text]
-wrapPlain width text = concatMap (wrapText width) (sanitize text)
+segmentsWidth :: [Segment] -> Int
+segmentsWidth = sum . map (textWidth . (.text))
 
 cut :: [Segment] -> (Int, Int) -> [Segment]
 cut segments (from, to) =
@@ -154,13 +98,20 @@ cut segments (from, to) =
   where
     offsets = scanl (\total segment -> total + Unsafe.lengthWord8 segment.text) 0 segments
 
+layoutPrefixed :: Int -> [Segment] -> [Segment] -> [Segment] -> [Line]
+layoutPrefixed width firstPrefix nextPrefix segments =
+  zipWith row (firstPrefix : repeat nextPrefix) ranges
+  where
+    leadWidth = segmentsWidth firstPrefix
+    ranges = wrapRanges (width - leadWidth) (Text.concat (map (.text) segments))
+    row lead range = Line (lead <> cut segments range)
+
 layoutSegments :: Int -> Text -> Attr -> [Segment] -> [Line]
-layoutSegments width prefix attr segments = zipWith row (prefix : repeat indent) ranges
+layoutSegments width prefix attr = layoutPrefixed width firstLead nextLead
   where
     indent = Text.replicate (textWidth prefix) " "
-    ranges = wrapRanges (width - textWidth prefix) (Text.concat (map (.text) segments))
-    row lead range =
-      Line ([Segment {attr, text = lead} | not (Text.null lead)] <> cut segments range)
+    firstLead = [Segment {attr, text = prefix} | not (Text.null prefix)]
+    nextLead = [Segment {attr, text = indent} | not (Text.null indent)]
 
 wrap :: Int -> Text -> Attr -> Text -> [Line]
 wrap width prefix attr text =
@@ -175,19 +126,36 @@ foreground = Attributes.withForeColor Attributes.defAttr
 styled :: Attributes.Color -> Attributes.Style -> Attr
 styled color = Attributes.withStyle (foreground color)
 
+overlayAttr :: Attr -> Attr -> Attr
+overlayAttr base top = withTopStyle (withTopFore base)
+  where
+    withTopFore attr = case Attributes.attrForeColor top of
+      Attributes.SetTo color -> Attributes.withForeColor attr color
+      _ -> attr
+    withTopStyle attr = case Attributes.attrStyle top of
+      Attributes.SetTo bits -> Attributes.withStyle attr bits
+      _ -> attr
+
 styleAttr :: Highlight.Style -> Attr
 styleAttr = \case
   Highlight.Plain -> Attributes.defAttr
   Highlight.Heading -> styled Attributes.brightBlue Attributes.bold
+  Highlight.Heading1 ->
+    styled Attributes.brightBlue Attributes.bold `Attributes.withStyle` Attributes.underline
+  Highlight.Heading2 -> styled Attributes.brightBlue Attributes.bold
+  Highlight.Heading3 -> styled Attributes.brightCyan Attributes.bold
   Highlight.Marker -> foreground Attributes.brightBlack
   Highlight.Code -> foreground Attributes.green
   Highlight.CodeBlock -> foreground Attributes.green
+  Highlight.CodeLang -> styled Attributes.cyan Attributes.italic
   Highlight.Strong -> Attributes.withStyle Attributes.defAttr Attributes.bold
   Highlight.Emphasis -> Attributes.withStyle Attributes.defAttr Attributes.italic
   Highlight.Underline -> Attributes.withStyle Attributes.defAttr Attributes.underline
   Highlight.Strike -> Attributes.withStyle Attributes.defAttr Attributes.strikethrough
   Highlight.Quote -> foreground Attributes.magenta
   Highlight.Bullet -> foreground Attributes.cyan
+  Highlight.CheckDone -> foreground Attributes.green
+  Highlight.CheckPartial -> foreground Attributes.yellow
   Highlight.Link -> styled Attributes.cyan Attributes.underline
   Highlight.Url -> foreground Attributes.blue
   Highlight.Rule -> foreground Attributes.brightBlack
@@ -195,32 +163,147 @@ styleAttr = \case
   Highlight.Comment -> styled Attributes.brightBlack Attributes.italic
   Highlight.Todo -> styled Attributes.brightRed Attributes.bold
   Highlight.Done -> styled Attributes.green Attributes.bold
+  Highlight.TableHeader -> styled Attributes.brightBlue Attributes.bold
+  Highlight.TableBorder -> foreground Attributes.brightBlack
+  Highlight.Combined base overlay -> overlayAttr (styleAttr base) (styleAttr overlay)
 
-highlighted :: Int -> Syntax.State -> Text -> (Syntax.State, [Line])
-highlighted width state source = (next, layoutSegments width "" Attributes.defAttr segments)
+mergeSegments :: [Segment] -> [Segment]
+mergeSegments = \case
+  first : second : rest
+    | first.attr == second.attr ->
+        mergeSegments (Segment {attr = first.attr, text = first.text <> second.text} : rest)
+  first : rest -> first : mergeSegments rest
+  [] -> []
+
+toSegments :: [Highlight.Span] -> [Segment]
+toSegments spans =
+  mergeSegments [Segment {attr = styleAttr item.style, text = item.text} | item <- spans]
+
+renderBlock :: Int -> Highlight.Block -> [Line]
+renderBlock width = \case
+  Highlight.Omit -> []
+  Highlight.Wrapped {firstPrefix, nextPrefix, content} ->
+    layoutPrefixed width (toSegments firstPrefix) (toSegments nextPrefix) (toSegments content)
+  Highlight.RuleLine {prefix, style} ->
+    let prefixSegs = toSegments prefix
+        room = max 1 (width - segmentsWidth prefixSegs)
+     in [Line (prefixSegs <> [Segment {attr = styleAttr style, text = Text.replicate room "─"}])]
+  Highlight.FenceOpen {prefix, label} ->
+    let prefixSegs = toSegments prefix
+        room = max 1 (width - segmentsWidth prefixSegs)
+        borderAttr = styleAttr Highlight.Marker
+        langAttr = styleAttr Highlight.CodeLang
+     in [Line (prefixSegs <> fenceOpenSegments borderAttr langAttr room label)]
+  Highlight.FenceClose {prefix} ->
+    let prefixSegs = toSegments prefix
+        room = max 1 (width - segmentsWidth prefixSegs)
+        borderAttr = styleAttr Highlight.Marker
+     in [ Line
+            (prefixSegs <> [Segment {attr = borderAttr, text = "└" <> Text.replicate (room - 1) "─"}])
+        ]
+  Highlight.TableBlock table ->
+    [Line (toSegments row) | row <- Table.render width table]
+
+fenceOpenSegments :: Attr -> Attr -> Int -> Text -> [Segment]
+fenceOpenSegments borderAttr langAttr room label
+  | Text.null label || room <= 4 =
+      [Segment {attr = borderAttr, text = "┌" <> Text.replicate (room - 1) "─"}]
+  | otherwise =
+      let shown = fitRight label (room - 4)
+          trail = max 0 (room - 4 - textWidth shown)
+       in [ Segment {attr = borderAttr, text = "┌─ "}
+          , Segment {attr = langAttr, text = shown}
+          , Segment {attr = borderAttr, text = " " <> Text.replicate trail "─"}
+          ]
+
+lastLine :: [Line] -> Maybe Line
+lastLine = foldr (\line later -> Just (fromMaybe line later)) Nothing
+
+fastFromLast :: [Segment] -> Attr -> [Line] -> Maybe FastTail
+fastFromLast prefix attr rendered = case lastLine rendered of
+  Just (Line segs) ->
+    Just
+      FastTail
+        { prefix
+        , attr
+        , content = Text.concat (map (.text) (drop (length prefix) segs))
+        }
+  Nothing -> Nothing
+
+fastTailOf
+  :: Syntax.State
+  -> [Text]
+  -> Text
+  -> [Highlight.Block]
+  -> [Highlight.Block]
+  -> [Line]
+  -> Maybe FastTail
+fastTailOf anchorState pendingSources lastSource lastBlocks flushedBlocks rendered
+  | null pendingSources
+  , null flushedBlocks
+  , Unsafe.lengthWord8 (expandLine lastSource) > Highlight.maxHighlightBytes
+  , [Highlight.Wrapped {firstPrefix, nextPrefix}] <- lastBlocks
+  , firstPrefix == nextPrefix =
+      fastFromLast (toSegments nextPrefix) (styleAttr (Syntax.baseStyle anchorState)) rendered
+  | otherwise = Nothing
+
+assistant :: Int -> Syntax.Mode -> Syntax.State -> Text -> ([Line], Tail)
+assistant width mode initial text =
+  go initial initial [] [] [] (Text.split (== '\n') text)
   where
-    (next, spans) = Syntax.highlight state (expandLine source)
-    segments = [Segment {attr = styleAttr span_.style, text = span_.text} | span_ <- spans]
+    renderBlocks = concatMap (renderBlock width)
 
-assistant :: Int -> Syntax.State -> Text -> ([Line], Tail)
-assistant width initial text = go initial (Text.split (== '\n') text)
-  where
-    go state = \case
-      [] -> ([], Tail {state, source = Text.empty, rows = 0, final = Nothing})
-      [source] ->
-        let rendered = snd (highlighted width state source)
-            final
-              | Unsafe.lengthWord8 (expandLine source) > Highlight.maxHighlightBytes =
-                  lastLine rendered
-              | otherwise = Nothing
-         in (rendered, Tail {state, source, rows = length rendered, final})
-      source : rest ->
-        let (next, rendered) = highlighted width state source
-            (later, tail_) = go next rest
-         in (rendered <> later, tail_)
+    go anchorState state pendingSources committedChunks tailChunks = \case
+      [] ->
+        ( []
+        , Tail {mode, state = initial, source = Text.empty, rows = 0, final = Nothing}
+        )
+      [lastSource] ->
+        let (afterLast, lastBlocks) = Syntax.step mode state (expandLine lastSource)
+            flushedBlocks = Syntax.flush mode afterLast
+            lastRendered = renderBlocks (lastBlocks <> flushedBlocks)
+            allTailLines = concat (reverse (lastRendered : tailChunks))
+            tailSource = Text.intercalate "\n" (reverse (lastSource : pendingSources))
+            fast =
+              fastTailOf
+                anchorState
+                pendingSources
+                lastSource
+                lastBlocks
+                flushedBlocks
+                lastRendered
+         in ( concat (reverse committedChunks) <> allTailLines
+            , Tail
+                { mode
+                , state = anchorState
+                , source = tailSource
+                , rows = length allTailLines
+                , final = fast
+                }
+            )
+      current : rest ->
+        let (next, blocks) = Syntax.step mode state (expandLine current)
+            rendered = renderBlocks blocks
+         in case Syntax.isPending next of
+              True ->
+                go
+                  anchorState
+                  next
+                  (current : pendingSources)
+                  committedChunks
+                  (rendered : tailChunks)
+                  rest
+              False ->
+                go
+                  next
+                  next
+                  []
+                  (rendered : tailChunks <> committedChunks)
+                  []
+                  rest
 
-entryLayout :: Int -> Entry -> ([Line], Maybe Tail)
-entryLayout width = \case
+entryLayoutWith :: Syntax.Mode -> Int -> Entry -> ([Line], Maybe Tail)
+entryLayoutWith mode width = \case
   User text ->
     ( blank
         : wrap
@@ -230,46 +313,58 @@ entryLayout width = \case
           text
     , Nothing
     )
-  Assistant format text -> Just <$> assistant width (Syntax.start format) text
+  Assistant format text -> Just <$> assistant width mode (Syntax.start format) text
   Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
 
-entryLines :: Int -> Entry -> [Line]
-entryLines width = fst . entryLayout width
+entryLayout :: Int -> Entry -> ([Line], Maybe Tail)
+entryLayout = entryLayoutWith Syntax.Rendered
 
-lines :: [Entry] -> Int -> Int -> [Line]
-lines entries width limit = drop (length collected - limit) collected
+entryLinesWith :: Syntax.Mode -> Int -> Entry -> [Line]
+entryLinesWith mode width = fst . entryLayoutWith mode width
+
+entryLines :: Int -> Entry -> [Line]
+entryLines = entryLinesWith Syntax.Rendered
+
+linesWith :: Syntax.Mode -> [Entry] -> Int -> Int -> [Line]
+linesWith mode entries width limit = drop (length collected - limit) collected
   where
     collected = collect [] 0 entries
     collect gathered total = \case
       [] -> gathered
       _ | total >= limit -> gathered
       entry : older ->
-        let block = entryLines width entry
+        let block = entryLinesWith mode width entry
          in collect (block <> gathered) (total + length block) older
 
-count :: [Entry] -> Int -> Int
-count entries width = sum (map (length . entryLines width) entries)
+lines :: [Entry] -> Int -> Int -> [Line]
+lines = linesWith Syntax.Rendered
 
-lastLine :: [Line] -> Maybe Line
-lastLine = foldr (\line later -> Just (fromMaybe line later)) Nothing
+countWith :: Syntax.Mode -> [Entry] -> Int -> Int
+countWith mode entries width = sum (map (length . entryLinesWith mode width) entries)
+
+count :: [Entry] -> Int -> Int
+count = countWith Syntax.Rendered
 
 continueAssistant :: Int -> Tail -> Text -> (Int, [Line], Tail)
 continueAssistant width tail_ delta = case tail_.final of
-  Just final
+  Just FastTail {prefix, attr, content}
     | not (Text.any (== '\n') delta) ->
-        let attr = styleAttr (Syntax.baseStyle tail_.state)
-            rendered =
-              layoutSegments width "" attr [Segment {attr, text = lineText final <> expandLine delta}]
+        let rendered =
+              layoutPrefixed
+                width
+                prefix
+                prefix
+                [Segment {attr, text = content <> expandLine delta}]
          in ( 1
             , rendered
             , tail_
                 { source = tail_.source <> delta
                 , rows = tail_.rows - 1 + length rendered
-                , final = lastLine rendered
+                , final = fastFromLast prefix attr rendered
                 }
             )
   _ ->
-    let (rendered, next) = assistant width tail_.state (tail_.source <> delta)
+    let (rendered, next) = assistant width tail_.mode tail_.state (tail_.source <> delta)
      in (tail_.rows, rendered, next)

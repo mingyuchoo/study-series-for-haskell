@@ -1,9 +1,18 @@
 module Presentation.Highlight
-  ( Style (..)
+  ( Mode (..)
+  , Style (..)
   , Span (..)
+  , Alignment (..)
+  , TableRow (..)
+  , Table (..)
+  , Block (..)
   , maxHighlightBytes
+  , maxTableRows
+  , combine
   , spans
   , merge
+  , prefixBlock
+  , bulletGlyph
   , isWordCharacter
   , startsUrl
   , bareUrl
@@ -19,18 +28,29 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe (lengthWord8)
 
+data Mode
+  = Rendered
+  | Raw
+  deriving stock (Eq, Show)
+
 data Style
   = Plain
   | Heading
+  | Heading1
+  | Heading2
+  | Heading3
   | Marker
   | Code
   | CodeBlock
+  | CodeLang
   | Strong
   | Emphasis
   | Underline
   | Strike
   | Quote
   | Bullet
+  | CheckDone
+  | CheckPartial
   | Link
   | Url
   | Rule
@@ -38,6 +58,9 @@ data Style
   | Comment
   | Todo
   | Done
+  | TableHeader
+  | TableBorder
+  | Combined Style Style
   deriving stock (Eq, Show)
 
 data Span = Span
@@ -46,8 +69,76 @@ data Span = Span
   }
   deriving stock (Eq, Show)
 
+data Alignment
+  = AlignLeft
+  | AlignCenter
+  | AlignRight
+  deriving stock (Eq, Show)
+
+data TableRow
+  = HeaderRow [[Span]]
+  | BodyRow [[Span]]
+  | DividerRow
+  deriving stock (Eq, Show)
+
+data Table = Table
+  { alignments :: [Alignment]
+  , rows :: [TableRow]
+  }
+  deriving stock (Eq, Show)
+
+data Block
+  = Wrapped
+      { firstPrefix :: [Span]
+      , nextPrefix :: [Span]
+      , content :: [Span]
+      }
+  | RuleLine
+      { prefix :: [Span]
+      , style :: Style
+      }
+  | FenceOpen
+      { prefix :: [Span]
+      , label :: Text
+      }
+  | FenceClose
+      { prefix :: [Span]
+      }
+  | TableBlock Table
+  | Omit
+  deriving stock (Eq, Show)
+
 maxHighlightBytes :: Int
 maxHighlightBytes = 4096
+
+maxTableRows :: Int
+maxTableRows = 256
+
+combine :: Style -> Style -> Style
+combine Plain second = second
+combine first Plain = first
+combine first second
+  | first == second = first
+  | otherwise = Combined first second
+
+prefixBlock :: [Span] -> Block -> Block
+prefixBlock lead = \case
+  Wrapped {firstPrefix, nextPrefix, content} ->
+    Wrapped
+      { firstPrefix = merge (lead <> firstPrefix)
+      , nextPrefix = merge (lead <> nextPrefix)
+      , content
+      }
+  RuleLine {prefix, style} -> RuleLine {prefix = merge (lead <> prefix), style}
+  FenceOpen {prefix, label} -> FenceOpen {prefix = merge (lead <> prefix), label}
+  FenceClose {prefix} -> FenceClose {prefix = merge (lead <> prefix)}
+  other -> other
+
+bulletGlyph :: Int -> Text
+bulletGlyph indent
+  | indent >= 4 = "▪"
+  | indent >= 2 = "◦"
+  | otherwise = "•"
 
 spans :: Style -> Text -> [Span]
 spans style text = [Span {style, text} | not (Text.null text)]

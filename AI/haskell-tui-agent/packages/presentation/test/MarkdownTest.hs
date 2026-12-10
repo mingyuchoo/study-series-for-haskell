@@ -2,6 +2,15 @@ module MarkdownTest (tests) where
 
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Presentation.Highlight
+  ( Alignment (..)
+  , Block (..)
+  , Mode (..)
+  , Span (..)
+  , Table (..)
+  , TableRow (..)
+  , combine
+  )
 import Presentation.Markdown (Style (..))
 import Presentation.Markdown qualified as Markdown
 import Test.Tasty (TestTree)
@@ -30,6 +39,15 @@ document = go Markdown.start
     go state = \case
       [] -> []
       text : rest -> let (next, spans) = lineFrom state text in spans : go next rest
+
+renderedDoc :: [Text] -> [Block]
+renderedDoc = go Markdown.start
+  where
+    go state = \case
+      [] -> Markdown.flush Rendered state
+      text : rest ->
+        let (next, blocks) = Markdown.step Rendered state text
+         in blocks <> go next rest
 
 pieces :: [Text]
 pieces =
@@ -152,4 +170,117 @@ tests =
       assertEqual "escaped" [(Plain, "\\*not\\*")] (line "\\*not\\*")
       assertEqual "not a link" [(Plain, "[a] (b)")] (line "[a] (b)")
       assertEqual "word starting with h" [(Plain, "hello http")] (line "hello http")
+  , testCase "rendered mode hides inline markers and composes styles" $ do
+      assertEqual
+        "heading with code"
+        [ Wrapped
+            { firstPrefix = []
+            , nextPrefix = []
+            , content =
+                [ Span Heading2 "Using "
+                , Span (combine Heading2 Code) "vty"
+                , Span Heading2 " well"
+                ]
+            }
+        ]
+        (renderedDoc ["## Using `vty` well ##"])
+      assertEqual
+        "nested inline and escape"
+        [ Wrapped
+            { firstPrefix = []
+            , nextPrefix = []
+            , content =
+                [ Span Strong "bold "
+                , Span (combine Strong Emphasis) "both"
+                , Span Plain " "
+                , Span Strike "gone"
+                , Span Plain " *lit*"
+                ]
+            }
+        ]
+        (renderedDoc ["**bold *both*** ~~gone~~ \\*lit\\*"])
+      assertEqual
+        "link shows label and url"
+        [ Wrapped
+            { firstPrefix = []
+            , nextPrefix = []
+            , content =
+                [ Span Link "docs"
+                , Span Marker " ("
+                , Span Url "https://x.y"
+                , Span Marker ")"
+                ]
+            }
+        ]
+        (renderedDoc ["[docs](https://x.y)"])
+      assertEqual
+        "checkboxes and bullets"
+        [ Wrapped
+            { firstPrefix = [Span Bullet "☐ "]
+            , nextPrefix = [Span Plain "  "]
+            , content = [Span Plain "todo"]
+            }
+        , Wrapped
+            { firstPrefix = [Span CheckDone "☑ "]
+            , nextPrefix = [Span Plain "  "]
+            , content = [Span Plain "done"]
+            }
+        , Wrapped
+            { firstPrefix = [Span Plain "  ", Span Bullet "◦ "]
+            , nextPrefix = [Span Plain "    "]
+            , content = [Span Plain "nested"]
+            }
+        ]
+        (renderedDoc ["- [ ] todo", "- [x] done", "  - nested"])
+  , testCase "rendered mode parses gfm tables with alignment and escapes" $ do
+      assertEqual
+        "table"
+        [ TableBlock
+            Table
+              { alignments = [AlignLeft, AlignCenter, AlignRight]
+              , rows =
+                  [ HeaderRow
+                      [ [Span Plain "Name"]
+                      , [Span Strong "Role"]
+                      , [Span Plain "Age"]
+                      ]
+                  , DividerRow
+                  , BodyRow
+                      [ [Span Plain "a | b"]
+                      , [Span Code "x|y"]
+                      , [Span Plain "42"]
+                      ]
+                  ]
+              }
+        ]
+        ( renderedDoc
+            [ "| Name | **Role** | Age |"
+            , "| :--- | :---: | ---: |"
+            , "| a \\| b | `x|y` | 42 |"
+            ]
+        )
+      assertEqual
+        "non-delimiter falls back to prose then matches following table"
+        [ Wrapped
+            { firstPrefix = []
+            , nextPrefix = []
+            , content = [Span Plain "| not | header |"]
+            }
+        , TableBlock
+            Table
+              { alignments = [AlignLeft, AlignLeft]
+              , rows =
+                  [ HeaderRow [[Span Plain "A"], [Span Plain "B"]]
+                  , DividerRow
+                  , BodyRow [[Span Plain "1"], [Span Plain "2"]]
+                  ]
+              }
+        ]
+        ( renderedDoc
+            [ "| not | header |"
+            , "| A | B |"
+            , "| --- | --- |"
+            , "| 1 | 2 |"
+            ]
+        )
   ]

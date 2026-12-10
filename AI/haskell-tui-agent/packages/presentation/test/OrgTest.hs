@@ -2,7 +2,15 @@ module OrgTest (tests) where
 
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Presentation.Highlight (Style (..))
+import Presentation.Highlight
+  ( Block (..)
+  , Mode (..)
+  , Span (..)
+  , Style (..)
+  , Table (..)
+  , TableRow (..)
+  , combine
+  )
 import Presentation.Highlight qualified as Highlight
 import Presentation.Org qualified as Org
 import Test.Tasty (TestTree)
@@ -31,6 +39,15 @@ document = go Org.start
     go state = \case
       [] -> []
       text : rest -> let (next, spans) = lineFrom state text in spans : go next rest
+
+renderedDoc :: [Text] -> [Block]
+renderedDoc = go Org.start
+  where
+    go state = \case
+      [] -> Org.flush Rendered state
+      text : rest ->
+        let (next, blocks) = Org.step Rendered state text
+         in blocks <> go next rest
 
 after :: [Text] -> Org.State
 after = foldl (\state text -> fst (Org.highlight state text)) Org.start
@@ -200,4 +217,80 @@ tests =
       assertEqual "closer inside a word" [(Plain, "say *a*b")] (line "say *a*b")
       assertEqual "unclosed link" [(Plain, "[[a][b")] (line "[[a][b")
       assertEqual "word starting with h" [(Plain, "hello http")] (line "hello http")
+  , testCase "rendered mode hides org markers and formats blocks" $ do
+      assertEqual
+        "heading with todo"
+        [ Wrapped
+            { firstPrefix = []
+            , nextPrefix = []
+            , content = [Span Todo "TODO", Span Heading2 " ship ", Span (combine Heading2 Code) "app"]
+            }
+        ]
+        (renderedDoc ["** TODO ship ~app~"])
+      assertEqual
+        "src and quote blocks"
+        [ FenceOpen {prefix = [], label = "haskell"}
+        , Wrapped
+            { firstPrefix = [Span Marker "│ "]
+            , nextPrefix = [Span Marker "│ "]
+            , content = [Span CodeBlock "x = 1"]
+            }
+        , FenceClose {prefix = []}
+        , Omit
+        , Wrapped
+            { firstPrefix = [Span Marker "│ "]
+            , nextPrefix = [Span Marker "│ "]
+            , content = [Span Quote "said ", Span (combine Quote Emphasis) "so"]
+            }
+        , Omit
+        ]
+        ( renderedDoc
+            [ "#+BEGIN_SRC haskell"
+            , "x = 1"
+            , "#+END_SRC"
+            , "#+begin_quote"
+            , "said /so/"
+            , "#+end_quote"
+            ]
+        )
+      assertEqual
+        "links and checkboxes"
+        [ Wrapped
+            { firstPrefix = [Span CheckPartial "⊟ "]
+            , nextPrefix = [Span Plain "  "]
+            , content =
+                [ Span Link "docs"
+                , Span Marker " ("
+                , Span Url "https://x.y"
+                , Span Marker ")"
+                ]
+            }
+        ]
+        (renderedDoc ["- [-] [[https://x.y][docs]]"])
+  , testCase "rendered mode parses org tables" $ do
+      assertEqual
+        "table with header rule"
+        [ TableBlock
+            Table
+              { alignments = []
+              , rows =
+                  [ HeaderRow [[Span Plain "Item"], [Span Strong "Count"]]
+                  , DividerRow
+                  , BodyRow [[Span Plain "apple"], [Span Plain "3"]]
+                  ]
+              }
+        ]
+        (renderedDoc ["| Item | *Count* |", "|------+---------|", "| apple | 3 |"])
+      assertEqual
+        "table without header rule"
+        [ TableBlock
+            Table
+              { alignments = []
+              , rows =
+                  [ BodyRow [[Span Plain "a"], [Span Plain "b"]]
+                  , BodyRow [[Span Plain "c"], [Span Plain "d"]]
+                  ]
+              }
+        ]
+        (renderedDoc ["| a | b |", "| c | d |"])
   ]

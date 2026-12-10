@@ -68,6 +68,7 @@ tests =
         , ("/provider chatgpt", Command.SwitchProvider Provider.Codex)
         , ("/provider antigravity", Command.SwitchProvider Provider.Antigravity)
         , ("/format org", Command.SetFormat ReplyFormat.Org)
+        , ("/raw", Command.ToggleRaw)
         , ("/permission-mode plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
         , ("/approval never", Command.SetApproval CodexPolicy.Never)
         , ("/sandbox workspace-write", Command.SetSandbox CodexPolicy.WorkspaceWrite)
@@ -82,6 +83,7 @@ tests =
         , "/login now"
         , "/resume"
         , "/format html"
+        , "/raw on"
         ]
       $ \input -> assertBool (Text.unpack input) (isInvalid (Command.parse input))
   ]

@@ -28,6 +28,7 @@ data Command
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
+  | ToggleRaw
   | SetPermissionMode ClaudePermissionMode
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
@@ -84,8 +85,11 @@ format :: Entry
 format =
   Entry
     { syntax = "/format " <> alternatives ReplyFormat.toText ReplyFormat.all
-    , summary = "reply syntax and its highlighting (starts a new session)"
+    , summary = "reply syntax and its rendering (starts a new session)"
     }
+
+raw :: Entry
+raw = Entry {syntax = "/raw", summary = "toggle rendered and raw reply view"}
 
 models :: Entry
 models = Entry {syntax = "/models", summary = "list available models"}
@@ -124,7 +128,10 @@ quit = Entry {syntax = "/quit", summary = "leave (also /exit)"}
 sections :: [Section]
 sections =
   [ Section {title = "Account", entries = [login, loginDevice, logout, status]}
-  , Section {title = "Provider and session", entries = [provider, newSession, resume, format]}
+  , Section
+      { title = "Provider and session"
+      , entries = [provider, newSession, resume, format, raw]
+      }
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
   , Section {title = "General", entries = [showHelp, quit]}
@@ -160,6 +167,8 @@ parseCommand = \case
   ["/format", name] ->
     pick "format" ReplyFormat.ofText ReplyFormat.toText ReplyFormat.all SetFormat name
   "/format" : _ -> usage format
+  ["/raw"] -> ToggleRaw
+  "/raw" : _ -> usage raw
   ["/provider", name] ->
     pick "provider" Provider.ofText Provider.name Provider.all SwitchProvider name
   "/provider" : _ -> usage provider
@@ -212,8 +221,16 @@ help :: [Text]
 help =
   ["Type a message and press Enter to send it to the agent."]
     <> concatMap sectionLines sections
-    <> [ "Keys:"
-       , "  Ctrl-C       cancel the running operation (quit when idle)"
-       , "  PgUp/PgDn    scroll (also the mouse wheel)"
-       , "  Up/Down      recall earlier input"
+    <> [ "Keys (Emacs-style):"
+       , "  C-x o / Tab       switch focus between input and transcript (or click)"
+       , "  C-x C-c           quit"
+       , "  C-g               cancel prefix / return to input / clear input"
+       , "  C-c               cancel the running operation (quit when idle)"
+       , "  M-v / C-v         scroll transcript up / down a page (also PgUp/PgDn, wheel)"
+       , "  M-< / M->         jump to top / bottom of transcript"
+       , "  C-p / C-n         scroll line up/down in transcript; recall history in input"
+       , "  M-p / M-n / ↑/↓   recall earlier input (in input focus)"
+       , "  C-a/e C-b/f M-b/f move start/end, char, or word in input"
+       , "  C-k/u/w M-d C-y   kill to end/start/word, forward word, and yank"
+       , "  C-t / C-h / C-d   transpose chars, backspace, delete char (or quit if empty)"
        ]
