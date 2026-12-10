@@ -42,7 +42,7 @@ defaultOptions :: Options
 defaultOptions =
   Options
     { model = Nothing
-    , claudePermissionMode = ClaudePermissionMode.Default
+    , claudePermissionMode = ClaudePermissionMode.Auto
     , codexPolicy = CodexPolicy.default_
     , systemPrompt = Nothing
     , replyFormat = ReplyFormat.Markdown

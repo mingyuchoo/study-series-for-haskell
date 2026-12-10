@@ -330,7 +330,7 @@ setPermissionMode model mode =
   providerOnly
     model
     Provider.Claude
-    "/permission-mode"
+    "/permission"
     ( notice
         (withOptions model (options model) {Prompt.claudePermissionMode = mode})
         ("Permission mode: " <> ClaudePermissionMode.toText mode)

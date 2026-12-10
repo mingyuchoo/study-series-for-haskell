@@ -27,12 +27,13 @@ tests =
       assertEqual
         "usage"
         [ "Usage: /provider claude|codex|antigravity"
+        , "Usage: /permission default|acceptEdits|plan|auto|dontAsk|bypassPermissions"
         , "Usage: /approval untrusted|on-request|never"
         , "Usage: /sandbox read-only|workspace-write|danger-full-access"
         , "Usage: /resume ID"
         , "Usage: /format markdown|org"
         ]
-        (map usage ["/provider", "/approval", "/sandbox a b", "/resume", "/format"])
+        (map usage ["/provider", "/permission", "/approval", "/sandbox a b", "/resume", "/format"])
   , testCase "help is grouped and complete" $ do
       assertEqual
         "sections"
@@ -69,7 +70,7 @@ tests =
         , ("/provider antigravity", Command.SwitchProvider Provider.Antigravity)
         , ("/format org", Command.SetFormat ReplyFormat.Org)
         , ("/raw", Command.ToggleRaw)
-        , ("/permission-mode plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
+        , ("/permission plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
         , ("/approval never", Command.SetApproval CodexPolicy.Never)
         , ("/sandbox workspace-write", Command.SetSandbox CodexPolicy.WorkspaceWrite)
         ]
@@ -84,6 +85,7 @@ tests =
         , "/resume"
         , "/format html"
         , "/raw on"
+        , "/permission-mode plan"
         ]
       $ \input -> assertBool (Text.unpack input) (isInvalid (Command.parse input))
   ]

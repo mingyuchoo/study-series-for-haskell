@@ -101,7 +101,7 @@ permissionMode :: Entry
 permissionMode =
   Entry
     { syntax =
-        "/permission-mode " <> alternatives ClaudePermissionMode.toText ClaudePermissionMode.all
+        "/permission " <> alternatives ClaudePermissionMode.toText ClaudePermissionMode.all
     , summary = "Claude only: how tool use is approved"
     }
 
@@ -172,7 +172,7 @@ parseCommand = \case
   ["/provider", name] ->
     pick "provider" Provider.ofText Provider.name Provider.all SwitchProvider name
   "/provider" : _ -> usage provider
-  ["/permission-mode", mode] ->
+  ["/permission", mode] ->
     pick
       "permission mode"
       ClaudePermissionMode.ofText
@@ -180,7 +180,7 @@ parseCommand = \case
       ClaudePermissionMode.all
       SetPermissionMode
       mode
-  "/permission-mode" : _ -> usage permissionMode
+  "/permission" : _ -> usage permissionMode
   ["/approval", policy] ->
     pick
       "approval policy"

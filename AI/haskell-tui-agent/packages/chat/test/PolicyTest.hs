@@ -2,6 +2,7 @@ module PolicyTest (tests) where
 
 import Chat.ClaudePermissionMode qualified as ClaudePermissionMode
 import Chat.CodexPolicy qualified as CodexPolicy
+import Chat.Prompt qualified as Prompt
 import Data.Foldable (for_)
 import Data.Text qualified as Text
 import Test.Tasty (TestTree)
@@ -22,10 +23,14 @@ tests =
         let name = CodexPolicy.sandboxToText sandbox
         assertEqual (Text.unpack name) (Just sandbox) (CodexPolicy.sandboxOfText name)
       assertEqual "unknown" Nothing (CodexPolicy.sandboxOfText "all-files")
-  , testCase "Codex default is least privileged" $
+  , testCase "default policies match Claude auto and Codex workspace-write" $ do
       assertEqual
-        "default"
-        ("untrusted", "read-only")
+        "claude default"
+        "auto"
+        (ClaudePermissionMode.toText Prompt.defaultOptions.claudePermissionMode)
+      assertEqual
+        "codex default"
+        ("on-request", "workspace-write")
         ( CodexPolicy.approvalToText CodexPolicy.default_.approval
         , CodexPolicy.sandboxToText CodexPolicy.default_.sandbox
         )

@@ -27,7 +27,7 @@ data CodexPolicy = CodexPolicy
   deriving stock (Eq, Show)
 
 default_ :: CodexPolicy
-default_ = CodexPolicy {approval = Untrusted, sandbox = ReadOnly}
+default_ = CodexPolicy {approval = OnRequest, sandbox = WorkspaceWrite}
 
 approvals :: [Approval]
 approvals = [minBound .. maxBound]

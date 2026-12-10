@@ -346,7 +346,7 @@ prompt  : connect → Protocol.CodexTurn 해석
           (account/read → thread/start|resume → turn/start → 알림 추적, 승인 요청은 Operator에게)
 ```
 
-Codex 기본 정책은 `approvalPolicy = untrusted`, `sandbox = read-only`이며 TUI 명령 `/approval`·`/sandbox`로 바꾼다.
+Codex 기본 정책은 `approvalPolicy = on-request`, `sandbox = workspace-write`이며 TUI 명령 `/approval`·`/sandbox`로 바꾼다. Claude 기본 권한 모드는 `auto`이며 `/permission`으로 바꾼다.
 
 ### 7.8 Antigravity 어댑터 (`AntigravityConnection`, `AntigravityAccount`, `AntigravityChat`)
 

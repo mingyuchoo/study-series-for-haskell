@@ -1,6 +1,6 @@
 cabal-version: 3.12
 name: haskell-agent
-version: 0.1.1
+version: 0.1.2
 synopsis:
   Claude and ChatGPT/Codex subscription authentication and agent chat through native runtimes
 

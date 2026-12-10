@@ -222,7 +222,7 @@ tests =
               }
       assertEqual
         "with system prompt"
-        (commonArguments <> ["default", "--append-system-prompt=- Answer in Korean.\n- Be brief."])
+        (commonArguments <> ["auto", "--append-system-prompt=- Answer in Korean.\n- Be brief."])
         (Claude.turnArguments "/profile/mcp.json" configured)
   , testCase "auth status is parsed" $ do
       assertEqual

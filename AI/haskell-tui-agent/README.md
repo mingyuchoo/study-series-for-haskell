@@ -135,9 +135,9 @@ scripts/release.sh
 | | `/format markdown\|org` | 답변 문법과 렌더링 방식 (새 세션 시작, 기본 `markdown`) |
 | | `/raw` | 렌더링 보기와 원문 구문 강조 보기 전환 (작업 중에도 가능) |
 | Model | `/models`, `/model [ID]` | 모델 목록, 모델 지정 (ID가 없으면 기본 모델) |
-| Permissions | `/permission-mode default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 |
-| | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `untrusted`) |
-| | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `read-only`) |
+| Permissions | `/permission default\|acceptEdits\|plan\|auto\|dontAsk\|bypassPermissions` | Claude 전용: 도구 사용 승인 방식 (기본 `auto`) |
+| | `/approval untrusted\|on-request\|never` | Codex 전용: 명령 실행 전 승인 시점 (기본 `on-request`) |
+| | `/sandbox read-only\|workspace-write\|danger-full-access` | Codex 전용: 명령이 건드릴 수 있는 범위 (기본 `workspace-write`) |
 | General | `/help`, `/quit` (`/exit`) | 도움말, 종료 |
 
 키 (Emacs 스타일):

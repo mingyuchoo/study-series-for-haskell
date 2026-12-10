@@ -182,13 +182,13 @@ tests =
       assertEqual "start" "thread/start" started.method
       assertEqual
         "start params"
-        (Fixture.parse "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only'}")
+        (Fixture.parse "{'cwd':'/work','approvalPolicy':'on-request','sandbox':'workspace-write'}")
         started.params
       assertEqual "resume" "thread/resume" resumed.method
       assertEqual
         "resume params"
         ( Fixture.parse
-            "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','model':'gpt','threadId':'t1'}"
+            "{'cwd':'/work','approvalPolicy':'on-request','sandbox':'workspace-write','model':'gpt','threadId':'t1'}"
         )
         resumed.params
   , testCase "threads carry the system prompt as developer instructions" $ do
@@ -201,13 +201,13 @@ tests =
       assertEqual
         "start params"
         ( Fixture.parse
-            "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','developerInstructions':'Be brief.'}"
+            "{'cwd':'/work','approvalPolicy':'on-request','sandbox':'workspace-write','developerInstructions':'Be brief.'}"
         )
         started.params
       assertEqual
         "resume params"
         ( Fixture.parse
-            "{'cwd':'/work','approvalPolicy':'untrusted','sandbox':'read-only','threadId':'t1','developerInstructions':'Be brief.'}"
+            "{'cwd':'/work','approvalPolicy':'on-request','sandbox':'workspace-write','threadId':'t1','developerInstructions':'Be brief.'}"
         )
         resumed.params
   , testCase "recorded turn is scoped" $ do
