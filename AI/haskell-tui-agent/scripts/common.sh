@@ -22,6 +22,18 @@ has() {
   command -v "$1" >/dev/null 2>&1
 }
 
+use_utf8_locale() {
+  [ "$(locale charmap 2>/dev/null)" = "UTF-8" ] && return
+  local candidate
+  for candidate in C.UTF-8 en_US.UTF-8; do
+    if [ "$(LC_ALL="$candidate" locale charmap 2>/dev/null)" = "UTF-8" ]; then
+      export LC_ALL="$candidate"
+      return
+    fi
+  done
+  fail "no UTF-8 locale is available (the sources are UTF-8); install one, for example with 'sudo locale-gen en_US.UTF-8'"
+}
+
 require_toolchain() {
   has ghc || fail "ghc is not installed; see https://www.haskell.org/ghcup/"
   has cabal || fail "cabal is not installed; see https://www.haskell.org/ghcup/"

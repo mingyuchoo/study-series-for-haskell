@@ -322,6 +322,7 @@ write_checksums() {
 main() {
   parse_arguments "$@"
   detect_platform
+  use_utf8_locale
   require_toolchain
   cd "$root_dir"
   read_metadata

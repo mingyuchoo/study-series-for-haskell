@@ -61,6 +61,7 @@ run_application() {
 
 main() {
   parse_arguments "$@"
+  use_utf8_locale
   require_toolchain
   cd "$root_dir"
   if [ "$skip_liquid" = false ]; then
