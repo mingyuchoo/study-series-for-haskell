@@ -1,17 +1,23 @@
 module Infrastructure.History
   ( Entry (..)
+  , SessionInfo (..)
   , fileName
+  , sessionsFileName
   , path
+  , sessionsPath
   , maxRecalled
+  , maxSessions
   , maxTailBytes
   , timestamp
   , encode
   , append
+  , recordSession
   , recent
+  , recentSessions
   ) where
 
 import Control.Exception (IOException, try)
-import Data.Aeson ((.:), (.=))
+import Data.Aeson ((.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Encoding qualified as Encoding
 import Data.Aeson.Types (parseMaybe)
@@ -21,7 +27,9 @@ import Data.ByteString qualified as ByteString
 import Data.ByteString.Char8 qualified as Char8
 import Data.ByteString.Lazy qualified as Lazy
 import Data.Char (isControl)
-import Data.Maybe (mapMaybe)
+import Data.List (sortOn)
+import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Ord (Down (Down))
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time.Clock.POSIX (getPOSIXTime)
@@ -48,14 +56,31 @@ data Entry = Entry
   }
   deriving stock (Eq, Show)
 
+data SessionInfo = SessionInfo
+  { id :: Text
+  , time :: Text
+  , cwd :: Text
+  , preview :: Text
+  }
+  deriving stock (Eq, Show)
+
 fileName :: FilePath
 fileName = "history.jsonl"
+
+sessionsFileName :: FilePath
+sessionsFileName = "sessions.jsonl"
 
 path :: Profile -> FilePath
 path profile = Profile.home profile </> fileName
 
+sessionsPath :: Profile -> FilePath
+sessionsPath profile = Profile.home profile </> sessionsFileName
+
 maxRecalled :: Int
 maxRecalled = 1000
+
+maxSessions :: Int
+maxSessions = 20
 
 maxTailBytes :: Integer
 maxTailBytes = 4 * 1024 * 1024
@@ -100,13 +125,19 @@ unavailable location failure =
   Error.ProfileUnavailable
     ("could not use " <> Text.pack location <> ": " <> Text.pack (show failure))
 
-append :: Profile -> FilePath -> Maybe Text -> Text -> IO (Either Error ())
-append profile directory session text = do
+appendTo :: FilePath -> FilePath -> Maybe Text -> Text -> IO (Either Error ())
+appendTo location directory session text = do
   seconds <- truncate <$> getPOSIXTime
   let entry = Entry {time = timestamp seconds, session, cwd = Text.pack directory, text}
-      location = path profile
   first (unavailable location)
     <$> try (Platform.appendPrivateFile location (encode entry <> "\n"))
+
+append :: Profile -> FilePath -> Maybe Text -> Text -> IO (Either Error ())
+append profile = appendTo (path profile)
+
+recordSession :: Profile -> FilePath -> Text -> Text -> IO (Either Error ())
+recordSession profile directory sessionId =
+  appendTo (sessionsPath profile) directory (Just sessionId)
 
 readTail :: FilePath -> IO ByteString
 readTail location =
@@ -120,18 +151,41 @@ readTail location =
           | otherwise = bytes
     pure kept
 
-textOf :: ByteString -> Maybe Text
-textOf line = do
-  value <- Aeson.decodeStrict line
-  found <- parseMaybe (Aeson.withObject "entry" (.: "text")) value
-  kept (Text.strip (Text.map blank found))
+readFileEntries :: FilePath -> IO (Either Error [ByteString])
+readFileEntries location = doesFileExist location >>= load
+  where
+    load exists
+      | not exists = pure (Right [])
+      | otherwise = first (unavailable location) . fmap Char8.lines <$> try (readTail location)
+
+flatten :: Text -> Text
+flatten = Text.strip . Text.map blank
   where
     blank character
       | isControl character = ' '
       | otherwise = character
+
+textOf :: ByteString -> Maybe Text
+textOf line = do
+  value <- Aeson.decodeStrict line
+  found <- parseMaybe (Aeson.withObject "entry" (.: "text")) value
+  kept (flatten found)
+  where
     kept flattened
       | Text.null flattened = Nothing
       | otherwise = Just flattened
+
+entryOf :: ByteString -> Maybe Entry
+entryOf line = do
+  value <- Aeson.decodeStrict line
+  parseMaybe parseObject value
+  where
+    parseObject = Aeson.withObject "entry" $ \object -> do
+      text <- object .: "text"
+      session <- object .:? "session"
+      time <- fromMaybe Text.empty <$> object .:? "time"
+      cwd <- fromMaybe Text.empty <$> object .:? "cwd"
+      pure Entry {time, session, cwd, text}
 
 distinct :: [Text] -> [Text]
 distinct = \case
@@ -140,13 +194,38 @@ distinct = \case
     | otherwise -> first_ : distinct (second : rest)
   short -> short
 
-latest :: ByteString -> [Text]
-latest = take maxRecalled . distinct . reverse . mapMaybe textOf . Char8.lines
+latest :: [ByteString] -> [Text]
+latest = take maxRecalled . distinct . reverse . mapMaybe textOf
 
 recent :: Profile -> IO (Either Error [Text])
-recent profile = doesFileExist location >>= load
+recent profile = fmap latest <$> readFileEntries (path profile)
+
+collectSessions :: [Entry] -> [SessionInfo]
+collectSessions entries =
+  go [] (map snd (sortOn (\(index, entry) -> (Down entry.time, Down index)) indexed))
   where
-    location = path profile
-    load exists
-      | not exists = pure (Right [])
-      | otherwise = first (unavailable location) . fmap latest <$> try (readTail location)
+    indexed = zip [0 :: Int ..] entries
+    go seen = \case
+      [] -> []
+      _ | length seen >= maxSessions -> []
+      entry : rest -> case entry.session of
+        Just sid
+          | not (Text.null sid)
+          , sid `notElem` seen ->
+              SessionInfo
+                { id = sid
+                , time = entry.time
+                , cwd = entry.cwd
+                , preview = flatten entry.text
+                }
+                : go (sid : seen) rest
+        _ -> go seen rest
+
+recentSessions :: Profile -> IO (Either Error [SessionInfo])
+recentSessions profile = do
+  fromHistory <- readFileEntries (path profile)
+  fromSessions <- readFileEntries (sessionsPath profile)
+  pure $ do
+    historyLines <- fromHistory
+    sessionLines <- fromSessions
+    Right (collectSessions (mapMaybe entryOf (historyLines <> sessionLines)))

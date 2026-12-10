@@ -9,6 +9,7 @@ import Application.Roles.AccountKeeper (AccountKeeper)
 import Application.Roles.Agent (Agent)
 import Application.Roles.Operator (Operator (Operator))
 import Application.Roles.Operator qualified as Operator
+import Chat.Completion (Completion (..))
 import Chat.Conversation qualified as Conversation
 import Chat.Interaction qualified as Interaction
 import Control.Concurrent (MVar, newEmptyMVar, putMVar, takeMVar, threadDelay, tryPutMVar)
@@ -233,12 +234,34 @@ recordHistory session provider sessionId text =
     withProfile provider (\profile -> History.append profile cwd sessionId text)
       >>= either (session.post . App.HistoryFailed) pure
 
+recordSession :: Session -> Provider -> Text -> Text -> IO ()
+recordSession session provider sessionId text =
+  when (session.history && not (Text.null sessionId)) $ do
+    cwd <- getCurrentDirectory
+    withProfile provider (\profile -> History.recordSession profile cwd sessionId text)
+      >>= either (session.post . App.HistoryFailed) pure
+
+toSessionEntry :: History.SessionInfo -> App.SessionEntry
+toSessionEntry info =
+  App.SessionEntry
+    { id = info.id
+    , time = info.time
+    , cwd = info.cwd
+    , preview = info.preview
+    }
+
+loadSessions :: Session -> Provider -> IO ()
+loadSessions session provider =
+  withProfile provider History.recentSessions
+    >>= session.post . App.SessionsLoaded provider . fmap (map toSessionEntry)
+
 historyEnabled :: IO Bool
 historyEnabled = (/= Just "off") <$> lookupEnv "HASKELL_AGENT_HISTORY"
 
 perform :: Session -> App.Action -> IO Bool
 perform session = \case
   App.LoadHistory provider -> loadHistory session provider >> pure True
+  App.ListSessions provider -> loadSessions session provider >> pure True
   App.CheckStatus providers -> do
     runOperation session (checkAll session providers) $ \case
       Right () -> pure ()
@@ -273,7 +296,12 @@ perform session = \case
       ( withContext session (Conversation.provider conversation) $ \context ->
           TakeTurn.run (chat context) (operator session) conversation text
       )
-      (session.post . App.TurnFinished)
+      $ \result -> do
+        case result of
+          Right (_, Completion {sessionId}) ->
+            recordSession session (Conversation.provider conversation) sessionId text
+          Left _ -> pure ()
+        session.post (App.TurnFinished result)
     pure True
   App.Respond response -> answer session response >> pure True
   App.Cancel -> cancel session >> pure True

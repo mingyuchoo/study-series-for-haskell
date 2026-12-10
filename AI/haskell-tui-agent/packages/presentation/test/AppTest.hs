@@ -141,6 +141,7 @@ tests =
                   , provider = Provider.Claude
                   , name = "Bash"
                   , status = ToolActivity.Completed
+                  , detail = Nothing
                   }
               ]
               finished.tools
@@ -448,7 +449,10 @@ tests =
         assertEqual "cycle 2 -> Tools" App.Tools toTools.focus
         assertEqual "cycle 3 -> Input" App.Input backToInput.focus
         assertEqual "clicking right pane focuses Tools" App.Tools clickedTools.focus
-        assertEqual "Tools scrolls independently" 2 scrolledTools.toolsScroll
+        assertEqual
+          "Tools cursor moves independently"
+          (filledTools.toolsCursor + 2)
+          scrolledTools.toolsCursor
         assertEqual "Transcript scroll untouched" 0 scrolledTools.scroll
         assertEqual "C-x 1 closes pane" App.ToolsHidden closedOne.toolsPane
         assertEqual "C-x 1 returns focus to Input" App.Input closedOne.focus
@@ -487,4 +491,190 @@ tests =
         [App.CopyClipboard "https://example.com/two_(2)"]
         clickActions
       assertEqual "click focuses transcript" App.Transcript clickedLink.focus
+  , testCase
+      "/new and /clear reset screen and tools pane, and /sessions lists recent sessions"
+      $ do
+        let (sent, _) = submit idle "hello"
+            completion = Completion {sessionId = "sess-1", text = "reply"}
+            conversation = Conversation.record sent.conversation "hello" completion
+            (answered, _) =
+              apply
+                sent
+                [ tool ToolActivity.Completed
+                , App.AgentEvent (Event.Text "reply")
+                , App.TurnFinished (Right (conversation, completion))
+                , App.Finished
+                ]
+            (cleared, clearActions) = submit answered "/clear"
+            (fresh, newActions) = submit answered "/new"
+            (listed, listActions) = submit answered "/sessions"
+            entriesList =
+              [ App.SessionEntry
+                  { id = "sess-1"
+                  , time = "2026-12-10T05:30:00Z"
+                  , cwd = "/work"
+                  , preview = "hello"
+                  }
+              , App.SessionEntry
+                  { id = "sess-0"
+                  , time = "2026-12-10T04:15:00Z"
+                  , cwd = "/work"
+                  , preview = "earlier"
+                  }
+              ]
+            (shownSessions, _) =
+              apply listed [App.SessionsLoaded Provider.Claude (Right entriesList)]
+            (emptySessions, _) =
+              apply listed [App.SessionsLoaded Provider.Claude (Right [])]
+            (staleSessions, _) =
+              apply listed [App.SessionsLoaded Provider.Codex (Right entriesList)]
+        assertEqual "/clear runs no actions" [] clearActions
+        assertEqual
+          "/clear keeps session"
+          (Just "sess-1")
+          (Conversation.sessionId cleared.conversation)
+        assertEqual "/clear clears tools" [] cleared.tools
+        assertEqual "/clear hides tools pane" App.ToolsAutoHidden cleared.toolsPane
+        assertEqual
+          "/clear leaves only notice"
+          [Transcript.Notice "Cleared the screen (session sess-1)."]
+          (App.entries cleared)
+        assertEqual "/new runs no actions" [] newActions
+        assertEqual "/new drops session" Nothing (Conversation.sessionId fresh.conversation)
+        assertEqual "/new clears tools" [] fresh.tools
+        assertEqual "/new hides tools pane" App.ToolsAutoHidden fresh.toolsPane
+        assertEqual
+          "/new leaves only notice"
+          [Transcript.Notice "Started a new session."]
+          (App.entries fresh)
+        assertEqual "/sessions requests load" [App.ListSessions Provider.Claude] listActions
+        assertBool
+          "marks current session with *"
+          ( Transcript.SessionItem
+              { sessionId = "sess-1"
+              , current = True
+              , label = "* sess-1  2026-12-10 05:30  hello"
+              }
+              `elem` App.entries shownSessions
+          )
+        assertBool
+          "lists other session"
+          ( Transcript.SessionItem
+              { sessionId = "sess-0"
+              , current = False
+              , label = "  sess-0  2026-12-10 04:15  earlier"
+              }
+              `elem` App.entries shownSessions
+          )
+        assertEqual
+          "empty sessions notice"
+          (Just (Transcript.Notice "No saved sessions for Claude yet."))
+          (newest emptySessions)
+        assertEqual
+          "ignores other provider sessions"
+          (App.entries listed)
+          (App.entries staleSessions)
+  , testCase "C-SPC region copy, Tab code/reply fold, c code copy, and Tools expand/copy work" $ do
+      let codeReply =
+            Text.intercalate
+              "\n"
+              [ "Intro line"
+              , "```haskell"
+              , "f x = x + 1"
+              , "g y = y * 2"
+              , "```"
+              , "Outro line"
+              ]
+          (sent, _) = submit idle "explain"
+          (answered, _) =
+            apply
+              sent
+              [ tool ToolActivity.Running
+              , App.Asked bashRequest
+              , App.Armed 1
+              , yes
+              , tool ToolActivity.Completed
+              , App.AgentEvent (Event.Text codeReply)
+              , App.Finished
+              ]
+          (inTranscript, _) = apply answered [ctrl 'x', App.Key (KChar 'o') []]
+          (marked, _) = apply inTranscript [ctrl ' ', ctrl 'p', ctrl 'p']
+          (copiedRegion, regionActions) = apply marked [meta 'w']
+          (reMarked, _) = apply copiedRegion [ctrl ' ']
+          (clearedMark, _) = apply reMarked [ctrl 'g']
+          (onCode, _) = apply clearedMark [ctrl 'p']
+          (copiedCode, codeActions) = apply onCode [App.Key (KChar 'c') []]
+          (foldedCode, _) = apply copiedCode [App.Key (KChar '\t') []]
+          (copiedFoldedCode, foldedCodeActions) = apply foldedCode [App.Key (KChar 'c') []]
+          (unfoldedCode, _) = apply copiedFoldedCode [App.Key (KChar '\t') []]
+          (inTools, _) = apply unfoldedCode [ctrl 'x', App.Key (KChar 'o') []]
+          (expandedTool, _) = apply inTools [App.Key (KChar '\t') []]
+          (_, toolCopyActions) = apply expandedTool [meta 'w']
+      assertEqual "region copy clears mark" Nothing copiedRegion.transcriptMark
+      assertEqual "region copy emits 1 clipboard action" 1 (length regionActions)
+      assertEqual "C-g clears mark while staying in Transcript" App.Transcript clearedMark.focus
+      assertEqual "C-g cleared mark" Nothing clearedMark.transcriptMark
+      assertEqual
+        "c copies unwrapped code block"
+        [App.CopyClipboard "f x = x + 1\ng y = y * 2"]
+        codeActions
+      assertBool
+        "Tab folds code block reducing total rows"
+        (Layout.total foldedCode.transcript < Layout.total answered.transcript)
+      assertEqual
+        "c still copies code while folded"
+        [App.CopyClipboard "f x = x + 1\ng y = y * 2"]
+        foldedCodeActions
+      assertEqual
+        "Tab expands code block back to original height"
+        (Layout.total answered.transcript)
+        (Layout.total unfoldedCode.transcript)
+      assertEqual "in Tools pane" App.Tools inTools.focus
+      assertBool "Tab expands selected tool details" (not (null expandedTool.expandedTools))
+      assertEqual "M-w in Tools copies line" 1 (length toolCopyActions)
+  , testCase "C-r reverse history search, /history Enter recall, and /sessions Enter resume" $ do
+      let (loaded, _) =
+            apply
+              idle
+              [App.HistoryLoaded Provider.Claude ["fix parser bug", "add table support", "fix tests"]]
+          (searching, _) = apply loaded ([ctrl 'r'] <> typed "fix")
+          (olderMatch, _) = apply searching [ctrl 'r']
+          (accepted, _) = apply olderMatch [enter]
+          (cancelled, _) = apply searching [ctrl 'g']
+          (listedHistory, _) = submit loaded "/history fix"
+          (histSelect, _) = apply listedHistory [ctrl 'x', App.Key (KChar 'o') []]
+          (recalledByEnter, _) = apply histSelect [enter]
+          (listedSessions, _) = submit idle "/sessions"
+          (withSessions, _) =
+            apply
+              listedSessions
+              [ App.SessionsLoaded
+                  Provider.Claude
+                  ( Right
+                      [ App.SessionEntry
+                          { id = "sess-42"
+                          , time = "2026-12-10T05:00:00Z"
+                          , cwd = "/work"
+                          , preview = "old chat"
+                          }
+                      ]
+                  )
+              ]
+          (resumedByEnter, _) =
+            apply withSessions [ctrl 'x', App.Key (KChar 'o') [], enter]
+      assertEqual "C-r matches newest fix" "fix parser bug" (Editor.contents searching.editor)
+      assertEqual "second C-r matches older fix" "fix tests" (Editor.contents olderMatch.editor)
+      assertEqual "Enter accepts search" Nothing accepted.search
+      assertEqual "Enter keeps matched text" "fix tests" (Editor.contents accepted.editor)
+      assertEqual "C-g restores original editor" "" (Editor.contents cancelled.editor)
+      assertEqual "Enter on /history item loads into input" App.Input recalledByEnter.focus
+      assertEqual
+        "loaded prompt from /history"
+        "fix tests"
+        (Editor.contents recalledByEnter.editor)
+      assertEqual
+        "Enter on /sessions item resumes session"
+        (Just "sess-42")
+        (Conversation.sessionId resumedByEnter.conversation)
+      assertEqual "returns to Input after session resume" App.Input resumedByEnter.focus
   ]

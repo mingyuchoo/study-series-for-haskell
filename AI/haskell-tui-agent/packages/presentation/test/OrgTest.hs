@@ -230,11 +230,7 @@ tests =
       assertEqual
         "src and quote blocks"
         [ FenceOpen {prefix = [], label = "haskell"}
-        , Wrapped
-            { firstPrefix = [Span Marker "│ "]
-            , nextPrefix = [Span Marker "│ "]
-            , content = [Span CodeBlock "x = 1"]
-            }
+        , CodeLine {prefix = [Span Marker "│ "], raw = "x = 1"}
         , FenceClose {prefix = []}
         , Omit
         , Wrapped

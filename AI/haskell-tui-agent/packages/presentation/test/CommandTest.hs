@@ -63,6 +63,10 @@ tests =
         , ("/status", Command.Status)
         , ("/models", Command.Models)
         , ("/new", Command.NewSession)
+        , ("/clear", Command.Clear)
+        , ("/sessions", Command.ListSessions)
+        , ("/history", Command.ShowHistory Nothing)
+        , ("/history haskell fold", Command.ShowHistory (Just "haskell fold"))
         , ("/resume abc", Command.Resume "abc")
         , ("/model", Command.SetModel Nothing)
         , ("/model  opus ", Command.SetModel (Just "opus"))
@@ -88,6 +92,8 @@ tests =
         , "/raw on"
         , "/tools on"
         , "/permission-mode plan"
+        , "/clear extra"
+        , "/sessions extra"
         ]
       $ \input -> assertBool (Text.unpack input) (isInvalid (Command.parse input))
   ]

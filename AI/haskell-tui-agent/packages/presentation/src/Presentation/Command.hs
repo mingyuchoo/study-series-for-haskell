@@ -25,6 +25,9 @@ data Command
   | Models
   | SwitchProvider Provider
   | NewSession
+  | Clear
+  | ListSessions
+  | ShowHistory (Maybe Text)
   | Resume Text
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
@@ -77,7 +80,20 @@ provider =
     }
 
 newSession :: Entry
-newSession = Entry {syntax = "/new", summary = "start a new session"}
+newSession = Entry {syntax = "/new", summary = "start a new session and clear the screen"}
+
+clear :: Entry
+clear = Entry {syntax = "/clear", summary = "clear the screen while keeping the session"}
+
+sessions :: Entry
+sessions = Entry {syntax = "/sessions", summary = "list recent sessions for the current provider"}
+
+history :: Entry
+history =
+  Entry
+    { syntax = "/history [query]"
+    , summary = "list earlier prompts (Enter in transcript to recall)"
+    }
 
 resume :: Entry
 resume = Entry {syntax = "/resume ID", summary = "continue an earlier session"}
@@ -134,7 +150,7 @@ sections =
   [ Section {title = "Account", entries = [login, loginDevice, logout, status]}
   , Section
       { title = "Provider and session"
-      , entries = [provider, newSession, resume, format, raw, tools]
+      , entries = [provider, newSession, clear, sessions, history, resume, format, raw, tools]
       }
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
@@ -163,6 +179,13 @@ parseCommand = \case
   ["/status"] -> Status
   ["/models"] -> Models
   ["/new"] -> NewSession
+  "/new" : _ -> usage newSession
+  ["/clear"] -> Clear
+  "/clear" : _ -> usage clear
+  ["/sessions"] -> ListSessions
+  "/sessions" : _ -> usage sessions
+  ["/history"] -> ShowHistory Nothing
+  "/history" : terms -> ShowHistory (Just (Text.unwords terms))
   ["/resume", session] -> Resume session
   "/resume" : _ -> usage resume
   ["/model"] -> SetModel Nothing
@@ -228,16 +251,18 @@ help =
   ["Type a message and press Enter to send it to the agent."]
     <> concatMap sectionLines sections
     <> [ "Keys (Emacs-style):"
-       , "  C-x o / Tab       switch focus across input, transcript, and tools (or click)"
+       , "  C-x o / S-Tab     switch focus across input, transcript, and tools (or click)"
+       , "  Tab               enter transcript (from input); fold/expand block or tool"
        , "  C-x t / C-x 1     toggle or close the right-side tool activity pane"
        , "  C-x C-c           quit"
-       , "  C-g               cancel prefix / return to input / clear input"
+       , "  C-g               cancel prefix/search/mark / return to input / clear input"
        , "  C-c               cancel the running operation (quit when idle)"
-       , "  M-v / C-v         scroll transcript up / down a page (also PgUp/PgDn, wheel)"
-       , "  M-< / M->         jump to top / bottom of transcript"
-       , "  C-p / C-n         move line in transcript/tools; recall history in input"
-       , "  Enter / M-w       copy link URL on selected line in transcript (or click link)"
-       , "  M-p / M-n / ↑/↓   recall earlier input (in input focus)"
+       , "  M-v / C-v         scroll pane up / down a page (also PgUp/PgDn, wheel)"
+       , "  M-< / M->         jump to top / bottom of active pane"
+       , "  C-p / C-n         move line cursor in transcript/tools; recall history in input"
+       , "  C-SPC / M-w / c   set region mark, copy region/line/URL, or copy code block"
+       , "  Enter             copy URL / recall history / resume session in transcript"
+       , "  C-r / M-p / M-n   reverse search or recall earlier input (in input focus)"
        , "  C-a/e C-b/f M-b/f move start/end, char, or word in input"
        , "  C-k/u/w M-d C-y   kill to end/start/word, forward word, and yank"
        , "  C-t / C-h / C-d   transpose chars, backspace, delete char (or quit if empty)"

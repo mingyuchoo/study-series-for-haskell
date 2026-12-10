@@ -118,4 +118,15 @@ tests =
             _ -> False
       assertBool "append" (unavailable written)
       assertEqual "a directory is not a history" (Right []) loaded
+  , testCase "recent sessions deduplicate across history and sessions files newest first" $ do
+      profile <- Support.profile "history-sessions"
+      _ <- History.append profile "/work" Nothing "no session yet"
+      _ <- History.append profile "/work" (Just "s1") "from history"
+      _ <- History.recordSession profile "/work" "s2" "second\nsession"
+      _ <- History.recordSession profile "/work" "s1" "latest on s1"
+      loaded <- History.recentSessions profile
+      assertEqual
+        "session ids and previews"
+        (Right [("s1", "latest on s1"), ("s2", "second session")])
+        (fmap (map (\info -> (info.id, info.preview))) loaded)
   ]

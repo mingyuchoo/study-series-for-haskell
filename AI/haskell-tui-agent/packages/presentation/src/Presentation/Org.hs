@@ -127,12 +127,7 @@ stepRendered state line = case state of
     | otherwise -> (Prose, [renderProseBlock line])
 
 codeBody :: Text -> Block
-codeBody line =
-  Wrapped
-    { firstPrefix = [Span Marker "│ "]
-    , nextPrefix = [Span Marker "│ "]
-    , content = spans CodeBlock line
-    }
+codeBody line = CodeLine {prefix = [Span Marker "│ "], raw = line}
 
 quoteBody :: Text -> Block
 quoteBody line =

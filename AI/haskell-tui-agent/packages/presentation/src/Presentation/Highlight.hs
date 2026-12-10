@@ -103,6 +103,10 @@ data Block
       { prefix :: [Span]
       , label :: Text
       }
+  | CodeLine
+      { prefix :: [Span]
+      , raw :: Text
+      }
   | FenceClose
       { prefix :: [Span]
       }
@@ -143,6 +147,7 @@ prefixBlock lead = \case
       }
   RuleLine {prefix, style} -> RuleLine {prefix = merge (lead <> prefix), style}
   FenceOpen {prefix, label} -> FenceOpen {prefix = merge (lead <> prefix), label}
+  CodeLine {prefix, raw} -> CodeLine {prefix = merge (lead <> prefix), raw}
   FenceClose {prefix} -> FenceClose {prefix = merge (lead <> prefix)}
   other -> other
 

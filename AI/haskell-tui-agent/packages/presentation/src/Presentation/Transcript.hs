@@ -1,6 +1,7 @@
 module Presentation.Transcript
   ( Entry (..)
   , Segment (..)
+  , LineTag (..)
   , Line (..)
   , Tail
   , lineText
@@ -21,9 +22,14 @@ module Presentation.Transcript
   , entryLayout
   , entryLayoutWith
   , continueAssistant
+  , applyCodeFolds
+  , collapsedAssistant
+  , codeBlockAround
   ) where
 
 import Chat.ReplyFormat (ReplyFormat)
+import Data.IntSet (IntSet)
+import Data.IntSet qualified as IntSet
 import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -54,6 +60,8 @@ data Entry
   | Tool {id :: Text, line :: Text}
   | Notice Text
   | Failure Text
+  | HistoryItem {index :: Int, prompt :: Text}
+  | SessionItem {sessionId :: Text, current :: Bool, label :: Text}
   deriving stock (Eq, Show)
 
 data Segment = Segment
@@ -63,8 +71,21 @@ data Segment = Segment
   }
   deriving stock (Eq, Show)
 
-newtype Line = Line
+data LineTag
+  = PlainLine
+  | HistoryLine Text
+  | SessionLine Text
+  | CodeOpen {label :: Text}
+  | CodeBodyFirst
+  | CodeBodyCont
+  | CodeClose
+  | CodeFolded {blockIndex :: Int, codeText :: Text}
+  | CollapsedBlock
+  deriving stock (Eq, Show)
+
+data Line = Line
   { segments :: [Segment]
+  , tag :: LineTag
   }
   deriving stock (Eq, Show)
 
@@ -72,6 +93,7 @@ data FastTail = FastTail
   { prefix :: [Segment]
   , attr :: Attr
   , content :: Text
+  , tag :: LineTag
   }
   deriving stock (Eq, Show)
 
@@ -83,6 +105,9 @@ data Tail = Tail
   , final :: Maybe FastTail
   }
   deriving stock (Eq, Show)
+
+plainLine :: [Segment] -> Line
+plainLine segments = Line {segments, tag = PlainLine}
 
 lineText :: Line -> Text
 lineText line = Text.concat (map (.text) line.segments)
@@ -119,30 +144,36 @@ cut segments (from, to) =
   where
     offsets = scanl (\total segment -> total + Unsafe.lengthWord8 segment.text) 0 segments
 
-layoutPrefixed :: Int -> [Segment] -> [Segment] -> [Segment] -> [Line]
-layoutPrefixed width firstPrefix nextPrefix segments =
-  zipWith row (firstPrefix : repeat nextPrefix) ranges
+layoutPrefixedTagged
+  :: LineTag -> LineTag -> Int -> [Segment] -> [Segment] -> [Segment] -> [Line]
+layoutPrefixedTagged firstTag nextTag width firstPrefix nextPrefix segments =
+  zipWith3 row (firstTag : repeat nextTag) (firstPrefix : repeat nextPrefix) ranges
   where
     leadWidth = segmentsWidth firstPrefix
     ranges = wrapRanges (width - leadWidth) (Text.concat (map (.text) segments))
-    row lead range = Line (lead <> cut segments range)
+    row tag lead range = Line {segments = lead <> cut segments range, tag}
 
-layoutSegments :: Int -> Text -> Attr -> [Segment] -> [Line]
-layoutSegments width prefix attr = layoutPrefixed width firstLead nextLead
+layoutPrefixed :: Int -> [Segment] -> [Segment] -> [Segment] -> [Line]
+layoutPrefixed = layoutPrefixedTagged PlainLine PlainLine
+
+wrapWithTag :: LineTag -> Int -> Text -> Attr -> Text -> [Line]
+wrapWithTag tag width prefix attr text =
+  concatMap
+    (layoutPrefixedTagged tag tag width firstLead nextLead . pure . plainSegment attr)
+    (sanitize text)
   where
     indent = Text.replicate (textWidth prefix) " "
     firstLead = [plainSegment attr prefix | not (Text.null prefix)]
     nextLead = [plainSegment attr indent | not (Text.null indent)]
 
 wrap :: Int -> Text -> Attr -> Text -> [Line]
-wrap width prefix attr text =
-  concatMap (layoutSegments width prefix attr . pure . plainSegment attr) (sanitize text)
+wrap = wrapWithTag PlainLine
 
 plainSegment :: Attr -> Text -> Segment
 plainSegment attr text = Segment {attr, text, url = Nothing}
 
 blank :: Line
-blank = Line []
+blank = plainLine []
 
 foreground :: Attributes.Color -> Attr
 foreground = Attributes.withForeColor Attributes.defAttr
@@ -220,22 +251,33 @@ renderBlock width = \case
   Highlight.RuleLine {prefix, style} ->
     let prefixSegs = toSegments prefix
         room = max 1 (width - segmentsWidth prefixSegs)
-     in [Line (prefixSegs <> [plainSegment (styleAttr style) (Text.replicate room "─")])]
+     in [plainLine (prefixSegs <> [plainSegment (styleAttr style) (Text.replicate room "─")])]
   Highlight.FenceOpen {prefix, label} ->
     let prefixSegs = toSegments prefix
         room = max 1 (width - segmentsWidth prefixSegs)
         borderAttr = styleAttr Highlight.Marker
         langAttr = styleAttr Highlight.CodeLang
-     in [Line (prefixSegs <> fenceOpenSegments borderAttr langAttr room label)]
+     in [ Line
+            { segments = prefixSegs <> fenceOpenSegments borderAttr langAttr room label
+            , tag = CodeOpen {label}
+            }
+        ]
+  Highlight.CodeLine {prefix, raw} ->
+    let prefixSegs = toSegments prefix
+        codeSegs = toSegments (Highlight.spans Highlight.CodeBlock raw)
+     in layoutPrefixedTagged CodeBodyFirst CodeBodyCont width prefixSegs prefixSegs codeSegs
   Highlight.FenceClose {prefix} ->
     let prefixSegs = toSegments prefix
         room = max 1 (width - segmentsWidth prefixSegs)
         borderAttr = styleAttr Highlight.Marker
      in [ Line
-            (prefixSegs <> [plainSegment borderAttr ("└" <> Text.replicate (room - 1) "─")])
+            { segments =
+                prefixSegs <> [plainSegment borderAttr ("└" <> Text.replicate (room - 1) "─")]
+            , tag = CodeClose
+            }
         ]
   Highlight.TableBlock table ->
-    [Line (toSegments row) | row <- Table.render width table]
+    [plainLine (toSegments row) | row <- Table.render width table]
 
 fenceOpenSegments :: Attr -> Attr -> Int -> Text -> [Segment]
 fenceOpenSegments borderAttr langAttr room label
@@ -254,12 +296,13 @@ lastLine = foldr (\line later -> Just (fromMaybe line later)) Nothing
 
 fastFromLast :: [Segment] -> Attr -> [Line] -> Maybe FastTail
 fastFromLast prefix attr rendered = case lastLine rendered of
-  Just (Line segs) ->
+  Just Line {segments, tag} ->
     Just
       FastTail
         { prefix
         , attr
-        , content = Text.concat (map (.text) (drop (length prefix) segs))
+        , content = Text.concat (map (.text) (drop (length prefix) segments))
+        , tag
         }
   Nothing -> Nothing
 
@@ -274,10 +317,14 @@ fastTailOf
 fastTailOf anchorState pendingSources lastSource lastBlocks flushedBlocks rendered
   | null pendingSources
   , null flushedBlocks
-  , Unsafe.lengthWord8 (expandLine lastSource) > Highlight.maxHighlightBytes
-  , [Highlight.Wrapped {firstPrefix, nextPrefix}] <- lastBlocks
-  , firstPrefix == nextPrefix =
-      fastFromLast (toSegments nextPrefix) (styleAttr (Syntax.baseStyle anchorState)) rendered
+  , Unsafe.lengthWord8 (expandLine lastSource) > Highlight.maxHighlightBytes =
+      case lastBlocks of
+        [Highlight.Wrapped {firstPrefix, nextPrefix}]
+          | firstPrefix == nextPrefix ->
+              fastFromLast (toSegments nextPrefix) (styleAttr (Syntax.baseStyle anchorState)) rendered
+        [Highlight.CodeLine {prefix}] ->
+          fastFromLast (toSegments prefix) (styleAttr (Syntax.baseStyle anchorState)) rendered
+        _ -> Nothing
   | otherwise = Nothing
 
 assistant :: Int -> Syntax.Mode -> Syntax.State -> Text -> ([Line], Tail)
@@ -337,11 +384,11 @@ assistant width mode initial text =
 
 roleDivider :: Int -> Text -> Attr -> Attr -> Line
 roleDivider width label labelAttr ruleAttr
-  | width <= 4 = Line [plainSegment labelAttr (fitRight label width)]
+  | width <= 4 = plainLine [plainSegment labelAttr (fitRight label width)]
   | otherwise =
       let shown = fitRight label (width - 4)
           trail = max 0 (width - 4 - textWidth shown)
-       in Line
+       in plainLine
             [ plainSegment ruleAttr "── "
             , plainSegment labelAttr shown
             , plainSegment ruleAttr (" " <> Text.replicate trail "─")
@@ -370,6 +417,108 @@ assistantHeader width = \case
         (foreground Attributes.brightBlack)
     ]
 
+collapsedAssistant :: Int -> Maybe Provider -> Int -> [Line]
+collapsedAssistant width speaker bodyLines =
+  [ blank
+  , Line
+      { segments =
+          [ plainSegment (styled Attributes.brightCyan Attributes.bold) "▸ "
+          , plainSegment (styled Attributes.brightGreen Attributes.bold) label
+          , plainSegment
+              (foreground Attributes.brightBlack)
+              (" " <> Text.replicate trail "─")
+          ]
+      , tag = CollapsedBlock
+      }
+  ]
+  where
+    who = maybe "Assistant" Provider.displayName speaker
+    summary =
+      who <> " · " <> Text.pack (show bodyLines) <> " lines folded (Tab: expand · c: copy)"
+    label = fitRight summary (max 1 (width - 3))
+    trail = max 0 (width - 3 - textWidth label)
+
+stripCodeBar :: Text -> Text
+stripCodeBar text = fromMaybe text (Text.stripPrefix "│ " text)
+
+extractLogicalCode :: [Line] -> [Text]
+extractLogicalCode = reverse . foldl stepLine []
+  where
+    stepLine acc line = case line.tag of
+      CodeBodyFirst -> stripCodeBar (lineText line) : acc
+      CodeBodyCont -> case acc of
+        latest : earlier -> (latest <> stripCodeBar (lineText line)) : earlier
+        [] -> [stripCodeBar (lineText line)]
+      _ -> acc
+
+foldedCodeLine :: Int -> Int -> Text -> [Text] -> Line
+foldedCodeLine width blockIndex label logicalLines =
+  Line
+    { segments =
+        [ plainSegment (styled Attributes.brightCyan Attributes.bold) "▸ "
+        , plainSegment (foreground Attributes.brightBlack) "┌─ "
+        , plainSegment (styleAttr Highlight.CodeLang) shown
+        , plainSegment (foreground Attributes.brightBlack) (" " <> Text.replicate trail "─")
+        ]
+    , tag = CodeFolded {blockIndex, codeText = Text.intercalate "\n" logicalLines}
+    }
+  where
+    lang
+      | Text.null label = "code"
+      | otherwise = label
+    summary =
+      lang
+        <> " · "
+        <> Text.pack (show (length logicalLines))
+        <> " lines (Tab: expand · c: copy)"
+    shown = fitRight summary (max 1 (width - 6))
+    trail = max 0 (width - 6 - textWidth shown)
+
+isCodeBodyTag :: LineTag -> Bool
+isCodeBodyTag = \case
+  CodeBodyFirst -> True
+  CodeBodyCont -> True
+  _ -> False
+
+splitCodeBlock :: [Line] -> ([Line], [Line])
+splitCodeBlock items = case rest of
+  closer@Line {tag = CodeClose} : after -> (body <> [closer], after)
+  _ -> (body, rest)
+  where
+    (body, rest) = span (isCodeBodyTag . (.tag)) items
+
+applyCodeFolds :: Int -> IntSet -> [Line] -> [Line]
+applyCodeFolds width folded = go 0
+  where
+    go _ [] = []
+    go blockIndex (line : rest) = case line.tag of
+      CodeOpen {label} ->
+        let (inside, after) = splitCodeBlock rest
+            logical = extractLogicalCode inside
+            emitted
+              | IntSet.member blockIndex folded =
+                  [foldedCodeLine width blockIndex label logical]
+              | otherwise = line : inside
+         in emitted <> go (blockIndex + 1) after
+      _ -> line : go blockIndex rest
+
+codeBlockAround :: Int -> [Line] -> Maybe (Int, Int, Text)
+codeBlockAround targetIndex = go 0 0
+  where
+    go _ _ [] = Nothing
+    go pos blockIndex (line : rest) = case line.tag of
+      CodeFolded {blockIndex = foldedIdx, codeText}
+        | pos == targetIndex -> Just (foldedIdx, pos, codeText)
+        | otherwise -> go (pos + 1) (blockIndex + 1) rest
+      CodeOpen {} ->
+        let (inside, after) = splitCodeBlock rest
+            blockLen = 1 + length inside
+            endPos = pos + blockLen
+         in case targetIndex >= pos && targetIndex < endPos of
+              True -> Just (blockIndex, pos, Text.intercalate "\n" (extractLogicalCode inside))
+              False -> go endPos (blockIndex + 1) after
+      _ -> go (pos + 1) blockIndex rest
+
 entryLayoutWith :: Syntax.Mode -> Int -> Entry -> ([Line], Maybe Tail)
 entryLayoutWith mode width = \case
   User text -> (userLines width text, Nothing)
@@ -379,6 +528,17 @@ entryLayoutWith mode width = \case
   Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)
+  HistoryItem {index, prompt} ->
+    let prefix = "  [" <> Text.pack (show index) <> "] "
+        preview = Text.map (\c -> case c of '\n' -> ' '; '\r' -> ' '; '\t' -> ' '; _ -> c) prompt
+     in ( wrapWithTag (HistoryLine prompt) width prefix (foreground Attributes.cyan) preview
+        , Nothing
+        )
+  SessionItem {sessionId, current, label} ->
+    let attr
+          | current = styled Attributes.brightGreen Attributes.bold
+          | otherwise = foreground Attributes.yellow
+     in (wrapWithTag (SessionLine sessionId) width "" attr label, Nothing)
 
 entryLayout :: Int -> Entry -> ([Line], Maybe Tail)
 entryLayout = entryLayoutWith Syntax.Rendered
@@ -411,10 +571,15 @@ count = countWith Syntax.Rendered
 
 continueAssistant :: Int -> Tail -> Text -> (Int, [Line], Tail)
 continueAssistant width tail_ delta = case tail_.final of
-  Just FastTail {prefix, attr, content}
+  Just FastTail {prefix, attr, content, tag}
     | not (Text.any (== '\n') delta) ->
-        let rendered =
-              layoutPrefixed
+        let nextTag = case tag of
+              CodeBodyFirst -> CodeBodyCont
+              other -> other
+            rendered =
+              layoutPrefixedTagged
+                tag
+                nextTag
                 width
                 prefix
                 prefix

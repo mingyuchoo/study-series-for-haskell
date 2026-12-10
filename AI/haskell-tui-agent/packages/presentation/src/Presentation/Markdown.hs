@@ -137,12 +137,7 @@ stepRendered state line = case state of
     | otherwise -> (Prose, [renderBlock Plain line])
 
 codeBody :: Text -> Block
-codeBody line =
-  Wrapped
-    { firstPrefix = [Span Marker "│ "]
-    , nextPrefix = [Span Marker "│ "]
-    , content = spans CodeBlock line
-    }
+codeBody line = CodeLine {prefix = [Span Marker "│ "], raw = line}
 
 makeTable :: [Alignment] -> [[Span]] -> [[[Span]]] -> Block
 makeTable alignments header revBody =

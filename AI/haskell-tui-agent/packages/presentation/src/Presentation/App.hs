@@ -7,6 +7,9 @@ module Presentation.App
   , Prefix (..)
   , ToolsPane (..)
   , ToolRecord (..)
+  , ToolLine (..)
+  , Search (..)
+  , SessionEntry (..)
   , Phase (..)
   , Reply (..)
   , Model (..)
@@ -27,6 +30,7 @@ module Presentation.App
   , toolsLines
   , runningToolCount
   , selectedLine
+  , searchMatch
   ) where
 
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
@@ -43,7 +47,9 @@ import Chat.ReplyFormat (ReplyFormat)
 import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Char (isControl)
 import Data.Foldable (find)
-import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Graphics.Vty.Input.Events (Key (..), Modifier (MAlt, MCtrl, MMeta, MShift))
@@ -122,6 +128,29 @@ data ToolRecord = ToolRecord
   , provider :: Provider
   , name :: Text
   , status :: ToolActivity.Status
+  , detail :: Maybe Text
+  }
+  deriving stock (Eq, Show)
+
+data ToolLine = ToolLine
+  { status :: Maybe ToolActivity.Status
+  , toolId :: Maybe Text
+  , text :: Text
+  }
+  deriving stock (Eq, Show)
+
+data Search = Search
+  { query :: Text
+  , index :: Int
+  , original :: Editor
+  }
+  deriving stock (Eq, Show)
+
+data SessionEntry = SessionEntry
+  { id :: Text
+  , time :: Text
+  , cwd :: Text
+  , preview :: Text
   }
   deriving stock (Eq, Show)
 
@@ -144,9 +173,12 @@ data Model = Model
   , tools :: [ToolRecord]
   , toolsPane :: ToolsPane
   , toolsScroll :: Int
+  , toolsCursor :: Int
+  , expandedTools :: Set Text
   , turns :: Int
   , editor :: Editor
   , killRing :: Text
+  , search :: Maybe Search
   , focus :: Focus
   , prefix :: Prefix
   , history :: [Text]
@@ -155,6 +187,7 @@ data Model = Model
   , asks :: Int
   , scroll :: Int
   , transcriptCursor :: Int
+  , transcriptMark :: Maybe Int
   , clipboardStatus :: Maybe Text
   , size :: (Int, Int)
   }
@@ -166,6 +199,7 @@ data Message
   | Clicked Int Int
   | HistoryLoaded Provider [Text]
   | HistoryFailed Error
+  | SessionsLoaded Provider (Either Error [SessionEntry])
   | ClipboardFailed Text
   | Resized Int Int
   | AgentEvent Event
@@ -182,6 +216,7 @@ data Message
 data Action
   = CheckStatus [Provider]
   | LoadHistory Provider
+  | ListSessions Provider
   | SignIn Provider Bool
   | SignOut Provider
   | ListModels Provider
@@ -198,6 +233,9 @@ greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for command
 
 minSplitWidth :: Int
 minSplitWidth = 64
+
+maxHistoryShown :: Int
+maxHistoryShown = 20
 
 toolsPaneVisibleFor :: ToolsPane -> (Int, Int) -> Bool
 toolsPaneVisibleFor pane (columns, _) = pane == ToolsShown && max 10 columns >= minSplitWidth
@@ -251,9 +289,12 @@ start provider layoutMap size =
       , tools = []
       , toolsPane = ToolsAutoHidden
       , toolsScroll = 0
+      , toolsCursor = 0
+      , expandedTools = Set.empty
       , turns = 0
       , editor = Editor.empty
       , killRing = Text.empty
+      , search = Nothing
       , focus = Input
       , prefix = NoPrefix
       , history = []
@@ -262,6 +303,7 @@ start provider layoutMap size =
       , asks = 0
       , scroll = 0
       , transcriptCursor = 0
+      , transcriptMark = Nothing
       , clipboardStatus = Nothing
       , size
       }
@@ -359,18 +401,20 @@ withTranscript model next =
     { transcript = next
     , scroll = adjustedScroll
     , transcriptCursor = adjustedCursor
+    , transcriptMark = adjustedMark
     }
   where
     delta = Layout.total next - Layout.total model.transcript
     limit = max 0 (Layout.total next - transcriptHeight model)
     maxCursor = max 0 (Layout.total next - 1)
+    shift index = max 0 (min maxCursor (index + delta))
     adjustedScroll
       | model.scroll > 0 = max 0 (min limit (model.scroll + delta))
       | otherwise = 0
     adjustedCursor
-      | model.scroll > 0 || model.focus == Transcript =
-          max 0 (min maxCursor (model.transcriptCursor + delta))
+      | model.scroll > 0 || model.focus == Transcript = shift model.transcriptCursor
       | otherwise = 0
+    adjustedMark = shift <$> model.transcriptMark
 
 push :: Model -> Transcript.Entry -> Model
 push model entry =
@@ -519,10 +563,69 @@ runsOperation = \case
   Command.ShowHelp -> False
   Command.ToggleRaw -> False
   Command.ToggleTools -> False
+  Command.ListSessions -> False
+  Command.ShowHistory _ -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
   _ -> True
+
+clearScreen :: Model -> Text -> Model
+clearScreen model banner =
+  model
+    { transcript =
+        Layout.push
+          ( Layout.emptyWith
+              (Layout.mode model.transcript)
+              (layoutWidthFor ToolsAutoHidden model.size)
+          )
+          (Transcript.Notice banner)
+    , reply = Silent
+    , names = ToolNames.empty
+    , tools = []
+    , toolsPane = ToolsAutoHidden
+    , toolsScroll = 0
+    , toolsCursor = 0
+    , expandedTools = Set.empty
+    , turns = 0
+    , focus = Input
+    , prefix = NoPrefix
+    , search = Nothing
+    , scroll = 0
+    , transcriptCursor = 0
+    , transcriptMark = Nothing
+    , clipboardStatus = Nothing
+    }
+
+clearBanner :: Model -> Text
+clearBanner model = case Conversation.sessionId model.conversation of
+  Just sid -> "Cleared the screen (session " <> sid <> ")."
+  Nothing -> "Cleared the screen."
+
+matchingHistory :: Maybe Text -> [Text] -> [Text]
+matchingHistory filterText items = case filterText of
+  Nothing -> items
+  Just raw
+    | Text.null needle -> items
+    | otherwise -> [item | item <- items, needle `Text.isInfixOf` Text.toLower item]
+    where
+      needle = Text.toLower (Text.strip raw)
+
+showHistory :: Model -> Maybe Text -> Model
+showHistory model filterText = case shown of
+  [] -> notice model emptyMessage
+  items ->
+    pushAll
+      model
+      ( Transcript.Notice
+          "Recent prompts (C-x o to select, Enter to load into input, M-w to copy):"
+          : [Transcript.HistoryItem {index, prompt} | (index, prompt) <- zip [1 ..] items]
+      )
+  where
+    shown = take maxHistoryShown (matchingHistory filterText model.history)
+    emptyMessage = case filterText of
+      Just query -> "No matching prompts for " <> query <> "."
+      Nothing -> "No prompt history yet."
 
 execute :: Model -> Command -> (Model, [Action])
 execute model command
@@ -544,11 +647,14 @@ execute model command
       Command.Models -> begin model "Listing models" [ListModels model.provider]
       Command.SwitchProvider provider -> switchProvider model provider
       Command.NewSession ->
-        ( notice
+        ( clearScreen
             model {conversation = Conversation.reset model.conversation}
             "Started a new session."
         , []
         )
+      Command.Clear -> (clearScreen model (clearBanner model), [])
+      Command.ListSessions -> (model, [ListSessions model.provider])
+      Command.ShowHistory query -> (showHistory model query, [])
       Command.Resume session ->
         ( notice
             model {conversation = Conversation.start (Just session) model.provider (options model)}
@@ -589,6 +695,7 @@ submit model =
     model
       { editor = Editor.empty
       , recall = Nothing
+      , search = Nothing
       , scroll = 0
       , history
       }
@@ -614,6 +721,61 @@ recall model step = case target of
         | index + step < 0 -> Nothing
         | otherwise -> Just (min (index + step) (length model.history - 1))
 
+searchMatches :: Text -> [Text] -> [Text]
+searchMatches query = matchingHistory (Just query)
+
+searchMatch :: Model -> Maybe Text
+searchMatch model = do
+  current <- model.search
+  let matches = searchMatches current.query model.history
+  listToMaybe (drop current.index matches)
+
+applySearch :: Model -> Search -> Model
+applySearch model current =
+  model
+    { search = Just clamped
+    , editor = maybe Editor.empty Editor.ofText matched
+    , recall = Nothing
+    }
+  where
+    matches = searchMatches current.query model.history
+    maxIndex = max 0 (length matches - 1)
+    clamped = current {index = max 0 (min maxIndex current.index)}
+    matched = listToMaybe (drop clamped.index matches)
+
+startSearch :: Model -> Model
+startSearch model =
+  applySearch model Search {query = Text.empty, index = 0, original = model.editor}
+
+searchKey :: Model -> Search -> Key -> [Modifier] -> (Model, [Action])
+searchKey model current pressed modifiers = case pressed of
+  KChar 'g' | isCtrl modifiers -> (cancelSearch, [])
+  KEsc -> (cancelSearch, [])
+  KChar 'c' | isCtrl modifiers -> (cancelSearch, [])
+  KChar 'r' | isCtrl modifiers -> (applySearch model current {index = current.index + 1}, [])
+  KChar 's' | isCtrl modifiers -> (applySearch model current {index = current.index - 1}, [])
+  KUp -> (applySearch model current {index = current.index + 1}, [])
+  KDown -> (applySearch model current {index = current.index - 1}, [])
+  KChar 'p' | isCtrl modifiers -> (applySearch model current {index = current.index + 1}, [])
+  KChar 'n' | isCtrl modifiers -> (applySearch model current {index = current.index - 1}, [])
+  KBS -> (applySearch model current {query = Text.dropEnd 1 current.query, index = 0}, [])
+  KChar 'h'
+    | isCtrl modifiers ->
+        (applySearch model current {query = Text.dropEnd 1 current.query, index = 0}, [])
+  KEnter -> (acceptSearch, [])
+  KChar '\t' -> (acceptSearch, [])
+  KLeft -> (acceptSearch, [])
+  KRight -> (acceptSearch, [])
+  KChar 'a' | isCtrl modifiers -> (change acceptSearch Editor.home, [])
+  KChar 'e' | isCtrl modifiers -> (change acceptSearch Editor.end, [])
+  KChar character
+    | null modifiers ->
+        (applySearch model current {query = Text.snoc current.query character, index = 0}, [])
+  _ -> (model, [])
+  where
+    cancelSearch = model {search = Nothing, editor = current.original}
+    acceptSearch = model {search = Nothing}
+
 transcriptHeight :: Model -> Int
 transcriptHeight model = max 1 (snd model.size - 3)
 
@@ -623,27 +785,41 @@ toolsBodyHeight model = max 1 (transcriptHeight model - 1)
 toolsContentWidth :: Model -> Int
 toolsContentWidth model = max 1 (toolsPaneWidth model - 2)
 
-toolsLines :: Int -> [ToolRecord] -> [(Maybe ToolActivity.Status, Text)]
-toolsLines width records
-  | null records = [(Nothing, "No tool activity yet.")]
+statusLabel :: ToolActivity.Status -> Text
+statusLabel = \case
+  ToolActivity.Pending -> "pending"
+  ToolActivity.Running -> "running"
+  ToolActivity.Completed -> "completed"
+  ToolActivity.Failed -> "failed"
+
+toolsLines :: Int -> Set Text -> [ToolRecord] -> [ToolLine]
+toolsLines width expanded records
+  | null records =
+      [ToolLine {status = Nothing, toolId = Nothing, text = "No tool activity yet."}]
   | otherwise = go Nothing (reverse records)
   where
     go _ [] = []
     go previousTurn (item : rest) =
-      header <> entryRows <> go (Just item.turn) rest
+      header <> entryRows <> detailRows <> go (Just item.turn) rest
       where
         header
           | previousTurn == Just item.turn = []
           | otherwise =
-              [(Nothing, "") | isJust previousTurn]
-                <> [
-                     ( Nothing
-                     , "Turn "
-                         <> Text.pack (show (max 1 item.turn))
-                         <> " · "
-                         <> Provider.displayName item.provider
-                     )
+              [ToolLine {status = Nothing, toolId = Nothing, text = ""} | isJust previousTurn]
+                <> [ ToolLine
+                       { status = Nothing
+                       , toolId = Nothing
+                       , text =
+                           "Turn "
+                             <> Text.pack (show (max 1 item.turn))
+                             <> " · "
+                             <> Provider.displayName item.provider
+                       }
                    ]
+        isExpanded = Set.member item.id expanded
+        caret
+          | isExpanded = "▾ "
+          | otherwise = "▸ "
         icon = case item.status of
           ToolActivity.Pending -> "◌ "
           ToolActivity.Running -> "◉ "
@@ -654,32 +830,113 @@ toolsLines width records
           ToolActivity.Running -> " (running)"
           ToolActivity.Completed -> ""
           ToolActivity.Failed -> " (failed)"
-        wrapped = Transcript.wrapPlain (max 1 (width - 2)) (item.name <> suffix)
+        wrapped = Transcript.wrapPlain (max 1 (width - 4)) (item.name <> suffix)
         entryRows = case wrapped of
-          [] -> [(Just item.status, icon <> item.name)]
+          [] ->
+            [ ToolLine
+                { status = Just item.status
+                , toolId = Just item.id
+                , text = caret <> icon <> item.name
+                }
+            ]
           first : more ->
-            (Just item.status, icon <> first)
-              : [(Just item.status, "  " <> line) | line <- more]
+            ToolLine {status = Just item.status, toolId = Just item.id, text = caret <> icon <> first}
+              : [ ToolLine {status = Just item.status, toolId = Just item.id, text = "    " <> line}
+                | line <- more
+                ]
+        detailRows
+          | not isExpanded = []
+          | otherwise =
+              concatMap
+                wrapDetail
+                ( ["status: " <> statusLabel item.status, "id: " <> item.id]
+                    <> ["input: " <> info | Just info <- [item.detail]]
+                )
+        wrapDetail info =
+          [ ToolLine {status = Nothing, toolId = Just item.id, text = "    " <> line}
+          | line <- Transcript.wrapPlain (max 1 (width - 4)) info
+          ]
+
+toolsDisplayLines :: Model -> [ToolLine]
+toolsDisplayLines model = toolsLines (toolsContentWidth model) model.expandedTools model.tools
 
 toolsTotal :: Model -> Int
-toolsTotal model = length (toolsLines (toolsContentWidth model) model.tools)
+toolsTotal = length . toolsDisplayLines
 
 toolsScrollLimit :: Model -> Int
 toolsScrollLimit model = max 0 (toolsTotal model - toolsBodyHeight model)
 
 clampToolsScroll :: Model -> Model
 clampToolsScroll model =
-  model {toolsScroll = max 0 (min (toolsScrollLimit model) model.toolsScroll)}
+  model
+    { toolsScroll = nextScroll
+    , toolsCursor = max nextScroll (min topVisible clampedCursor)
+    }
+  where
+    nextScroll = max 0 (min (toolsScrollLimit model) model.toolsScroll)
+    maxCursor = max 0 (toolsTotal model - 1)
+    topVisible = min maxCursor (nextScroll + toolsBodyHeight model - 1)
+    clampedCursor = max 0 (min maxCursor model.toolsCursor)
 
 scrollTools :: Model -> Int -> Model
 scrollTools model step =
-  model {toolsScroll = max 0 (min (toolsScrollLimit model) (model.toolsScroll + step))}
+  model
+    { toolsScroll = nextScroll
+    , toolsCursor = max nextScroll (min topVisible shiftedCursor)
+    }
+  where
+    nextScroll = max 0 (min (toolsScrollLimit model) (model.toolsScroll + step))
+    maxCursor = max 0 (toolsTotal model - 1)
+    topVisible = min maxCursor (nextScroll + toolsBodyHeight model - 1)
+    shiftedCursor = max 0 (min maxCursor (model.toolsCursor + step))
+
+moveToolsCursor :: Model -> Int -> Model
+moveToolsCursor model step =
+  model
+    { toolsCursor = nextCursor
+    , toolsScroll = nextScroll
+    }
+  where
+    height = toolsBodyHeight model
+    maxCursor = max 0 (toolsTotal model - 1)
+    nextCursor = max 0 (min maxCursor (model.toolsCursor + step))
+    nextScroll
+      | nextCursor >= model.toolsScroll + height =
+          min (toolsScrollLimit model) (nextCursor - height + 1)
+      | nextCursor < model.toolsScroll = nextCursor
+      | otherwise = model.toolsScroll
 
 scrollToolsToTop :: Model -> Model
-scrollToolsToTop model = model {toolsScroll = toolsScrollLimit model}
+scrollToolsToTop model =
+  model {toolsScroll = toolsScrollLimit model, toolsCursor = max 0 (toolsTotal model - 1)}
 
 scrollToolsToBottom :: Model -> Model
-scrollToolsToBottom model = model {toolsScroll = 0}
+scrollToolsToBottom model = model {toolsScroll = 0, toolsCursor = 0}
+
+selectedToolLine :: Model -> Maybe ToolLine
+selectedToolLine model = case drop index allRows of
+  found : _ | index >= 0 -> Just found
+  _ -> Nothing
+  where
+    allRows = toolsDisplayLines model
+    index = length allRows - 1 - model.toolsCursor
+
+toggleSelectedTool :: Model -> Model
+toggleSelectedTool model = case selectedToolLine model >>= (.toolId) of
+  Nothing -> model
+  Just tid ->
+    clampToolsScroll model {expandedTools = toggled tid model.expandedTools}
+  where
+    toggled tid current
+      | Set.member tid current = Set.delete tid current
+      | otherwise = Set.insert tid current
+
+copySelectedTool :: Model -> (Model, [Action])
+copySelectedTool model = case selectedToolLine model of
+  Nothing -> (model, [])
+  Just line ->
+    let trimmed = Text.strip line.text
+     in (model {clipboardStatus = Just ("Copied: " <> trimmed)}, [CopyClipboard trimmed])
 
 scrollLimit :: Model -> Int
 scrollLimit model = max 0 (Layout.total model.transcript - transcriptHeight model)
@@ -727,17 +984,60 @@ selectedLine model = case Layout.window model.transcript 1 model.transcriptCurso
   [line] -> Just line
   _ -> Nothing
 
+toggleTranscriptFold :: Model -> Model
+toggleTranscriptFold model = case Layout.toggleFoldAt model.transcript model.transcriptCursor of
+  Nothing -> model
+  Just (updated, nextCursor) ->
+    let height = transcriptHeight model
+        limit = max 0 (Layout.total updated - height)
+        nextScroll
+          | nextCursor >= model.scroll + height = min limit (nextCursor - height + 1)
+          | nextCursor < model.scroll = min limit nextCursor
+          | otherwise = min limit model.scroll
+     in model
+          { transcript = updated
+          , transcriptCursor = nextCursor
+          , transcriptMark = Nothing
+          , scroll = nextScroll
+          }
+
+copyCodeBlock :: Model -> (Model, [Action])
+copyCodeBlock model = case Layout.codeBlockAt model.transcript model.transcriptCursor of
+  Nothing -> (model, [])
+  Just code ->
+    let count = length (Text.lines code)
+        flash = "Copied code block (" <> Text.pack (show count) <> " lines)"
+     in (model {clipboardStatus = Just flash, transcriptMark = Nothing}, [CopyClipboard code])
+
+toggleMark :: Model -> Model
+toggleMark model = case model.transcriptMark of
+  Just mark
+    | mark == model.transcriptCursor ->
+        model {transcriptMark = Nothing, clipboardStatus = Just "Mark cleared"}
+  _ ->
+    model
+      { transcriptMark = Just model.transcriptCursor
+      , clipboardStatus = Just "Mark set (C-p/n to select, M-w to copy)"
+      }
+
 cycleFocus :: Model -> Model
 cycleFocus model = case model.focus of
   Input ->
     model
       { focus = Transcript
       , prefix = NoPrefix
+      , search = Nothing
       , transcriptCursor = clampedCursor
       }
   Transcript
-    | toolsPaneVisible model -> model {focus = Tools, prefix = NoPrefix}
-    | otherwise -> model {focus = Input, prefix = NoPrefix}
+    | toolsPaneVisible model ->
+        clampToolsScroll
+          model
+            { focus = Tools
+            , prefix = NoPrefix
+            , transcriptMark = Nothing
+            }
+    | otherwise -> model {focus = Input, prefix = NoPrefix, transcriptMark = Nothing}
   Tools -> model {focus = Input, prefix = NoPrefix}
   where
     maxCursor = max 0 (Layout.total model.transcript - 1)
@@ -855,7 +1155,7 @@ pasted model text = case dialog model of
   Just (Permission _) -> model
   _ ->
     change
-      model {focus = Input, prefix = NoPrefix}
+      model {focus = Input, prefix = NoPrefix, search = Nothing, transcriptMark = Nothing}
       (\current -> Text.foldl' Editor.insert current cleaned)
   where
     cleaned = Text.pack (mapMaybe pasteCharacter (Text.unpack text))
@@ -866,14 +1166,20 @@ interrupt model = case dialog model of
   Nothing
     | busy model -> (notice model "Cancelling…", [Cancel])
     | not (Editor.isEmpty model.editor) ->
-        (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix}, [])
+        (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix, search = Nothing}, [])
     | otherwise -> (model, [Quit])
 
 keyboardQuit :: Model -> (Model, [Action])
 keyboardQuit model = case dialog model of
   Just current -> cancelDialog model current
   Nothing
-    | model.focus /= Input -> (model {focus = Input, prefix = NoPrefix}, [])
+    | Just current <- model.search ->
+        (model {search = Nothing, editor = current.original, prefix = NoPrefix}, [])
+    | model.focus == Transcript
+    , isJust model.transcriptMark ->
+        (model {transcriptMark = Nothing, clipboardStatus = Just "Mark cleared"}, [])
+    | model.focus /= Input ->
+        (model {focus = Input, prefix = NoPrefix, transcriptMark = Nothing}, [])
     | not (Editor.isEmpty model.editor) ->
         (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix}, [])
     | otherwise -> (model {prefix = NoPrefix}, [])
@@ -906,20 +1212,56 @@ clicked model column row
   | row >= 1 && row <= transcriptHeight model
   , toolsPaneVisible model
   , column >= transcriptPaneWidth model =
-      (model {focus = Tools, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+      (clickTools model row, [])
   | row >= 1 && row <= transcriptHeight model = clickTranscript model column row
+  | row == snd model.size - 2
+  , not (toolsPaneVisible model)
+  , not (null model.tools) =
+      (toggleToolsPane model, [])
   | row >= snd model.size - 1 =
-      (model {focus = Input, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+      ( model
+          { focus = Input
+          , prefix = NoPrefix
+          , transcriptMark = Nothing
+          , clipboardStatus = Nothing
+          }
+      , []
+      )
   | otherwise = (model, [])
+
+clickTools :: Model -> Int -> Model
+clickTools model row =
+  model
+    { focus = Tools
+    , prefix = NoPrefix
+    , transcriptMark = Nothing
+    , clipboardStatus = Nothing
+    , toolsCursor = nextCursor
+    }
+  where
+    allRows = toolsDisplayLines model
+    total = length allRows
+    bodyRows = toolsBodyHeight model
+    wanted = bodyRows + model.toolsScroll
+    visible = take bodyRows (drop (max 0 (total - wanted)) allRows)
+    index = row - 2
+    nextCursor
+      | index >= 0 && index < length visible =
+          model.toolsScroll + (length visible - 1 - index)
+      | otherwise = model.toolsCursor
 
 clickTranscript :: Model -> Int -> Int -> (Model, [Action])
 clickTranscript model column row = case clickedLine of
-  Nothing -> (model {focus = Transcript, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+  Nothing ->
+    ( model {focus = Transcript, prefix = NoPrefix, search = Nothing, clipboardStatus = Nothing}
+    , []
+    )
   Just (cursorOffset, line) -> case Transcript.urlAtColumn column line of
     Just target ->
       ( model
           { focus = Transcript
           , prefix = NoPrefix
+          , search = Nothing
           , transcriptCursor = cursorOffset
           , clipboardStatus = Just ("Copied URL: " <> target)
           }
@@ -929,6 +1271,7 @@ clickTranscript model column row = case clickedLine of
       ( model
           { focus = Transcript
           , prefix = NoPrefix
+          , search = Nothing
           , transcriptCursor = cursorOffset
           , clipboardStatus = Nothing
           }
@@ -974,7 +1317,7 @@ scrollActivePage model direction
 
 scrollActiveLine :: Model -> Int -> Model
 scrollActiveLine model step
-  | model.focus == Tools = scrollTools model step
+  | model.focus == Tools = moveToolsCursor model step
   | model.focus == Transcript = moveTranscriptCursor model step
   | otherwise = scroll model step
 
@@ -989,45 +1332,99 @@ scrollActiveBottom model
   | otherwise = scrollToBottom model
 
 copySelected :: Model -> (Model, [Action])
-copySelected model = case selectedLine model of
-  Nothing -> (model, [])
-  Just line -> case Transcript.lineFirstUrl line of
-    Just target ->
-      (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
-    Nothing ->
-      (model {clipboardStatus = Just "Copied line"}, [CopyClipboard (Transcript.lineText line)])
+copySelected model
+  | model.focus == Tools = copySelectedTool model
+  | Just mark <- model.transcriptMark =
+      let lo = min mark model.transcriptCursor
+          hi = max mark model.transcriptCursor
+          count = hi - lo + 1
+          region =
+            Text.intercalate
+              "\n"
+              (map Transcript.lineText (Layout.window model.transcript count lo))
+          flash = "Copied " <> Text.pack (show count) <> " lines"
+       in (model {transcriptMark = Nothing, clipboardStatus = Just flash}, [CopyClipboard region])
+  | otherwise = case selectedLine model of
+      Nothing -> (model, [])
+      Just line -> case Transcript.lineFirstUrl line of
+        Just target ->
+          (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
+        Nothing ->
+          ( model {clipboardStatus = Just "Copied line"}
+          , [CopyClipboard (Transcript.lineText line)]
+          )
 
 enterTranscriptLine :: Model -> (Model, [Action])
-enterTranscriptLine model = case selectedLine model >>= Transcript.lineFirstUrl of
-  Just target ->
-    (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
-  Nothing -> (model {focus = Input, clipboardStatus = Nothing}, [])
+enterTranscriptLine model = case selectedLine model of
+  Nothing -> (model {focus = Input, transcriptMark = Nothing}, [])
+  Just line -> case line.tag of
+    Transcript.HistoryLine promptText ->
+      ( model
+          { focus = Input
+          , transcriptMark = Nothing
+          , editor = Editor.ofText promptText
+          , recall = Nothing
+          , clipboardStatus = Just "Loaded prompt into input"
+          }
+      , []
+      )
+    Transcript.SessionLine sid
+      | busy model -> (notice model busyNotice, [])
+      | otherwise ->
+          ( notice
+              model
+                { focus = Input
+                , transcriptMark = Nothing
+                , conversation =
+                    Conversation.start (Just sid) model.provider (options model)
+                }
+              ("Continuing session " <> sid)
+          , []
+          )
+    _ -> case Transcript.lineFirstUrl line of
+      Just target ->
+        (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
+      Nothing -> (model {focus = Input, transcriptMark = Nothing}, [])
 
 paneReadKey :: Model -> Key -> [Modifier] -> (Model, [Action])
 paneReadKey model pressed modifiers = case pressed of
+  KChar '\t'
+    | null modifiers ->
+        let folded
+              | model.focus == Tools = toggleSelectedTool model
+              | otherwise = toggleTranscriptFold model
+         in (folded, [])
+  KChar ' ' | isCtrl modifiers && model.focus == Transcript -> (toggleMark model, [])
+  KChar '@' | isCtrl modifiers && model.focus == Transcript -> (toggleMark model, [])
+  KChar 'c' | null modifiers && model.focus == Transcript -> copyCodeBlock model
   KUp -> (scrollActiveLine model 1, [])
   KDown -> (scrollActiveLine model (-1), [])
   KChar 'p' | null modifiers || isCtrl modifiers -> (scrollActiveLine model 1, [])
   KChar 'n' | null modifiers || isCtrl modifiers -> (scrollActiveLine model (-1), [])
   KChar ' ' | null modifiers -> (scrollActivePage model (-1), [])
   KChar 'b' | null modifiers -> (scrollActivePage model 1, [])
-  KChar 'w' | isMeta modifiers && model.focus == Transcript -> copySelected model
+  KChar 'w' | isMeta modifiers -> copySelected model
   KBS -> (scrollActivePage model 1, [])
   KDel -> (scrollActivePage model 1, [])
   KHome -> (scrollActiveTop model, [])
   KEnd -> (scrollActiveBottom model, [])
   KChar '<' | null modifiers -> (scrollActiveTop model, [])
   KChar '>' | null modifiers -> (scrollActiveBottom model, [])
-  KEsc -> (model {focus = Input}, [])
+  KEsc -> (model {focus = Input, transcriptMark = Nothing}, [])
   KEnter
     | model.focus == Transcript -> enterTranscriptLine model
+    | model.focus == Tools -> (toggleSelectedTool model, [])
     | otherwise -> (model {focus = Input}, [])
-  KChar 'q' | null modifiers -> (model {focus = Input}, [])
+  KChar 'q' | null modifiers -> (model {focus = Input, transcriptMark = Nothing}, [])
   _ -> (model, [])
 
 key :: Model -> Key -> [Modifier] -> (Model, [Action])
 key model pressed modifiers
   | model.prefix == CtrlX = ctrlXKey model pressed modifiers
+  | Just current <- model.search
+  , isNothing (dialog model)
+  , model.focus == Input =
+      searchKey model current pressed modifiers
   | otherwise = case (pressed, dialog model) of
       (KChar 'c', _) | isCtrl modifiers -> interrupt model
       (KChar 'g', _) | isCtrl modifiers -> keyboardQuit model
@@ -1062,6 +1459,7 @@ key model pressed modifiers
         | isCtrl modifiers
         , Just pending <- overflowing ->
             (scrollDialogLines model pending 1, [])
+      (KBackTab, Nothing) -> (cycleFocus model, [])
       (KPageUp, Nothing) -> (scrollActivePage model 1, [])
       (KPageDown, Nothing) -> (scrollActivePage model (-1), [])
       (KChar 'v', Nothing) | isMeta modifiers -> (scrollActivePage model 1, [])
@@ -1070,11 +1468,12 @@ key model pressed modifiers
       (KChar '>', Nothing) | isMeta modifiers -> (scrollActiveBottom model, [])
       (KUp, Nothing) | isShift modifiers -> (scrollActiveLine model 1, [])
       (KDown, Nothing) | isShift modifiers -> (scrollActiveLine model (-1), [])
-      (KChar '\t', Nothing) | null modifiers -> (cycleFocus model, [])
+      (KChar '\t', Nothing) | model.focus == Input && null modifiers -> (cycleFocus model, [])
       (_, Just (Permission request)) -> permissionKey model request pressed modifiers
       (KEsc, Just current@Questions {}) -> cancelDialog model current
       (KEnter, Just Questions {remaining, answers}) -> answerQuestion model remaining answers
       (_, Nothing) | model.focus /= Input -> paneReadKey model pressed modifiers
+      (KChar 'r', Nothing) | isCtrl modifiers -> (startSearch model, [])
       (KEnter, Nothing) -> submit model
       (KUp, Nothing) -> (recall model 1, [])
       (KDown, Nothing) -> (recall model (-1), [])
@@ -1113,12 +1512,25 @@ upsertTool entry = go []
       current : older
         | current.id == entry.id ->
             reverse seen
-              <> (current {name = entry.name, status = entry.status} : older)
+              <> ( current
+                     { name = entry.name
+                     , status = entry.status
+                     , detail = case entry.detail of
+                         Just _ -> entry.detail
+                         Nothing -> current.detail
+                     }
+                     : older
+                 )
         | otherwise -> go (current : seen) older
+
+attachToolDetail :: Text -> [ToolRecord] -> [ToolRecord]
+attachToolDetail info = \case
+  latest : older -> latest {detail = Just info} : older
+  [] -> []
 
 showTool :: Model -> ToolActivity -> Model
 showTool model reported =
-  updated {toolsScroll = adjustedScroll}
+  updated {toolsScroll = adjustedScroll, toolsCursor = adjustedCursor}
   where
     (names, resolved) = ToolNames.resolve model.names reported
     record =
@@ -1128,6 +1540,7 @@ showTool model reported =
         , provider = model.provider
         , name = fromMaybe "tool" resolved.name
         , status = resolved.status
+        , detail = Nothing
         }
     opened = case model.toolsPane of
       ToolsAutoHidden -> applyToolsPane model ToolsShown
@@ -1142,8 +1555,13 @@ showTool model reported =
     afterTotal = toolsTotal updated
     delta = afterTotal - beforeTotal
     limit = toolsScrollLimit updated
+    maxCursor = max 0 (afterTotal - 1)
     adjustedScroll
       | opened.toolsScroll > 0 = max 0 (min limit (opened.toolsScroll + delta))
+      | otherwise = 0
+    adjustedCursor
+      | opened.toolsScroll > 0 || opened.focus == Tools =
+          max 0 (min maxCursor (opened.toolsCursor + delta))
       | otherwise = 0
 
 agentEvent :: Model -> Event -> Model
@@ -1160,12 +1578,21 @@ dialogOf = \case
   Interaction.Questions remaining -> Questions {remaining, answers = []}
   request -> Permission request
 
+requestDetail :: Interaction.Request -> Maybe Text
+requestDetail = \case
+  Interaction.CommandApproval {command = Just cmd} -> Just cmd
+  Interaction.ToolPermission {tool, input} -> Just (tool <> " " <> input)
+  _ -> Nothing
+
 asked :: Model -> Interaction.Request -> (Model, [Action])
 asked model request =
   ( model
       { editor = Editor.empty
       , focus = Input
       , prefix = NoPrefix
+      , search = Nothing
+      , transcriptMark = Nothing
+      , tools = maybe model.tools (`attachToolDetail` model.tools) (requestDetail request)
       , asks = serial
       , phase =
           Working
@@ -1239,6 +1666,51 @@ resized model size =
       | not (toolsPaneVisibleFor model.toolsPane size) && model.focus == Tools = Input
       | otherwise = model.focus
 
+shortTime :: Text -> Text
+shortTime value = Text.replace "T" " " (Text.take 16 value)
+
+shortPreview :: Text -> Text
+shortPreview value
+  | Text.length value > 48 = Text.take 47 value <> "…"
+  | otherwise = value
+
+formatSessionEntry :: Maybe Text -> SessionEntry -> Text
+formatSessionEntry current entry = marker <> entry.id <> timePart <> previewPart
+  where
+    marker
+      | current == Just entry.id = "* "
+      | otherwise = "  "
+    timePart
+      | Text.null entry.time = Text.empty
+      | otherwise = "  " <> shortTime entry.time
+    previewPart
+      | Text.null entry.preview = Text.empty
+      | otherwise = "  " <> shortPreview entry.preview
+
+showSessions :: Model -> Provider -> Either Error [SessionEntry] -> Model
+showSessions model provider = \case
+  Left reason -> failure model reason
+  Right [] ->
+    notice model ("No saved sessions for " <> Provider.displayName provider <> " yet.")
+  Right items ->
+    pushAll
+      model
+      ( Transcript.Notice
+          ( "Recent sessions for "
+              <> Provider.displayName provider
+              <> " (Enter to resume, or /resume ID):"
+          )
+          : [ Transcript.SessionItem
+                { sessionId = item.id
+                , current = current == Just item.id
+                , label = formatSessionEntry current item
+                }
+            | item <- items
+            ]
+      )
+  where
+    current = Conversation.sessionId model.conversation
+
 update :: Model -> Message -> (Model, [Action])
 update model = \case
   Key pressed modifiers -> key model {clipboardStatus = Nothing} pressed modifiers
@@ -1249,6 +1721,9 @@ update model = \case
     | provider == model.provider -> (model {history = items, recall = Nothing}, [])
     | otherwise -> (model, [])
   HistoryFailed reason -> (failure model reason, [])
+  SessionsLoaded provider result
+    | provider == model.provider -> (showSessions model provider result, [])
+    | otherwise -> (model, [])
   ClipboardFailed reason -> (notice model ("Clipboard copy failed: " <> reason), [])
   Resized columns rows -> (resized model (columns, rows), [])
   AgentEvent event -> (agentEvent model event, [])

@@ -22,26 +22,46 @@ import Presentation.Layout qualified as Layout
 import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 
+data RowHighlight
+  = NoHighlight
+  | RegionHighlight
+  | CursorHighlight
+  deriving stock (Eq, Show)
+
 lineImage :: Int -> Attr -> Text -> Image
 lineImage width attr text = Image.text' attr (Transcript.fitRight (Transcript.printable text) width)
 
-segmentsImage :: Int -> Bool -> [Transcript.Segment] -> Image
-segmentsImage width highlighted = \case
-  []
-    | highlighted -> Image.charFill highlightAttr ' ' width 1
-    | otherwise -> Image.text' Attributes.defAttr Text.empty
+filledLineImage :: Int -> Attr -> Text -> Image
+filledLineImage width attr text =
+  Image.horizCat [label, Image.charFill attr ' ' (max 0 (width - Image.imageWidth label)) 1]
+  where
+    label = lineImage width attr text
+
+segmentsImage :: Int -> RowHighlight -> [Transcript.Segment] -> Image
+segmentsImage width mode = \case
+  [] -> case mode of
+    NoHighlight -> Image.text' Attributes.defAttr Text.empty
+    _ -> Image.charFill (fillAttr mode) ' ' width 1
   segments ->
     let content = Image.horizCat (go width segments)
-        trail
-          | highlighted =
-              Image.charFill highlightAttr ' ' (max 0 (width - Image.imageWidth content)) 1
-          | otherwise = Image.emptyImage
+        trail = case mode of
+          NoHighlight -> Image.emptyImage
+          _ ->
+            Image.charFill
+              (fillAttr mode)
+              ' '
+              (max 0 (width - Image.imageWidth content))
+              1
      in Image.horizCat [content, trail]
   where
-    highlightAttr = Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo
-    applyAttr attr
-      | highlighted = attr `Attributes.withStyle` Attributes.reverseVideo
-      | otherwise = attr
+    fillAttr = \case
+      CursorHighlight -> Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo
+      RegionHighlight -> Attributes.defAttr `Attributes.withBackColor` Attributes.blue
+      NoHighlight -> Attributes.defAttr
+    applyAttr attr = case mode of
+      CursorHighlight -> attr `Attributes.withStyle` Attributes.reverseVideo
+      RegionHighlight -> attr `Attributes.withBackColor` Attributes.blue
+      NoHighlight -> attr
     go room = \case
       [] -> []
       segment : rest ->
@@ -127,6 +147,39 @@ toolsSummary model
     running = App.runningToolCount model
     totalTools = length model.tools
 
+transcriptContext :: Model -> Int -> Text
+transcriptContext model bodyHeight = case model.transcriptMark of
+  Just mark ->
+    let count = abs (model.transcriptCursor - mark) + 1
+     in " [TRANSCRIPT · REGION "
+          <> Text.pack (show count)
+          <> " lines] M-w: copy · C-g: clear mark"
+  Nothing -> case App.selectedLine model of
+    Just line -> case line.tag of
+      Transcript.HistoryLine _ ->
+        " [TRANSCRIPT] Prompt history · Enter: load into input · M-w: copy · q: input"
+      Transcript.SessionLine sid ->
+        " [TRANSCRIPT] Session " <> sid <> " · Enter: resume · M-w: copy · q: input"
+      Transcript.CodeOpen {} -> codeHint
+      Transcript.CodeBodyFirst -> codeHint
+      Transcript.CodeBodyCont -> codeHint
+      Transcript.CodeClose -> codeHint
+      Transcript.CodeFolded {} -> codeHint
+      Transcript.CollapsedBlock ->
+        " [TRANSCRIPT] Folded reply · Tab: expand · c: copy full reply · q: input"
+      Transcript.PlainLine -> case Transcript.lineFirstUrl line of
+        Just target ->
+          " [TRANSCRIPT] URL: " <> target <> " · Enter/M-w: copy · Tab: fold · q: input"
+        Nothing -> defaultHint
+    Nothing -> defaultHint
+  where
+    codeHint =
+      " [TRANSCRIPT] Code block · Tab: fold/expand · c: copy code · C-SPC/M-w: copy"
+    defaultHint =
+      " [TRANSCRIPT] "
+        <> positionText (Layout.total model.transcript) bodyHeight model.scroll
+        <> " · C-p/n: move · Tab: fold · C-SPC/M-w: copy · C-x o: next"
+
 statusLine :: Model -> Int -> Int -> Image
 statusLine model width bodyHeight = bar width attr text
   where
@@ -134,31 +187,26 @@ statusLine model width bodyHeight = bar width attr text
     normalAttr = foreground Attributes.brightBlack `Attributes.withStyle` Attributes.reverseVideo
     toolsRows = max 1 (bodyHeight - 1)
     toolsContentW = max 1 (App.toolsPaneWidth model - 2)
-    toolsTotalCount = length (App.toolsLines toolsContentW model.tools)
+    toolsTotalCount = length (App.toolsLines toolsContentW model.expandedTools model.tools)
     (attr, text)
       | model.prefix == App.CtrlX =
           ( activeAttr
           , " C-x-  (o: switch pane · t: toggle tools · 1: close tools · C-c: quit · C-g: cancel)"
           )
       | Just flash <- model.clipboardStatus = (activeAttr, " " <> flash)
+      | Just current <- model.search =
+          let matchStatus = case App.searchMatch model of
+                Just _ -> "Enter: accept · C-r/C-s: prev/next · C-g: cancel"
+                Nothing -> "no match · C-g: cancel"
+           in (activeAttr, " (reverse-i-search)`" <> current.query <> "`: " <> matchStatus)
       | Just _ <- App.dialog model = (normalAttr, " Waiting for your answer")
       | model.focus == App.Tools =
           ( activeAttr
           , " [TOOLS] "
               <> positionText toolsTotalCount toolsRows model.toolsScroll
-              <> " · C-p/n ↑/↓: line · M-v/C-v: page · C-x o/Tab: next · C-x t/1: hide"
+              <> " · C-p/n: move · Tab/Enter: details · M-w: copy · C-x o: next"
           )
-      | model.focus == App.Transcript
-      , Just target <- App.selectedLine model >>= Transcript.lineFirstUrl =
-          ( activeAttr
-          , " [TRANSCRIPT] URL: " <> target <> " · Enter/M-w: copy · C-p/n: move · q: input"
-          )
-      | model.focus == App.Transcript =
-          ( activeAttr
-          , " [TRANSCRIPT] "
-              <> positionText (Layout.total model.transcript) bodyHeight model.scroll
-              <> " · C-p/n ↑/↓: line · M-v/C-v: page · M-</>: top/end · M-w: copy · q: input"
-          )
+      | model.focus == App.Transcript = (activeAttr, transcriptContext model bodyHeight)
       | Just activity <- App.activity model =
           (normalAttr, " " <> activity <> "… (C-c to cancel)" <> toolsSummary model)
       | model.scroll > 0 =
@@ -170,7 +218,7 @@ statusLine model width bodyHeight = bar width attr text
           )
       | otherwise =
           ( normalAttr
-          , " Enter: send · C-x o/Tab: panes · C-x t: tools · M-v/C-v: scroll · /help: commands"
+          , " Enter: send · C-r: history · C-x o: panes · C-x t: tools · /help: commands"
               <> toolsSummary model
           )
 
@@ -214,18 +262,26 @@ scrollbar focused total height offset
       | row >= thumbTop && row < thumbTop + thumbSize = Image.char thumbAttr '┃'
       | otherwise = Image.char trackAttr '│'
 
+rowHighlight :: Model -> Int -> RowHighlight
+rowHighlight model offset
+  | model.focus /= App.Transcript = NoHighlight
+  | offset == model.transcriptCursor = CursorHighlight
+  | Just mark <- model.transcriptMark
+  , offset >= min mark model.transcriptCursor
+  , offset <= max mark model.transcriptCursor =
+      RegionHighlight
+  | otherwise = NoHighlight
+
 transcript :: Model -> Int -> Int -> Image
 transcript model width height = Image.horizCat [body, barCol]
   where
     contentWidth = max 1 (width - 1)
     visible = Layout.window model.transcript height model.scroll
     visibleCount = length visible
-    isSelected index =
-      model.focus == App.Transcript
-        && model.scroll + (visibleCount - 1 - index) == model.transcriptCursor
+    offsetOf index = model.scroll + (visibleCount - 1 - index)
     image =
       Image.vertCat
-        [ segmentsImage contentWidth (isSelected index) line.segments
+        [ segmentsImage contentWidth (rowHighlight model (offsetOf index)) line.segments
         | (index, line) <- zip [0 ..] visible
         ]
     body =
@@ -240,10 +296,10 @@ transcript model width height = Image.horizCat [body, barCol]
         height
         model.scroll
 
-toolLineAttr :: Maybe ToolActivity.Status -> Text -> Attr
-toolLineAttr status text = case status of
+toolLineAttr :: App.ToolLine -> Attr
+toolLineAttr item = case item.status of
   Nothing
-    | "Turn " `Text.isPrefixOf` text -> styled Attributes.cyan Attributes.bold
+    | "Turn " `Text.isPrefixOf` item.text -> styled Attributes.cyan Attributes.bold
     | otherwise -> foreground Attributes.brightBlack
   Just ToolActivity.Pending -> foreground Attributes.brightBlack
   Just ToolActivity.Running -> styled Attributes.brightYellow Attributes.bold
@@ -284,13 +340,24 @@ toolsPane model paneWidth height =
     innerWidth = max 1 (paneWidth - 1)
     contentWidth = max 1 (innerWidth - 1)
     bodyRows = max 1 (height - 1)
-    allRows = App.toolsLines contentWidth model.tools
+    allRows = App.toolsLines contentWidth model.expandedTools model.tools
     total = length allRows
     wanted = bodyRows + model.toolsScroll
     visible = take bodyRows (drop (max 0 (total - wanted)) allRows)
-    rowsImage =
-      Image.vertCat
-        [lineImage contentWidth (toolLineAttr status text) text | (status, text) <- visible]
+    visibleCount = length visible
+    renderToolRow index item =
+      let selected =
+            model.focus == App.Tools
+              && model.toolsScroll + (visibleCount - 1 - index) == model.toolsCursor
+          baseAttr = toolLineAttr item
+       in case selected of
+            True ->
+              filledLineImage
+                contentWidth
+                (baseAttr `Attributes.withStyle` Attributes.reverseVideo)
+                item.text
+            False -> lineImage contentWidth baseAttr item.text
+    rowsImage = Image.vertCat (zipWith renderToolRow [0 ..] visible)
     paddedRows = Image.resize contentWidth bodyRows rowsImage
     barCol = scrollbar (model.focus == App.Tools) total bodyRows model.toolsScroll
     rightBody
