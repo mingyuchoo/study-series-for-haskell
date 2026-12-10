@@ -5,6 +5,7 @@ import Chat.ReplyFormat qualified as ReplyFormat
 import Data.Maybe (fromJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Kernel.Provider qualified as Provider
 import Presentation.Layout (Layout)
 import Presentation.Layout qualified as Layout
 import Presentation.Syntax qualified as Syntax
@@ -73,7 +74,10 @@ streamed mode format width = \case
   first : rest ->
     foldl
       (\layout chunk -> fromJust (Layout.extendAssistant layout chunk))
-      (Layout.push (Layout.emptyWith mode width) (Transcript.Assistant format first))
+      ( Layout.push
+          (Layout.emptyWith mode width)
+          (Transcript.Assistant (Just Provider.Claude) format first)
+      )
       rest
 
 longChunks :: Gen [Text]
@@ -95,7 +99,7 @@ checkIncremental mode format width pieces =
           Layout.sequential
           mode
           width
-          [Transcript.Assistant format (Text.concat pieces)]
+          [Transcript.Assistant (Just Provider.Claude) format (Text.concat pieces)]
    in everything incremental == everything full
         && Layout.total incremental == Layout.total full
 
@@ -110,7 +114,7 @@ tests =
                   Layout.sequential
                   Syntax.Rendered
                   width
-                  [Transcript.Assistant ReplyFormat.Markdown (Text.concat pieces)]
+                  [Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
   , testProperty "incremental wrapping matches full wrapping (org rendered)" $
@@ -122,7 +126,7 @@ tests =
                   Layout.sequential
                   Syntax.Rendered
                   width
-                  [Transcript.Assistant ReplyFormat.Org (Text.concat pieces)]
+                  [Transcript.Assistant (Just Provider.Claude) ReplyFormat.Org (Text.concat pieces)]
            in everything incremental === everything full
                 .&&. Layout.total incremental === Layout.total full
   , testProperty "incremental wrapping matches full wrapping (raw)"
@@ -151,7 +155,7 @@ tests =
                 Layout.sequential
                 mode
                 width
-                [Transcript.Assistant format (Text.concat pieces)]
+                [Transcript.Assistant (Just Provider.Claude) format (Text.concat pieces)]
          in everything incremental === everything full
               .&&. Layout.total incremental === Layout.total full
   , testCase "streaming a markdown table incrementally matches full layout" $ do
@@ -169,7 +173,8 @@ tests =
               Layout.sequential
               Syntax.Rendered
               30
-              [Transcript.Assistant ReplyFormat.Markdown (Text.concat tableChunks)]
+              [ Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown (Text.concat tableChunks)
+              ]
       assertEqual "lines" (everything full) (everything incremental)
       assertEqual "total" (Layout.total full) (Layout.total incremental)
   , testCase "streaming an org table incrementally matches full layout" $ do
@@ -185,13 +190,13 @@ tests =
               Layout.sequential
               Syntax.Rendered
               30
-              [Transcript.Assistant ReplyFormat.Org (Text.concat tableChunks)]
+              [Transcript.Assistant (Just Provider.Claude) ReplyFormat.Org (Text.concat tableChunks)]
       assertEqual "lines" (everything full) (everything incremental)
       assertEqual "total" (Layout.total full) (Layout.total incremental)
   , testCase "setMode switches between rendered and raw" $ do
       let entries =
-            [ Transcript.Assistant ReplyFormat.Markdown "**bold**"
-            , Transcript.Assistant ReplyFormat.Org "* Title"
+            [ Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "**bold**"
+            , Transcript.Assistant (Just Provider.Codex) ReplyFormat.Org "* Title"
             ]
           rendered = Layout.ofEntriesWith Layout.sequential Syntax.Rendered 40 entries
           raw = Layout.setMode Layout.sequential rendered Syntax.Raw
@@ -202,7 +207,10 @@ tests =
       assertEqual "back to rendered" (everything rendered) (everything back)
   , testCase "resize matches a fresh layout" $ do
       let entries =
-            [ Transcript.Assistant ReplyFormat.Markdown "a long reply that wraps over several rows"
+            [ Transcript.Assistant
+                (Just Provider.Claude)
+                ReplyFormat.Markdown
+                "a long reply that wraps over several rows"
             , Transcript.Tool {id = "t", line = "Bash running"}
             , Transcript.User "hello there"
             , Transcript.Notice "greeting"

@@ -92,7 +92,12 @@ push layout entry =
 
 extendAssistant :: Layout -> Text -> Maybe Layout
 extendAssistant layout delta = case layout.blocks of
-  Block {entry = Transcript.Assistant format text, revLines, height, tail = Just previous}
+  Block
+    { entry = Transcript.Assistant speaker format text
+    , revLines
+    , height
+    , tail = Just previous
+    }
     : older ->
       Just
         layout
@@ -104,7 +109,7 @@ extendAssistant layout delta = case layout.blocks of
         added = length rows
         extended =
           Block
-            { entry = Transcript.Assistant format (text <> delta)
+            { entry = Transcript.Assistant speaker format (text <> delta)
             , revLines = reverse rows <> drop replaced revLines
             , height = height - replaced + added
             , tail = Just next

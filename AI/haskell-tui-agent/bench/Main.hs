@@ -57,7 +57,7 @@ entries count = map entry [0 .. count - 1]
   where
     entry index
       | even index = Transcript.User paragraph
-      | otherwise = Transcript.Assistant ReplyFormat.Markdown paragraph
+      | otherwise = Transcript.Assistant Nothing ReplyFormat.Markdown paragraph
 
 deltas :: [Text]
 deltas = ["token" <> Text.pack (show index) <> " " | index <- [0 .. 2999 :: Int]]
@@ -73,7 +73,9 @@ streamFullRewrap = go Text.empty 0 deltas
       let grown = text <> delta
       shown <-
         evaluate
-          (visible (Transcript.lines [Transcript.Assistant ReplyFormat.Markdown grown] 120 37))
+          ( visible
+              (Transcript.lines [Transcript.Assistant Nothing ReplyFormat.Markdown grown] 120 37)
+          )
       go grown (total + shown) rest
 
 streamIncremental :: IO Int
@@ -81,7 +83,7 @@ streamIncremental = case deltas of
   [] -> pure 0
   first : rest ->
     go
-      (Layout.push (Layout.empty 120) (Transcript.Assistant ReplyFormat.Markdown first))
+      (Layout.push (Layout.empty 120) (Transcript.Assistant Nothing ReplyFormat.Markdown first))
       0
       rest
   where

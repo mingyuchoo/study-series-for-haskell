@@ -127,11 +127,12 @@ tests =
               ]
       assertEqual
         "joined"
-        (Just (Transcript.Assistant ReplyFormat.Markdown "Hello"))
+        (Just (Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "Hello"))
         (newest streaming)
       case App.entries finished of
-        Transcript.Assistant ReplyFormat.Markdown "Done" : Transcript.Tool {line}
-          : Transcript.Assistant ReplyFormat.Markdown "Hello"
+        Transcript.Assistant Nothing ReplyFormat.Markdown "Done"
+          : Transcript.Tool {line}
+          : Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "Hello"
           : _ ->
             assertEqual "tool updated in place" "• Bash completed" line
         _ -> assertFailure "unexpected transcript"
@@ -143,7 +144,7 @@ tests =
       assertEqual "session" (Just "s1") (Conversation.sessionId model.conversation)
       assertEqual
         "unstreamed answer shown"
-        (Just (Transcript.Assistant ReplyFormat.Markdown "answer"))
+        (Just (Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "answer"))
         (newest model)
       assertBool "idle" (not (App.busy model))
   , testCase "format switches the reply syntax and starts a new session" $ do
@@ -162,12 +163,12 @@ tests =
         (Conversation.options switched.conversation).replyFormat
       assertEqual
         "org entry"
-        (Just (Transcript.Assistant ReplyFormat.Org "* Title"))
+        (Just (Transcript.Assistant (Just Provider.Claude) ReplyFormat.Org "* Title"))
         (newest streaming)
       assertEqual
         "earlier reply keeps its format"
-        [Transcript.Assistant ReplyFormat.Markdown "answer"]
-        [entry | entry@(Transcript.Assistant _ _) <- App.entries switched]
+        [Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "answer"]
+        [entry | entry@(Transcript.Assistant {}) <- App.entries switched]
       assertEqual "already selected" True (isNotice (newest same))
       assertEqual "unchanged" switched.conversation same.conversation
   , testCase "raw toggles rendered and raw reply view even while busy" $ do

@@ -5,6 +5,7 @@ import Data.Bits ((.|.))
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Graphics.Vty.Attributes qualified as Attributes
+import Kernel.Provider qualified as Provider
 import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 import Test.Tasty (TestTree)
@@ -23,11 +24,11 @@ tests =
       assertEqual
         "wrapped"
         ["one two", "three"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "one two three"] 8 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "one two three"] 8 10)
       assertEqual
         "long word breaks"
         ["abcd", "ef"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "abcdef"] 4 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "abcdef"] 4 10)
   , testCase "newest lines are kept" $ do
       let entries = [Transcript.Notice "new", Transcript.Notice "old"]
       assertEqual "order" ["old", "new"] (texts entries 20 10)
@@ -41,7 +42,7 @@ tests =
       assertEqual
         "wrapped"
         ["안녕", "하세", "요"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "안녕하세요"] 5 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "안녕하세요"] 5 10)
   , testCase "assistant markdown renders without raw markers by default" $ do
       assertEqual
         "rendered segments"
@@ -51,7 +52,8 @@ tests =
           ]
         ]
         [ [(segment.text, segment.attr) | segment <- row.segments]
-        | row <- Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "say **hi**"] 40 10
+        | row <-
+            Transcript.lines [Transcript.Assistant Nothing ReplyFormat.Markdown "say **hi**"] 40 10
         ]
       assertEqual
         "combined bold italic"
@@ -63,7 +65,8 @@ tests =
           ]
         ]
         [ [(segment.text, segment.attr) | segment <- row.segments]
-        | row <- Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "***both***"] 40 10
+        | row <-
+            Transcript.lines [Transcript.Assistant Nothing ReplyFormat.Markdown "***both***"] 40 10
         ]
   , testCase "raw mode keeps markdown markers and colours" $ do
       assertEqual
@@ -79,14 +82,14 @@ tests =
         | row <-
             Transcript.linesWith
               Syntax.Raw
-              [Transcript.Assistant ReplyFormat.Markdown "say **hi**"]
+              [Transcript.Assistant Nothing ReplyFormat.Markdown "say **hi**"]
               40
               10
         ]
   , testCase "assistant org replies render using org rules" $ do
       let rendered format =
             [ [(segment.text, segment.attr) | segment <- row.segments]
-            | row <- Transcript.lines [Transcript.Assistant format "* say *hi*"] 40 10
+            | row <- Transcript.lines [Transcript.Assistant Nothing format "* say *hi*"] 40 10
             ]
           heading1 =
             Attributes.withStyle
@@ -96,13 +99,17 @@ tests =
       assertEqual
         "markdown bullet rendered"
         ["• say hi"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "* say *hi*"] 40 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "* say *hi*"] 40 10)
       assertEqual
         "org heading raw"
         ["* say *hi*"]
-        (rawTexts [Transcript.Assistant ReplyFormat.Org "* say *hi*"] 40 10)
+        (rawTexts [Transcript.Assistant Nothing ReplyFormat.Org "* say *hi*"] 40 10)
   , testCase "styles survive wrapping" $ do
-      let rows = Transcript.lines [Transcript.Assistant ReplyFormat.Markdown "aa `code span` bb"] 8 10
+      let rows =
+            Transcript.lines
+              [Transcript.Assistant Nothing ReplyFormat.Markdown "aa `code span` bb"]
+              8
+              10
       assertEqual "texts" ["aa code", "span bb"] (map Transcript.lineText rows)
       assertEqual
         "code colour carries over"
@@ -114,21 +121,21 @@ tests =
       assertEqual
         "bullet hanging indent"
         ["• one two", "  three"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "- one two three"] 10 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "- one two three"] 10 10)
       assertEqual
         "quote hanging indent"
         ["│ one two", "│ three"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "> one two three"] 10 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "> one two three"] 10 10)
   , testCase "rendered rules and fenced code blocks fit width" $ do
       assertEqual
         "rule"
         [Text.replicate 10 "─"]
-        (texts [Transcript.Assistant ReplyFormat.Markdown "---"] 10 10)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Markdown "---"] 10 10)
       assertEqual
         "code block"
         ["┌─ hs ──────────", "│ main = putStr", "└───────────────"]
         ( texts
-            [Transcript.Assistant ReplyFormat.Markdown "```hs\nmain = putStr\n```"]
+            [Transcript.Assistant Nothing ReplyFormat.Markdown "```hs\nmain = putStr\n```"]
             16
             10
         )
@@ -141,7 +148,7 @@ tests =
               , "| 철수 | 10 |"
               , "| 영희 | 200 |"
               ]
-          rendered = texts [Transcript.Assistant ReplyFormat.Markdown tableMd] 40 20
+          rendered = texts [Transcript.Assistant Nothing ReplyFormat.Markdown tableMd] 40 20
       assertEqual
         "table rows"
         [ "┌──────┬─────┐"
@@ -163,7 +170,7 @@ tests =
               , "| --- | --- |"
               , "| 1 | alpha beta gamma delta |"
               ]
-          rendered = texts [Transcript.Assistant ReplyFormat.Markdown tableMd] 20 20
+          rendered = texts [Transcript.Assistant Nothing ReplyFormat.Markdown tableMd] 20 20
       assertBool
         "fits within 20 columns"
         (all (\row -> Transcript.textWidth row <= 20) rendered)
@@ -184,7 +191,27 @@ tests =
         , "│ a   │ 1   │"
         , "└─────┴─────┘"
         ]
-        (texts [Transcript.Assistant ReplyFormat.Org tableOrg] 40 20)
+        (texts [Transcript.Assistant Nothing ReplyFormat.Org tableOrg] 40 20)
+  , testCase "user questions have a left accent bar and role headers separate turns" $ do
+      assertEqual
+        "user with wrapped accent bar"
+        [ ""
+        , "── You ─────────"
+        , "┃ hello world"
+        , "┃ again"
+        ]
+        (texts [Transcript.User "hello world again"] 16 10)
+      assertEqual
+        "assistant header without left bar on body"
+        [ ""
+        , "── Claude ──────"
+        , "plain answer"
+        ]
+        ( texts
+            [Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "plain answer"]
+            16
+            10
+        )
   , testCase "other entries keep a single colour" $ do
       let rows = Transcript.lines [Transcript.Notice "**not markdown**"] 40 10
       assertEqual

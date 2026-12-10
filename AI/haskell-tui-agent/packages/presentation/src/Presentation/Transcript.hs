@@ -28,6 +28,8 @@ import Data.Text qualified as Text
 import Data.Text.Unsafe qualified as Unsafe
 import Graphics.Vty.Attributes (Attr)
 import Graphics.Vty.Attributes qualified as Attributes
+import Kernel.Provider (Provider)
+import Kernel.Provider qualified as Provider
 import Presentation.Highlight qualified as Highlight
 import Presentation.Syntax qualified as Syntax
 import Presentation.Table qualified as Table
@@ -46,7 +48,7 @@ import Prelude hiding (lines)
 
 data Entry
   = User Text
-  | Assistant ReplyFormat Text
+  | Assistant (Maybe Provider) ReplyFormat Text
   | Tool {id :: Text, line :: Text}
   | Notice Text
   | Failure Text
@@ -302,18 +304,47 @@ assistant width mode initial text =
                   []
                   rest
 
+roleDivider :: Int -> Text -> Attr -> Attr -> Line
+roleDivider width label labelAttr ruleAttr
+  | width <= 4 = Line [Segment {attr = labelAttr, text = fitRight label width}]
+  | otherwise =
+      let shown = fitRight label (width - 4)
+          trail = max 0 (width - 4 - textWidth shown)
+       in Line
+            [ Segment {attr = ruleAttr, text = "── "}
+            , Segment {attr = labelAttr, text = shown}
+            , Segment {attr = ruleAttr, text = " " <> Text.replicate trail "─"}
+            ]
+
+userLines :: Int -> Text -> [Line]
+userLines width text =
+  blank
+    : roleDivider width "You" barAttr (foreground Attributes.cyan)
+    : concatMap renderLine (sanitize text)
+  where
+    barAttr = styled Attributes.brightCyan Attributes.bold
+    textAttr = Attributes.withStyle Attributes.defAttr Attributes.bold
+    lead = [Segment {attr = barAttr, text = "┃ "}]
+    renderLine line = layoutPrefixed width lead lead [Segment {attr = textAttr, text = line}]
+
+assistantHeader :: Int -> Maybe Provider -> [Line]
+assistantHeader width = \case
+  Nothing -> []
+  Just provider ->
+    [ blank
+    , roleDivider
+        width
+        (Provider.displayName provider)
+        (styled Attributes.brightGreen Attributes.bold)
+        (foreground Attributes.brightBlack)
+    ]
+
 entryLayoutWith :: Syntax.Mode -> Int -> Entry -> ([Line], Maybe Tail)
 entryLayoutWith mode width = \case
-  User text ->
-    ( blank
-        : wrap
-          width
-          "› "
-          (foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold)
-          text
-    , Nothing
-    )
-  Assistant format text -> Just <$> assistant width mode (Syntax.start format) text
+  User text -> (userLines width text, Nothing)
+  Assistant speaker format text ->
+    let (body, tail_) = assistant width mode (Syntax.start format) text
+     in (assistantHeader width speaker <> body, Just tail_)
   Tool {line} -> (wrap width "  " (foreground Attributes.brightBlack) line, Nothing)
   Notice text -> (wrap width "" (foreground Attributes.yellow) text, Nothing)
   Failure text -> (wrap width "" (foreground Attributes.brightRed) text, Nothing)

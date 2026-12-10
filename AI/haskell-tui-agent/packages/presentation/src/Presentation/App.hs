@@ -772,11 +772,17 @@ appendText model delta = case extended of
   Nothing ->
     ( withTranscript
         model
-        (Layout.push model.transcript (Transcript.Assistant (options model).replyFormat delta))
+        ( Layout.push
+            model.transcript
+            (Transcript.Assistant speaker (options model).replyFormat delta)
+        )
     )
       { reply = Streaming
       }
   where
+    speaker = case model.reply of
+      Silent -> Just model.provider
+      _ -> Nothing
     extended
       | model.reply == Streaming = Layout.extendAssistant model.transcript delta
       | otherwise = Nothing
@@ -858,7 +864,9 @@ turnFinished model = \case
   Right (conversation, completion)
     | streamed || Text.null completion.text -> settled
     | otherwise ->
-        push settled (Transcript.Assistant (options model).replyFormat completion.text)
+        push
+          settled
+          (Transcript.Assistant (Just model.provider) (options model).replyFormat completion.text)
     where
       streamed = model.reply /= Silent
       settled = model {conversation, reply = closeReply model.reply}
