@@ -259,10 +259,8 @@ tests =
             { firstPrefix = [Span CheckPartial "⊟ "]
             , nextPrefix = [Span Plain "  "]
             , content =
-                [ Span Link "docs"
-                , Span Marker " ("
-                , Span Url "https://x.y"
-                , Span Marker ")"
+                [ Span (LinkTo "https://x.y" Link) "docs"
+                , Span (LinkTo "https://x.y" Marker) " ↗"
                 ]
             }
         ]

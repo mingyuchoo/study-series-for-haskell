@@ -5,11 +5,14 @@ module Presentation.App
   , DialogView (..)
   , Focus (..)
   , Prefix (..)
+  , ToolsPane (..)
+  , ToolRecord (..)
   , Phase (..)
   , Reply (..)
   , Model (..)
   , Message (..)
   , Action (..)
+  , minSplitWidth
   , start
   , update
   , authOf
@@ -18,6 +21,12 @@ module Presentation.App
   , dialogView
   , busy
   , entries
+  , toolsPaneVisible
+  , toolsPaneWidth
+  , transcriptPaneWidth
+  , toolsLines
+  , runningToolCount
+  , selectedLine
   ) where
 
 import Chat.ClaudePermissionMode (ClaudePermissionMode)
@@ -93,11 +102,27 @@ data DialogView = DialogView
 data Focus
   = Input
   | Transcript
+  | Tools
   deriving stock (Eq, Show)
 
 data Prefix
   = NoPrefix
   | CtrlX
+  deriving stock (Eq, Show)
+
+data ToolsPane
+  = ToolsAutoHidden
+  | ToolsShown
+  | ToolsHidden
+  deriving stock (Eq, Show)
+
+data ToolRecord = ToolRecord
+  { id :: Text
+  , turn :: Int
+  , provider :: Provider
+  , name :: Text
+  , status :: ToolActivity.Status
+  }
   deriving stock (Eq, Show)
 
 data Phase
@@ -116,6 +141,10 @@ data Model = Model
   , layoutMap :: Layout.Map
   , reply :: Reply
   , names :: ToolNames
+  , tools :: [ToolRecord]
+  , toolsPane :: ToolsPane
+  , toolsScroll :: Int
+  , turns :: Int
   , editor :: Editor
   , killRing :: Text
   , focus :: Focus
@@ -125,6 +154,8 @@ data Model = Model
   , phase :: Phase
   , asks :: Int
   , scroll :: Int
+  , transcriptCursor :: Int
+  , clipboardStatus :: Maybe Text
   , size :: (Int, Int)
   }
 
@@ -132,9 +163,10 @@ data Message
   = Key Key [Modifier]
   | Pasted Text
   | Wheel Int
-  | Clicked Int
+  | Clicked Int Int
   | HistoryLoaded Provider [Text]
   | HistoryFailed Error
+  | ClipboardFailed Text
   | Resized Int Int
   | AgentEvent Event
   | Asked Interaction.Request
@@ -156,6 +188,7 @@ data Action
   | SendTurn Conversation Text
   | Respond Interaction.Response
   | Arm Int
+  | CopyClipboard Text
   | Cancel
   | Quit
   deriving stock (Eq, Show)
@@ -163,11 +196,44 @@ data Action
 greeting :: Text
 greeting = AppInfo.name <> " " <> AppInfo.version <> " · type /help for commands"
 
-layoutWidth :: (Int, Int) -> Int
-layoutWidth (columns, _) = max 10 columns - 1
+minSplitWidth :: Int
+minSplitWidth = 64
+
+toolsPaneVisibleFor :: ToolsPane -> (Int, Int) -> Bool
+toolsPaneVisibleFor pane (columns, _) = pane == ToolsShown && max 10 columns >= minSplitWidth
+
+toolsPaneVisible :: Model -> Bool
+toolsPaneVisible model = toolsPaneVisibleFor model.toolsPane model.size
+
+toolsPaneWidthFor :: ToolsPane -> (Int, Int) -> Int
+toolsPaneWidthFor pane size@(columns, _)
+  | toolsPaneVisibleFor pane size =
+      let width = max 10 columns
+       in max 24 (min 36 ((width * 3) `div` 10))
+  | otherwise = 0
+
+toolsPaneWidth :: Model -> Int
+toolsPaneWidth model = toolsPaneWidthFor model.toolsPane model.size
+
+transcriptPaneWidthFor :: ToolsPane -> (Int, Int) -> Int
+transcriptPaneWidthFor pane size@(columns, _) = max 10 columns - toolsPaneWidthFor pane size
+
+transcriptPaneWidth :: Model -> Int
+transcriptPaneWidth model = transcriptPaneWidthFor model.toolsPane model.size
+
+layoutWidthFor :: ToolsPane -> (Int, Int) -> Int
+layoutWidthFor pane size = max 9 (transcriptPaneWidthFor pane size - 1)
 
 dialogWidth :: (Int, Int) -> Int
 dialogWidth (columns, _) = max 10 columns
+
+runningToolCount :: Model -> Int
+runningToolCount model =
+  length
+    [ item
+    | item <- model.tools
+    , item.status == ToolActivity.Running || item.status == ToolActivity.Pending
+    ]
 
 start :: Provider -> Layout.Map -> (Int, Int) -> (Model, [Action])
 start provider layoutMap size =
@@ -175,10 +241,17 @@ start provider layoutMap size =
       { provider
       , conversation = Conversation.start Nothing provider Prompt.defaultOptions
       , auth = map (,Unknown) Provider.all
-      , transcript = Layout.push (Layout.empty (layoutWidth size)) (Transcript.Notice greeting)
+      , transcript =
+          Layout.push
+            (Layout.empty (layoutWidthFor ToolsAutoHidden size))
+            (Transcript.Notice greeting)
       , layoutMap
       , reply = Silent
       , names = ToolNames.empty
+      , tools = []
+      , toolsPane = ToolsAutoHidden
+      , toolsScroll = 0
+      , turns = 0
       , editor = Editor.empty
       , killRing = Text.empty
       , focus = Input
@@ -188,6 +261,8 @@ start provider layoutMap size =
       , phase = Working {activity = "Checking sign-in status", pending = Nothing}
       , asks = 0
       , scroll = 0
+      , transcriptCursor = 0
+      , clipboardStatus = Nothing
       , size
       }
   , [CheckStatus Provider.all, LoadHistory provider]
@@ -279,12 +354,22 @@ setAuth model provider state =
       | otherwise = current
 
 withTranscript :: Model -> Layout -> Model
-withTranscript model next = model {transcript = next, scroll = adjusted}
+withTranscript model next =
+  model
+    { transcript = next
+    , scroll = adjustedScroll
+    , transcriptCursor = adjustedCursor
+    }
   where
     delta = Layout.total next - Layout.total model.transcript
     limit = max 0 (Layout.total next - transcriptHeight model)
-    adjusted
+    maxCursor = max 0 (Layout.total next - 1)
+    adjustedScroll
       | model.scroll > 0 = max 0 (min limit (model.scroll + delta))
+      | otherwise = 0
+    adjustedCursor
+      | model.scroll > 0 || model.focus == Transcript =
+          max 0 (min maxCursor (model.transcriptCursor + delta))
       | otherwise = 0
 
 push :: Model -> Transcript.Entry -> Model
@@ -372,6 +457,47 @@ toggleRaw model =
       Syntax.Rendered -> "rendered"
       Syntax.Raw -> "raw"
 
+applyToolsPane :: Model -> ToolsPane -> Model
+applyToolsPane model nextPane =
+  clampToolsScroll
+    ( scroll
+        model
+          { toolsPane = nextPane
+          , focus = adjustedFocus
+          , prefix = NoPrefix
+          , transcript = resizedTranscript
+          }
+        0
+    )
+  where
+    visible = toolsPaneVisibleFor nextPane model.size
+    adjustedFocus
+      | not visible && model.focus == Tools = Input
+      | otherwise = model.focus
+    targetWidth = layoutWidthFor nextPane model.size
+    resizedTranscript = Layout.resize model.layoutMap model.transcript targetWidth
+
+toggleToolsPane :: Model -> Model
+toggleToolsPane model = applyToolsPane model nextPane
+  where
+    nextPane = case model.toolsPane of
+      ToolsShown -> ToolsHidden
+      ToolsAutoHidden -> ToolsShown
+      ToolsHidden -> ToolsShown
+
+closeToolsPane :: Model -> Model
+closeToolsPane model = applyToolsPane model ToolsHidden
+
+toggleToolsCommand :: Model -> (Model, [Action])
+toggleToolsCommand model = (notice updated label, [])
+  where
+    updated = toggleToolsPane model
+    label = case updated.toolsPane of
+      ToolsShown
+        | toolsPaneVisible updated -> "Tool activity pane: shown"
+        | otherwise -> "Tool activity pane: enabled (widen terminal to view)"
+      _ -> "Tool activity pane: hidden"
+
 switchProvider :: Model -> Provider -> (Model, [Action])
 switchProvider model provider
   | provider == model.provider =
@@ -392,6 +518,7 @@ runsOperation :: Command -> Bool
 runsOperation = \case
   Command.ShowHelp -> False
   Command.ToggleRaw -> False
+  Command.ToggleTools -> False
   Command.Quit -> False
   Command.Skip -> False
   Command.Invalid _ -> False
@@ -407,7 +534,7 @@ execute model command
       Command.Invalid message -> (push model (Transcript.Failure message), [])
       Command.Send text ->
         begin
-          (push model (Transcript.User text)) {reply = Silent}
+          (push model (Transcript.User text)) {reply = Silent, turns = model.turns + 1}
           ("Waiting for " <> name)
           [SendTurn model.conversation text]
       Command.Login {deviceCode} ->
@@ -436,6 +563,7 @@ execute model command
         )
       Command.SetFormat format -> setFormat model format
       Command.ToggleRaw -> toggleRaw model
+      Command.ToggleTools -> toggleToolsCommand model
       Command.SetPermissionMode mode -> setPermissionMode model mode
       Command.SetApproval approval ->
         setCodexPolicy
@@ -489,22 +617,132 @@ recall model step = case target of
 transcriptHeight :: Model -> Int
 transcriptHeight model = max 1 (snd model.size - 3)
 
+toolsBodyHeight :: Model -> Int
+toolsBodyHeight model = max 1 (transcriptHeight model - 1)
+
+toolsContentWidth :: Model -> Int
+toolsContentWidth model = max 1 (toolsPaneWidth model - 2)
+
+toolsLines :: Int -> [ToolRecord] -> [(Maybe ToolActivity.Status, Text)]
+toolsLines width records
+  | null records = [(Nothing, "No tool activity yet.")]
+  | otherwise = go Nothing (reverse records)
+  where
+    go _ [] = []
+    go previousTurn (item : rest) =
+      header <> entryRows <> go (Just item.turn) rest
+      where
+        header
+          | previousTurn == Just item.turn = []
+          | otherwise =
+              [(Nothing, "") | isJust previousTurn]
+                <> [
+                     ( Nothing
+                     , "Turn "
+                         <> Text.pack (show (max 1 item.turn))
+                         <> " · "
+                         <> Provider.displayName item.provider
+                     )
+                   ]
+        icon = case item.status of
+          ToolActivity.Pending -> "◌ "
+          ToolActivity.Running -> "◉ "
+          ToolActivity.Completed -> "✓ "
+          ToolActivity.Failed -> "✗ "
+        suffix = case item.status of
+          ToolActivity.Pending -> " (pending)"
+          ToolActivity.Running -> " (running)"
+          ToolActivity.Completed -> ""
+          ToolActivity.Failed -> " (failed)"
+        wrapped = Transcript.wrapPlain (max 1 (width - 2)) (item.name <> suffix)
+        entryRows = case wrapped of
+          [] -> [(Just item.status, icon <> item.name)]
+          first : more ->
+            (Just item.status, icon <> first)
+              : [(Just item.status, "  " <> line) | line <- more]
+
+toolsTotal :: Model -> Int
+toolsTotal model = length (toolsLines (toolsContentWidth model) model.tools)
+
+toolsScrollLimit :: Model -> Int
+toolsScrollLimit model = max 0 (toolsTotal model - toolsBodyHeight model)
+
+clampToolsScroll :: Model -> Model
+clampToolsScroll model =
+  model {toolsScroll = max 0 (min (toolsScrollLimit model) model.toolsScroll)}
+
+scrollTools :: Model -> Int -> Model
+scrollTools model step =
+  model {toolsScroll = max 0 (min (toolsScrollLimit model) (model.toolsScroll + step))}
+
+scrollToolsToTop :: Model -> Model
+scrollToolsToTop model = model {toolsScroll = toolsScrollLimit model}
+
+scrollToolsToBottom :: Model -> Model
+scrollToolsToBottom model = model {toolsScroll = 0}
+
 scrollLimit :: Model -> Int
 scrollLimit model = max 0 (Layout.total model.transcript - transcriptHeight model)
 
 scroll :: Model -> Int -> Model
-scroll model step = model {scroll = max 0 (min (scrollLimit model) (model.scroll + step))}
+scroll model step =
+  model
+    { scroll = nextScroll
+    , transcriptCursor = max nextScroll (min topVisible shiftedCursor)
+    }
+  where
+    nextScroll = max 0 (min (scrollLimit model) (model.scroll + step))
+    maxCursor = max 0 (Layout.total model.transcript - 1)
+    topVisible = min maxCursor (nextScroll + transcriptHeight model - 1)
+    shiftedCursor = max 0 (min maxCursor (model.transcriptCursor + step))
 
 scrollToTop :: Model -> Model
-scrollToTop model = model {scroll = scrollLimit model}
+scrollToTop model =
+  model
+    { scroll = scrollLimit model
+    , transcriptCursor = max 0 (Layout.total model.transcript - 1)
+    }
 
 scrollToBottom :: Model -> Model
-scrollToBottom model = model {scroll = 0}
+scrollToBottom model = model {scroll = 0, transcriptCursor = 0}
 
-toggleFocus :: Model -> Model
-toggleFocus model = case model.focus of
-  Input -> model {focus = Transcript, prefix = NoPrefix}
-  Transcript -> model {focus = Input, prefix = NoPrefix}
+moveTranscriptCursor :: Model -> Int -> Model
+moveTranscriptCursor model step =
+  model
+    { transcriptCursor = nextCursor
+    , scroll = nextScroll
+    }
+  where
+    height = transcriptHeight model
+    maxCursor = max 0 (Layout.total model.transcript - 1)
+    nextCursor = max 0 (min maxCursor (model.transcriptCursor + step))
+    nextScroll
+      | nextCursor >= model.scroll + height =
+          min (scrollLimit model) (nextCursor - height + 1)
+      | nextCursor < model.scroll = nextCursor
+      | otherwise = model.scroll
+
+selectedLine :: Model -> Maybe Transcript.Line
+selectedLine model = case Layout.window model.transcript 1 model.transcriptCursor of
+  [line] -> Just line
+  _ -> Nothing
+
+cycleFocus :: Model -> Model
+cycleFocus model = case model.focus of
+  Input ->
+    model
+      { focus = Transcript
+      , prefix = NoPrefix
+      , transcriptCursor = clampedCursor
+      }
+  Transcript
+    | toolsPaneVisible model -> model {focus = Tools, prefix = NoPrefix}
+    | otherwise -> model {focus = Input, prefix = NoPrefix}
+  Tools -> model {focus = Input, prefix = NoPrefix}
+  where
+    maxCursor = max 0 (Layout.total model.transcript - 1)
+    topVisible = min maxCursor (model.scroll + transcriptHeight model - 1)
+    clampedCursor = max model.scroll (min topVisible model.transcriptCursor)
 
 closeDialog :: Model -> Model
 closeDialog model = case model.phase of
@@ -635,13 +873,16 @@ keyboardQuit :: Model -> (Model, [Action])
 keyboardQuit model = case dialog model of
   Just current -> cancelDialog model current
   Nothing
-    | model.focus == Transcript -> (model {focus = Input, prefix = NoPrefix}, [])
+    | model.focus /= Input -> (model {focus = Input, prefix = NoPrefix}, [])
     | not (Editor.isEmpty model.editor) ->
         (model {editor = Editor.empty, recall = Nothing, prefix = NoPrefix}, [])
     | otherwise -> (model {prefix = NoPrefix}, [])
 
 page :: Model -> Int
 page model = max 1 (transcriptHeight model `div` 2)
+
+toolsPage :: Model -> Int
+toolsPage model = max 1 (toolsBodyHeight model `div` 2)
 
 scrollDialog :: Model -> Pending -> Int -> Model
 scrollDialog model pending pages = scrollDialogLines model pending (pages * dialogCapacity model)
@@ -655,16 +896,52 @@ scrollDialogLines model pending rows =
 wheel :: Model -> Int -> Model
 wheel model rows = case find (dialogOverflows model) (pendingOf model) of
   Just pending -> scrollDialogLines model pending (negate rows)
-  Nothing -> scroll model rows
+  Nothing
+    | model.focus == Tools -> scrollTools model rows
+    | otherwise -> scroll model rows
 
-clicked :: Model -> Int -> Model
-clicked model row
-  | isJust (dialog model) = model
-  | row >= 1 && row <= transcriptHeight model =
-      model {focus = Transcript, prefix = NoPrefix}
+clicked :: Model -> Int -> Int -> (Model, [Action])
+clicked model column row
+  | isJust (dialog model) = (model, [])
+  | row >= 1 && row <= transcriptHeight model
+  , toolsPaneVisible model
+  , column >= transcriptPaneWidth model =
+      (model {focus = Tools, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+  | row >= 1 && row <= transcriptHeight model = clickTranscript model column row
   | row >= snd model.size - 1 =
-      model {focus = Input, prefix = NoPrefix}
-  | otherwise = model
+      (model {focus = Input, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+  | otherwise = (model, [])
+
+clickTranscript :: Model -> Int -> Int -> (Model, [Action])
+clickTranscript model column row = case clickedLine of
+  Nothing -> (model {focus = Transcript, prefix = NoPrefix, clipboardStatus = Nothing}, [])
+  Just (cursorOffset, line) -> case Transcript.urlAtColumn column line of
+    Just target ->
+      ( model
+          { focus = Transcript
+          , prefix = NoPrefix
+          , transcriptCursor = cursorOffset
+          , clipboardStatus = Just ("Copied URL: " <> target)
+          }
+      , [CopyClipboard target]
+      )
+    Nothing ->
+      ( model
+          { focus = Transcript
+          , prefix = NoPrefix
+          , transcriptCursor = cursorOffset
+          , clipboardStatus = Nothing
+          }
+      , []
+      )
+  where
+    height = transcriptHeight model
+    visible = Layout.window model.transcript height model.scroll
+    padTop = max 0 (height - length visible)
+    index = (row - 1) - padTop
+    clickedLine = case drop index visible of
+      line : _ | index >= 0 -> Just (model.scroll + (length visible - 1 - index), line)
+      _ -> Nothing
 
 permissionKey :: Model -> Interaction.Request -> Key -> [Modifier] -> (Model, [Action])
 permissionKey model request pressed modifiers = case (pendingOf model, pressed) of
@@ -680,7 +957,9 @@ permissionKey model request pressed modifiers = case (pendingOf model, pressed) 
 
 ctrlXKey :: Model -> Key -> [Modifier] -> (Model, [Action])
 ctrlXKey model pressed modifiers = case pressed of
-  KChar 'o' | null modifiers || isCtrl modifiers -> (toggleFocus model, [])
+  KChar 'o' | null modifiers || isCtrl modifiers -> (cycleFocus model, [])
+  KChar 't' | null modifiers || isCtrl modifiers -> (toggleToolsPane model, [])
+  KChar '1' | null modifiers -> (closeToolsPane model, [])
   KChar 'c' | isCtrl modifiers -> (cleared, [Quit])
   KChar 'g' | isCtrl modifiers -> (cleared, [])
   KEsc -> (cleared, [])
@@ -688,22 +967,61 @@ ctrlXKey model pressed modifiers = case pressed of
   where
     cleared = model {prefix = NoPrefix}
 
-transcriptKey :: Model -> Key -> [Modifier] -> (Model, [Action])
-transcriptKey model pressed modifiers = case pressed of
-  KUp -> (scroll model 1, [])
-  KDown -> (scroll model (-1), [])
-  KChar 'p' | null modifiers || isCtrl modifiers -> (scroll model 1, [])
-  KChar 'n' | null modifiers || isCtrl modifiers -> (scroll model (-1), [])
-  KChar ' ' | null modifiers -> (scroll model (negate (page model)), [])
-  KChar 'b' | null modifiers -> (scroll model (page model), [])
-  KBS -> (scroll model (page model), [])
-  KDel -> (scroll model (page model), [])
-  KHome -> (scrollToTop model, [])
-  KEnd -> (scrollToBottom model, [])
-  KChar '<' | null modifiers -> (scrollToTop model, [])
-  KChar '>' | null modifiers -> (scrollToBottom model, [])
+scrollActivePage :: Model -> Int -> Model
+scrollActivePage model direction
+  | model.focus == Tools = scrollTools model (direction * toolsPage model)
+  | otherwise = scroll model (direction * page model)
+
+scrollActiveLine :: Model -> Int -> Model
+scrollActiveLine model step
+  | model.focus == Tools = scrollTools model step
+  | model.focus == Transcript = moveTranscriptCursor model step
+  | otherwise = scroll model step
+
+scrollActiveTop :: Model -> Model
+scrollActiveTop model
+  | model.focus == Tools = scrollToolsToTop model
+  | otherwise = scrollToTop model
+
+scrollActiveBottom :: Model -> Model
+scrollActiveBottom model
+  | model.focus == Tools = scrollToolsToBottom model
+  | otherwise = scrollToBottom model
+
+copySelected :: Model -> (Model, [Action])
+copySelected model = case selectedLine model of
+  Nothing -> (model, [])
+  Just line -> case Transcript.lineFirstUrl line of
+    Just target ->
+      (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
+    Nothing ->
+      (model {clipboardStatus = Just "Copied line"}, [CopyClipboard (Transcript.lineText line)])
+
+enterTranscriptLine :: Model -> (Model, [Action])
+enterTranscriptLine model = case selectedLine model >>= Transcript.lineFirstUrl of
+  Just target ->
+    (model {clipboardStatus = Just ("Copied URL: " <> target)}, [CopyClipboard target])
+  Nothing -> (model {focus = Input, clipboardStatus = Nothing}, [])
+
+paneReadKey :: Model -> Key -> [Modifier] -> (Model, [Action])
+paneReadKey model pressed modifiers = case pressed of
+  KUp -> (scrollActiveLine model 1, [])
+  KDown -> (scrollActiveLine model (-1), [])
+  KChar 'p' | null modifiers || isCtrl modifiers -> (scrollActiveLine model 1, [])
+  KChar 'n' | null modifiers || isCtrl modifiers -> (scrollActiveLine model (-1), [])
+  KChar ' ' | null modifiers -> (scrollActivePage model (-1), [])
+  KChar 'b' | null modifiers -> (scrollActivePage model 1, [])
+  KChar 'w' | isMeta modifiers && model.focus == Transcript -> copySelected model
+  KBS -> (scrollActivePage model 1, [])
+  KDel -> (scrollActivePage model 1, [])
+  KHome -> (scrollActiveTop model, [])
+  KEnd -> (scrollActiveBottom model, [])
+  KChar '<' | null modifiers -> (scrollActiveTop model, [])
+  KChar '>' | null modifiers -> (scrollActiveBottom model, [])
   KEsc -> (model {focus = Input}, [])
-  KEnter -> (model {focus = Input}, [])
+  KEnter
+    | model.focus == Transcript -> enterTranscriptLine model
+    | otherwise -> (model {focus = Input}, [])
   KChar 'q' | null modifiers -> (model {focus = Input}, [])
   _ -> (model, [])
 
@@ -744,19 +1062,19 @@ key model pressed modifiers
         | isCtrl modifiers
         , Just pending <- overflowing ->
             (scrollDialogLines model pending 1, [])
-      (KPageUp, Nothing) -> (scroll model (page model), [])
-      (KPageDown, Nothing) -> (scroll model (negate (page model)), [])
-      (KChar 'v', Nothing) | isMeta modifiers -> (scroll model (page model), [])
-      (KChar 'v', Nothing) | isCtrl modifiers -> (scroll model (negate (page model)), [])
-      (KChar '<', Nothing) | isMeta modifiers -> (scrollToTop model, [])
-      (KChar '>', Nothing) | isMeta modifiers -> (scrollToBottom model, [])
-      (KUp, Nothing) | isShift modifiers -> (scroll model 1, [])
-      (KDown, Nothing) | isShift modifiers -> (scroll model (-1), [])
-      (KChar '\t', Nothing) | null modifiers -> (toggleFocus model, [])
+      (KPageUp, Nothing) -> (scrollActivePage model 1, [])
+      (KPageDown, Nothing) -> (scrollActivePage model (-1), [])
+      (KChar 'v', Nothing) | isMeta modifiers -> (scrollActivePage model 1, [])
+      (KChar 'v', Nothing) | isCtrl modifiers -> (scrollActivePage model (-1), [])
+      (KChar '<', Nothing) | isMeta modifiers -> (scrollActiveTop model, [])
+      (KChar '>', Nothing) | isMeta modifiers -> (scrollActiveBottom model, [])
+      (KUp, Nothing) | isShift modifiers -> (scrollActiveLine model 1, [])
+      (KDown, Nothing) | isShift modifiers -> (scrollActiveLine model (-1), [])
+      (KChar '\t', Nothing) | null modifiers -> (cycleFocus model, [])
       (_, Just (Permission request)) -> permissionKey model request pressed modifiers
       (KEsc, Just current@Questions {}) -> cancelDialog model current
       (KEnter, Just Questions {remaining, answers}) -> answerQuestion model remaining answers
-      (_, Nothing) | model.focus == Transcript -> transcriptKey model pressed modifiers
+      (_, Nothing) | model.focus /= Input -> paneReadKey model pressed modifiers
       (KEnter, Nothing) -> submit model
       (KUp, Nothing) -> (recall model 1, [])
       (KDown, Nothing) -> (recall model (-1), [])
@@ -787,14 +1105,46 @@ appendText model delta = case extended of
       | model.reply == Streaming = Layout.extendAssistant model.transcript delta
       | otherwise = Nothing
 
+upsertTool :: ToolRecord -> [ToolRecord] -> [ToolRecord]
+upsertTool entry = go []
+  where
+    go seen = \case
+      [] -> entry : reverse seen
+      current : older
+        | current.id == entry.id ->
+            reverse seen
+              <> (current {name = entry.name, status = entry.status} : older)
+        | otherwise -> go (current : seen) older
+
 showTool :: Model -> ToolActivity -> Model
-showTool model reported = case Layout.replaceTool closed.transcript resolved.id line of
-  Just nextTranscript -> withTranscript closed nextTranscript
-  Nothing -> push closed Transcript.Tool {id = resolved.id, line}
+showTool model reported =
+  updated {toolsScroll = adjustedScroll}
   where
     (names, resolved) = ToolNames.resolve model.names reported
-    line = Render.tool resolved
-    closed = model {names, reply = closeReply model.reply}
+    record =
+      ToolRecord
+        { id = resolved.id
+        , turn = max 1 model.turns
+        , provider = model.provider
+        , name = fromMaybe "tool" resolved.name
+        , status = resolved.status
+        }
+    opened = case model.toolsPane of
+      ToolsAutoHidden -> applyToolsPane model ToolsShown
+      _ -> model
+    beforeTotal = toolsTotal opened
+    updated =
+      opened
+        { names
+        , tools = upsertTool record opened.tools
+        , reply = closeReply opened.reply
+        }
+    afterTotal = toolsTotal updated
+    delta = afterTotal - beforeTotal
+    limit = toolsScrollLimit updated
+    adjustedScroll
+      | opened.toolsScroll > 0 = max 0 (min limit (opened.toolsScroll + delta))
+      | otherwise = 0
 
 agentEvent :: Model -> Event -> Model
 agentEvent model = \case
@@ -874,23 +1224,32 @@ turnFinished model = \case
 
 resized :: Model -> (Int, Int) -> Model
 resized model size =
-  scroll
-    model
-      { size
-      , transcript = Layout.resize model.layoutMap model.transcript (layoutWidth size)
-      }
-    0
+  clampToolsScroll
+    ( scroll
+        model
+          { size
+          , focus = adjustedFocus
+          , transcript =
+              Layout.resize model.layoutMap model.transcript (layoutWidthFor model.toolsPane size)
+          }
+        0
+    )
+  where
+    adjustedFocus
+      | not (toolsPaneVisibleFor model.toolsPane size) && model.focus == Tools = Input
+      | otherwise = model.focus
 
 update :: Model -> Message -> (Model, [Action])
 update model = \case
-  Key pressed modifiers -> key model pressed modifiers
-  Pasted text -> (pasted model text, [])
-  Wheel rows -> (wheel model rows, [])
-  Clicked row -> (clicked model row, [])
+  Key pressed modifiers -> key model {clipboardStatus = Nothing} pressed modifiers
+  Pasted text -> (pasted model {clipboardStatus = Nothing} text, [])
+  Wheel rows -> (wheel model {clipboardStatus = Nothing} rows, [])
+  Clicked column row -> clicked model column row
   HistoryLoaded provider items
     | provider == model.provider -> (model {history = items, recall = Nothing}, [])
     | otherwise -> (model, [])
   HistoryFailed reason -> (failure model reason, [])
+  ClipboardFailed reason -> (notice model ("Clipboard copy failed: " <> reason), [])
   Resized columns rows -> (resized model (columns, rows), [])
   AgentEvent event -> (agentEvent model event, [])
   Asked request -> asked model request

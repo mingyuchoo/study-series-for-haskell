@@ -9,7 +9,7 @@ import Kernel.Provider qualified as Provider
 import Presentation.Syntax qualified as Syntax
 import Presentation.Transcript qualified as Transcript
 import Test.Tasty (TestTree)
-import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
+import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 
 texts :: [Transcript.Entry] -> Int -> Int -> [Text]
 texts entries width limit = map Transcript.lineText (Transcript.lines entries width limit)
@@ -212,6 +212,29 @@ tests =
             16
             10
         )
+  , testCase "rendered links preserve url lookup by line and column" $ do
+      let rows =
+            Transcript.lines
+              [ Transcript.Assistant
+                  Nothing
+                  ReplyFormat.Markdown
+                  "- [[2026] Docs](https://example.com/a_(b))"
+              ]
+              50
+              10
+      case rows of
+        [row] -> do
+          assertEqual "clean link text" "• [2026] Docs ↗" (Transcript.lineText row)
+          assertEqual
+            "first url"
+            (Just "https://example.com/a_(b)")
+            (Transcript.lineFirstUrl row)
+          assertEqual "bullet column has no url" Nothing (Transcript.urlAtColumn 0 row)
+          assertEqual
+            "label column has url"
+            (Just "https://example.com/a_(b)")
+            (Transcript.urlAtColumn 4 row)
+        _ -> assertFailure "expected one rendered row"
   , testCase "other entries keep a single colour" $ do
       let rows = Transcript.lines [Transcript.Notice "**not markdown**"] 40 10
       assertEqual

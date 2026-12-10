@@ -6,6 +6,8 @@ import Graphics.Vty.Image qualified as Image
 import Graphics.Vty.Input.Events (Key (..))
 import Kernel.Event qualified as Event
 import Kernel.Provider qualified as Provider
+import Kernel.ToolActivity (ToolActivity (ToolActivity))
+import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.App qualified as App
 import Presentation.Layout qualified as Layout
 import Presentation.View qualified as View
@@ -29,6 +31,27 @@ tests =
       assertEqual "height" 20 (Image.imageHeight image)
       assertEqual "width" 60 (Image.imageWidth image)
       assertEqual "cursor hidden in transcript" Nothing cursor
+  , testCase "split view with tools pane fits terminal bounds" $ do
+      let (started, _) = App.start Provider.Claude Layout.sequential (100, 24)
+          (opened, _) =
+            App.update
+              started
+              ( App.AgentEvent
+                  ( Event.Tool
+                      ToolActivity
+                        { id = "t1"
+                        , name = Just "Read"
+                        , status = ToolActivity.Running
+                        }
+                  )
+              )
+          (focusedTools, _) =
+            App.update opened (App.Clicked (App.transcriptPaneWidth opened) 5)
+          (image, cursor) = View.render focusedTools
+      assertBool "tools pane visible" (App.toolsPaneVisible focusedTools)
+      assertEqual "height" 24 (Image.imageHeight image)
+      assertEqual "width" 100 (Image.imageWidth image)
+      assertEqual "cursor hidden in tools pane" Nothing cursor
   , testCase "dialog fits" $ do
       let (started, _) = App.start Provider.Claude Layout.sequential (40, 12)
           (model, _) =

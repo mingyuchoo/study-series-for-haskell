@@ -9,6 +9,7 @@ module Presentation.Highlight
   , maxHighlightBytes
   , maxTableRows
   , combine
+  , urlOf
   , spans
   , merge
   , prefixBlock
@@ -60,6 +61,7 @@ data Style
   | Done
   | TableHeader
   | TableBorder
+  | LinkTo Text Style
   | Combined Style Style
   deriving stock (Eq, Show)
 
@@ -117,9 +119,19 @@ maxTableRows = 256
 combine :: Style -> Style -> Style
 combine Plain second = second
 combine first Plain = first
+combine (LinkTo target first) second = LinkTo target (combine first second)
+combine first (LinkTo target second) = LinkTo target (combine first second)
 combine first second
   | first == second = first
   | otherwise = Combined first second
+
+urlOf :: Style -> Maybe Text
+urlOf = \case
+  LinkTo target _ -> Just target
+  Combined base overlay -> case urlOf overlay of
+    Just target -> Just target
+    Nothing -> urlOf base
+  _ -> Nothing
 
 prefixBlock :: [Span] -> Block -> Block
 prefixBlock lead = \case

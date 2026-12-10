@@ -66,7 +66,7 @@ readEvents (Terminal vty) post = forever $ do
     EvKey key modifiers -> post (App.Key key modifiers)
     EvPaste bytes -> post (App.Pasted (decodeUtf8With lenientDecode bytes))
     EvResize columns rows -> post (App.Resized columns rows)
-    EvMouseDown _ row BLeft _ -> post (App.Clicked row)
+    EvMouseDown column row BLeft _ -> post (App.Clicked column row)
     EvMouseDown _ _ BScrollUp _ -> post (App.Wheel wheelRows)
     EvMouseDown _ _ BScrollDown _ -> post (App.Wheel (negate wheelRows))
     _ -> pure ()

@@ -439,16 +439,18 @@ renderLinkOf base text = do
   let (target, closingPart) = Text.break (== ']') body
   guard (not (Text.null target))
   case Text.stripPrefix "]]" closingPart of
-    Just after -> pure (spans (combine base Link) target, after)
+    Just after ->
+      pure
+        ( spans (combine base (LinkTo target Link)) target <> [Span (LinkTo target Marker) " ↗"]
+        , after
+        )
     Nothing -> do
       described <- Text.stripPrefix "][" closingPart
       let (label, end) = Text.breakOn "]]" described
       guard (not (Text.null label) && not (Text.null end))
-      let rendered
-            | label == target = renderInline (combine base Link) label
-            | otherwise =
-                renderInline (combine base Link) label
-                  <> [Span Marker " (", Span Url target, Span Marker ")"]
+      let rendered =
+            renderInline (combine base (LinkTo target Link)) label
+              <> [Span (LinkTo target Marker) " ↗"]
       pure (rendered, Text.drop 2 end)
 
 isSpecial :: Char -> Bool
@@ -501,12 +503,12 @@ renderInline base = merge . go Nothing
         | character == '<'
         , Just (url, after) <- angleUrl text ->
             let stripped = Text.drop 1 (Text.dropEnd 1 url)
-             in Span (combine base Url) stripped : go (Just '>') after
+             in Span (combine base (LinkTo stripped Url)) stripped : go (Just '>') after
         | character == 'h'
         , not (isWordCharacter previous)
         , startsUrl text ->
             let (url, after) = bareUrl text
-             in Span (combine base Url) url : go (Just (Text.last url)) after
+             in Span (combine base (LinkTo url Url)) url : go (Just (Text.last url)) after
         | otherwise -> plain text
 
     renderedEmphasis style content = case style of

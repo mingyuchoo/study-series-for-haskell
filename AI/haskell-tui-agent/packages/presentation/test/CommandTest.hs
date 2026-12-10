@@ -70,6 +70,7 @@ tests =
         , ("/provider antigravity", Command.SwitchProvider Provider.Antigravity)
         , ("/format org", Command.SetFormat ReplyFormat.Org)
         , ("/raw", Command.ToggleRaw)
+        , ("/tools", Command.ToggleTools)
         , ("/permission plan", Command.SetPermissionMode ClaudePermissionMode.Plan)
         , ("/approval never", Command.SetApproval CodexPolicy.Never)
         , ("/sandbox workspace-write", Command.SetSandbox CodexPolicy.WorkspaceWrite)
@@ -85,6 +86,7 @@ tests =
         , "/resume"
         , "/format html"
         , "/raw on"
+        , "/tools on"
         , "/permission-mode plan"
         ]
       $ \input -> assertBool (Text.unpack input) (isInvalid (Command.parse input))

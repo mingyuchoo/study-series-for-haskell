@@ -4,6 +4,8 @@ module Presentation.Transcript
   , Line (..)
   , Tail
   , lineText
+  , lineFirstUrl
+  , urlAtColumn
   , lines
   , linesWith
   , count
@@ -22,7 +24,7 @@ module Presentation.Transcript
   ) where
 
 import Chat.ReplyFormat (ReplyFormat)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Unsafe qualified as Unsafe
@@ -57,6 +59,7 @@ data Entry
 data Segment = Segment
   { attr :: Attr
   , text :: Text
+  , url :: Maybe Text
   }
   deriving stock (Eq, Show)
 
@@ -84,6 +87,21 @@ data Tail = Tail
 lineText :: Line -> Text
 lineText line = Text.concat (map (.text) line.segments)
 
+lineFirstUrl :: Line -> Maybe Text
+lineFirstUrl line = listToMaybe (mapMaybe (.url) line.segments)
+
+urlAtColumn :: Int -> Line -> Maybe Text
+urlAtColumn target line = go 0 line.segments
+  where
+    go offset = \case
+      [] -> Nothing
+      segment : rest ->
+        let width = textWidth segment.text
+            finish = offset + width
+         in case target >= offset && target < finish of
+              True -> segment.url
+              False -> go finish rest
+
 segmentsWidth :: [Segment] -> Int
 segmentsWidth = sum . map (textWidth . (.text))
 
@@ -92,6 +110,7 @@ cut segments (from, to) =
   [ Segment
       { attr = segment.attr
       , text = slice (max from offset - offset) (min to finish - offset) segment.text
+      , url = segment.url
       }
   | (offset, segment) <- zip offsets segments
   , let finish = offset + Unsafe.lengthWord8 segment.text
@@ -112,12 +131,15 @@ layoutSegments :: Int -> Text -> Attr -> [Segment] -> [Line]
 layoutSegments width prefix attr = layoutPrefixed width firstLead nextLead
   where
     indent = Text.replicate (textWidth prefix) " "
-    firstLead = [Segment {attr, text = prefix} | not (Text.null prefix)]
-    nextLead = [Segment {attr, text = indent} | not (Text.null indent)]
+    firstLead = [plainSegment attr prefix | not (Text.null prefix)]
+    nextLead = [plainSegment attr indent | not (Text.null indent)]
 
 wrap :: Int -> Text -> Attr -> Text -> [Line]
 wrap width prefix attr text =
-  concatMap (layoutSegments width prefix attr . pure . Segment attr) (sanitize text)
+  concatMap (layoutSegments width prefix attr . pure . plainSegment attr) (sanitize text)
+
+plainSegment :: Attr -> Text -> Segment
+plainSegment attr text = Segment {attr, text, url = Nothing}
 
 blank :: Line
 blank = Line []
@@ -167,19 +189,28 @@ styleAttr = \case
   Highlight.Done -> styled Attributes.green Attributes.bold
   Highlight.TableHeader -> styled Attributes.brightBlue Attributes.bold
   Highlight.TableBorder -> foreground Attributes.brightBlack
+  Highlight.LinkTo target inner -> Attributes.withURL (styleAttr inner) target
   Highlight.Combined base overlay -> overlayAttr (styleAttr base) (styleAttr overlay)
 
 mergeSegments :: [Segment] -> [Segment]
 mergeSegments = \case
   first : second : rest
-    | first.attr == second.attr ->
-        mergeSegments (Segment {attr = first.attr, text = first.text <> second.text} : rest)
+    | first.attr == second.attr && first.url == second.url ->
+        mergeSegments
+          (Segment {attr = first.attr, text = first.text <> second.text, url = first.url} : rest)
   first : rest -> first : mergeSegments rest
   [] -> []
 
 toSegments :: [Highlight.Span] -> [Segment]
 toSegments spans =
-  mergeSegments [Segment {attr = styleAttr item.style, text = item.text} | item <- spans]
+  mergeSegments
+    [ Segment
+        { attr = styleAttr item.style
+        , text = item.text
+        , url = Highlight.urlOf item.style
+        }
+    | item <- spans
+    ]
 
 renderBlock :: Int -> Highlight.Block -> [Line]
 renderBlock width = \case
@@ -189,7 +220,7 @@ renderBlock width = \case
   Highlight.RuleLine {prefix, style} ->
     let prefixSegs = toSegments prefix
         room = max 1 (width - segmentsWidth prefixSegs)
-     in [Line (prefixSegs <> [Segment {attr = styleAttr style, text = Text.replicate room "─"}])]
+     in [Line (prefixSegs <> [plainSegment (styleAttr style) (Text.replicate room "─")])]
   Highlight.FenceOpen {prefix, label} ->
     let prefixSegs = toSegments prefix
         room = max 1 (width - segmentsWidth prefixSegs)
@@ -201,7 +232,7 @@ renderBlock width = \case
         room = max 1 (width - segmentsWidth prefixSegs)
         borderAttr = styleAttr Highlight.Marker
      in [ Line
-            (prefixSegs <> [Segment {attr = borderAttr, text = "└" <> Text.replicate (room - 1) "─"}])
+            (prefixSegs <> [plainSegment borderAttr ("└" <> Text.replicate (room - 1) "─")])
         ]
   Highlight.TableBlock table ->
     [Line (toSegments row) | row <- Table.render width table]
@@ -209,13 +240,13 @@ renderBlock width = \case
 fenceOpenSegments :: Attr -> Attr -> Int -> Text -> [Segment]
 fenceOpenSegments borderAttr langAttr room label
   | Text.null label || room <= 4 =
-      [Segment {attr = borderAttr, text = "┌" <> Text.replicate (room - 1) "─"}]
+      [plainSegment borderAttr ("┌" <> Text.replicate (room - 1) "─")]
   | otherwise =
       let shown = fitRight label (room - 4)
           trail = max 0 (room - 4 - textWidth shown)
-       in [ Segment {attr = borderAttr, text = "┌─ "}
-          , Segment {attr = langAttr, text = shown}
-          , Segment {attr = borderAttr, text = " " <> Text.replicate trail "─"}
+       in [ plainSegment borderAttr "┌─ "
+          , plainSegment langAttr shown
+          , plainSegment borderAttr (" " <> Text.replicate trail "─")
           ]
 
 lastLine :: [Line] -> Maybe Line
@@ -306,14 +337,14 @@ assistant width mode initial text =
 
 roleDivider :: Int -> Text -> Attr -> Attr -> Line
 roleDivider width label labelAttr ruleAttr
-  | width <= 4 = Line [Segment {attr = labelAttr, text = fitRight label width}]
+  | width <= 4 = Line [plainSegment labelAttr (fitRight label width)]
   | otherwise =
       let shown = fitRight label (width - 4)
           trail = max 0 (width - 4 - textWidth shown)
        in Line
-            [ Segment {attr = ruleAttr, text = "── "}
-            , Segment {attr = labelAttr, text = shown}
-            , Segment {attr = ruleAttr, text = " " <> Text.replicate trail "─"}
+            [ plainSegment ruleAttr "── "
+            , plainSegment labelAttr shown
+            , plainSegment ruleAttr (" " <> Text.replicate trail "─")
             ]
 
 userLines :: Int -> Text -> [Line]
@@ -324,8 +355,8 @@ userLines width text =
   where
     barAttr = styled Attributes.brightCyan Attributes.bold
     textAttr = Attributes.withStyle Attributes.defAttr Attributes.bold
-    lead = [Segment {attr = barAttr, text = "┃ "}]
-    renderLine line = layoutPrefixed width lead lead [Segment {attr = textAttr, text = line}]
+    lead = [plainSegment barAttr "┃ "]
+    renderLine line = layoutPrefixed width lead lead [plainSegment textAttr line]
 
 assistantHeader :: Int -> Maybe Provider -> [Line]
 assistantHeader width = \case
@@ -387,7 +418,7 @@ continueAssistant width tail_ delta = case tail_.final of
                 width
                 prefix
                 prefix
-                [Segment {attr, text = content <> expandLine delta}]
+                [plainSegment attr (content <> expandLine delta)]
          in ( 1
             , rendered
             , tail_

@@ -131,10 +131,19 @@ tests =
         (newest streaming)
       case App.entries finished of
         Transcript.Assistant Nothing ReplyFormat.Markdown "Done"
-          : Transcript.Tool {line}
           : Transcript.Assistant (Just Provider.Claude) ReplyFormat.Markdown "Hello"
           : _ ->
-            assertEqual "tool updated in place" "• Bash completed" line
+            assertEqual
+              "tool updated in place in tools pane"
+              [ App.ToolRecord
+                  { id = "t"
+                  , turn = 1
+                  , provider = Provider.Claude
+                  , name = "Bash"
+                  , status = ToolActivity.Completed
+                  }
+              ]
+              finished.tools
         _ -> assertFailure "unexpected transcript"
   , testCase "finished turn keeps the session" $ do
       let (sent, _) = submit idle "hi"
@@ -343,14 +352,14 @@ tests =
           (atTop, _) = apply scrolled [meta '<']
           (atBottom, _) = apply atTop [alt '>']
           (backViaG, _) = apply atBottom [ctrl 'g']
-          (viaClick, _) = apply backViaG [App.Clicked 5]
-          (backViaClick, _) = apply viaClick [App.Clicked 23]
+          (viaClick, _) = apply backViaG [App.Clicked 5 5]
+          (backViaClick, _) = apply viaClick [App.Clicked 5 23]
           (viaTab, _) = apply backViaClick [App.Key (KChar '\t') []]
           (backViaQ, _) = apply viaTab [App.Key (KChar 'q') []]
           (_, quitActions) = apply backViaQ [ctrl 'x', ctrl 'c']
       assertEqual "starts in input" App.Input shown.focus
       assertEqual "C-x o focuses transcript" App.Transcript viaChord.focus
-      assertEqual "line scrolling in transcript" 1 scrolled.scroll
+      assertEqual "line cursor moves in transcript" 1 scrolled.transcriptCursor
       assertEqual "M-< jumps to top" (Layout.total atTop.transcript - 21) atTop.scroll
       assertEqual "M-> jumps to bottom" 0 atBottom.scroll
       assertEqual "C-g returns to input" App.Input backViaG.focus
@@ -394,4 +403,88 @@ tests =
       assertEqual "M-p/M-n recalls history" "first" (Editor.contents recalled.editor)
       assertEqual "kill and yank and transpose" "beta alpah" (Editor.contents edited.editor)
       assertBool "C-g clears draft" (Editor.isEmpty cleared.editor)
+  , testCase
+      "tools pane auto-opens on first tool, toggles with C-x t / C-x 1 / /tools, and scrolls"
+      $ do
+        let (sent, _) = submit idle "run checks"
+            (opened, _) = apply sent [tool ToolActivity.Running]
+            (hidden, _) = apply opened [ctrl 'x', App.Key (KChar 't') []]
+            (stillHidden, _) =
+              apply
+                hidden
+                [ App.AgentEvent
+                    (Event.Tool ToolActivity {id = "t2", name = Just "Read", status = ToolActivity.Completed})
+                ]
+            (shownByCmd, cmdActions) = submit stillHidden "/tools"
+            (toTranscript, _) = apply shownByCmd [ctrl 'x', App.Key (KChar 'o') []]
+            (toTools, _) = apply toTranscript [ctrl 'x', App.Key (KChar 'o') []]
+            (backToInput, _) = apply toTools [ctrl 'x', App.Key (KChar 'o') []]
+            (clickedTools, _) =
+              apply backToInput [App.Clicked (App.transcriptPaneWidth backToInput) 5]
+            manyTools =
+              [ App.AgentEvent
+                  ( Event.Tool
+                      ToolActivity
+                        { id = "tool-" <> Text.pack (show index)
+                        , name = Just ("Tool" <> Text.pack (show index))
+                        , status = ToolActivity.Completed
+                        }
+                  )
+              | index <- [1 .. 35 :: Int]
+              ]
+            (filledTools, _) = apply clickedTools manyTools
+            (scrolledTools, _) = apply filledTools [ctrl 'p', ctrl 'p']
+            (closedOne, _) = apply scrolledTools [ctrl 'x', App.Key (KChar '1') []]
+            (narrowed, _) = apply filledTools [App.Resized 50 24]
+        assertEqual "starts auto-hidden" App.ToolsAutoHidden sent.toolsPane
+        assertBool "hidden before first tool" (not (App.toolsPaneVisible sent))
+        assertEqual "auto-opens on first tool" App.ToolsShown opened.toolsPane
+        assertBool "visible on 80 cols" (App.toolsPaneVisible opened)
+        assertEqual "C-x t hides pane" App.ToolsHidden hidden.toolsPane
+        assertEqual "manual hide persists on new tools" App.ToolsHidden stillHidden.toolsPane
+        assertEqual "/tools re-opens even while busy" App.ToolsShown shownByCmd.toolsPane
+        assertEqual "/tools runs no operation" [] cmdActions
+        assertEqual "cycle 1 -> Transcript" App.Transcript toTranscript.focus
+        assertEqual "cycle 2 -> Tools" App.Tools toTools.focus
+        assertEqual "cycle 3 -> Input" App.Input backToInput.focus
+        assertEqual "clicking right pane focuses Tools" App.Tools clickedTools.focus
+        assertEqual "Tools scrolls independently" 2 scrolledTools.toolsScroll
+        assertEqual "Transcript scroll untouched" 0 scrolledTools.scroll
+        assertEqual "C-x 1 closes pane" App.ToolsHidden closedOne.toolsPane
+        assertEqual "C-x 1 returns focus to Input" App.Input closedOne.focus
+        assertBool "narrow terminal hides split pane" (not (App.toolsPaneVisible narrowed))
+        assertEqual "narrow terminal returns focus to Input" App.Input narrowed.focus
+  , testCase "clicking a rendered link or pressing Enter on its line copies the URL" $ do
+      let sources =
+            Text.intercalate
+              "\n"
+              [ "Sources:"
+              , "- [[News] First](https://example.com/one)"
+              , "- [Second (2026)](https://example.com/two_(2))"
+              ]
+          (sent, _) = submit idle "search"
+          (shown, _) = apply sent [App.AgentEvent (Event.Text sources), App.Finished]
+          (inTranscript, _) = apply shown [ctrl 'x', App.Key (KChar 'o') []]
+          (copiedBottom, bottomActions) = apply inTranscript [enter]
+          (movedUp, _) = apply copiedBottom [ctrl 'p']
+          (copiedFirst, firstActions) = apply movedUp [enter]
+          (clickedLink, clickActions) = apply shown [App.Clicked 6 21]
+      assertEqual
+        "Enter on bottom source copies its URL"
+        [App.CopyClipboard "https://example.com/two_(2)"]
+        bottomActions
+      assertEqual
+        "status flash shows copied URL"
+        (Just "Copied URL: https://example.com/two_(2)")
+        copiedBottom.clipboardStatus
+      assertEqual
+        "Enter on previous source copies first URL"
+        [App.CopyClipboard "https://example.com/one"]
+        firstActions
+      assertEqual "stays in transcript after Enter copy" App.Transcript copiedFirst.focus
+      assertEqual
+        "clicking link column copies URL"
+        [App.CopyClipboard "https://example.com/two_(2)"]
+        clickActions
+      assertEqual "click focuses transcript" App.Transcript clickedLink.focus
   ]

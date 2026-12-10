@@ -200,19 +200,43 @@ tests =
         ]
         (renderedDoc ["**bold *both*** ~~gone~~ \\*lit\\*"])
       assertEqual
-        "link shows label and url"
+        "link hides raw url and carries link metadata"
         [ Wrapped
             { firstPrefix = []
             , nextPrefix = []
             , content =
-                [ Span Link "docs"
-                , Span Marker " ("
-                , Span Url "https://x.y"
-                , Span Marker ")"
+                [ Span (LinkTo "https://x.y" Link) "docs"
+                , Span (LinkTo "https://x.y" Marker) " ↗"
                 ]
             }
         ]
         (renderedDoc ["[docs](https://x.y)"])
+      assertEqual
+        "sources links with nested brackets, parens in url, and reference definitions"
+        [ Wrapped
+            { firstPrefix = [Span Bullet "• "]
+            , nextPrefix = [Span Plain "  "]
+            , content =
+                [ Span
+                    (LinkTo "https://en.wikipedia.org/wiki/Haskell_(lang)" Link)
+                    "[Guide] Haskell"
+                , Span (LinkTo "https://en.wikipedia.org/wiki/Haskell_(lang)" Marker) " ↗"
+                ]
+            }
+        , Wrapped
+            { firstPrefix = [Span Bullet "[1] "]
+            , nextPrefix = [Span Plain "    "]
+            , content =
+                [ Span (LinkTo "https://haskell.org" Link) "Haskell Home"
+                , Span (LinkTo "https://haskell.org" Marker) " ↗"
+                ]
+            }
+        ]
+        ( renderedDoc
+            [ "- [[Guide] Haskell](https://en.wikipedia.org/wiki/Haskell_(lang))"
+            , "[1]: https://haskell.org \"Haskell Home\""
+            ]
+        )
       assertEqual
         "checkboxes and bullets"
         [ Wrapped

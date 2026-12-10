@@ -42,6 +42,7 @@ import Infrastructure.AntigravityAccount qualified as AntigravityAccount
 import Infrastructure.AntigravityChat qualified as AntigravityChat
 import Infrastructure.ClaudeAccount qualified as ClaudeAccount
 import Infrastructure.ClaudeChat qualified as ClaudeChat
+import Infrastructure.Clipboard qualified as Clipboard
 import Infrastructure.CodexAccount qualified as CodexAccount
 import Infrastructure.CodexChat qualified as CodexChat
 import Infrastructure.History qualified as History
@@ -280,6 +281,11 @@ perform session = \case
     Scope.fork
       session.scope
       (threadDelay armDelayMicroseconds >> session.post (App.Armed serial))
+    pure True
+  App.CopyClipboard text -> do
+    Scope.fork
+      session.scope
+      (Clipboard.copy text >>= either (session.post . App.ClipboardFailed) pure)
     pure True
   App.Quit -> pure False
 

@@ -324,8 +324,58 @@ renderBlock base line
   | Just (_, rest) <- quoteOf line =
       prefixBlock [Span Marker "│ "] (renderBlock Quote rest)
   | Just (indent, marker, rest) <- bulletOf line = renderListItem base indent marker rest
+  | Just (label, target, title) <- referenceLinkOf line =
+      let caption
+            | Text.null title = target
+            | otherwise = title
+          linkStyle = combine base (LinkTo target Link)
+       in Wrapped
+            { firstPrefix = [Span Bullet ("[" <> label <> "] ")]
+            , nextPrefix = [Span Plain (Text.replicate (Text.length label + 3) " ")]
+            , content =
+                merge
+                  ( spans linkStyle caption
+                      <> [Span (LinkTo target Marker) " ↗"]
+                  )
+            }
   | otherwise =
       Wrapped {firstPrefix = [], nextPrefix = [], content = renderInline base line}
+
+referenceLinkOf :: Text -> Maybe (Text, Text, Text)
+referenceLinkOf line = do
+  (_, body) <- indentOf line
+  afterOpen <- Text.stripPrefix "[" body
+  (label, afterClose) <- parseBracketLabel afterOpen
+  guard (not (Text.null (Text.strip label)))
+  afterColon <- Text.stripPrefix ":" afterClose
+  let rest = Text.stripStart afterColon
+  guard (not (Text.null rest))
+  (target, afterTarget) <- case Text.stripPrefix "<" rest of
+    Just angled ->
+      let (inner, closing) = Text.break (== '>') angled
+       in case Text.stripPrefix ">" closing of
+            Just more | not (Text.null inner) -> Just (inner, Text.stripStart more)
+            _ -> Nothing
+    Nothing ->
+      let (url, more) = Text.break isSpace rest
+       in case startsUrl url of
+            True -> Just (url, Text.stripStart more)
+            False -> Nothing
+  guard (startsUrl target)
+  let title = unquoteTitle afterTarget
+  pure (Text.strip label, target, title)
+
+unquoteTitle :: Text -> Text
+unquoteTitle text = case Text.uncons trimmed of
+  Just (quote, rest)
+    | quote `elem` ['"', '\'']
+    , Just inner <- Text.stripSuffix (Text.singleton quote) rest ->
+        inner
+  Just ('(', rest)
+    | Just inner <- Text.stripSuffix ")" rest -> inner
+  _ -> Text.empty
+  where
+    trimmed = Text.strip text
 
 renderListItem :: Style -> Text -> Text -> Text -> Block
 renderListItem base indent marker rest
@@ -514,7 +564,7 @@ renderInline base = merge . go Nothing
           | not (isWordCharacter previous)
           , startsUrl text ->
               let (url, after) = bareUrl text
-               in Span (combine base Url) url : go (Just (Text.last url)) after
+               in Span (combine base (LinkTo url Url)) url : go (Just (Text.last url)) after
         _ -> plain previous text
 
     plain previous text = Span base run : go (lastOf previous run) after
@@ -564,12 +614,11 @@ renderInline base = merge . go Nothing
           2 -> Strong
           _ -> Emphasis
 
-    link isImage text = case Text.break (== ']') label of
-      (inner, closing)
-        | "](" `Text.isPrefixOf` closing
-        , (target, after) <- Text.break (== ')') (Text.drop 2 closing)
-        , not (Text.null after) ->
-            renderedLink isImage inner target <> go (Just ')') (Text.drop 1 after)
+    link isImage text = case parseBracketLabel label of
+      Just (inner, closing)
+        | Just afterOpenParen <- Text.stripPrefix "(" closing
+        , Just (target, after) <- parseLinkDestination afterOpenParen ->
+            renderedLink isImage inner target <> go (Just ')') after
       _ ->
         let opener
               | isImage = "!["
@@ -583,17 +632,81 @@ renderInline base = merge . go Nothing
           let caption
                 | Text.null inner = "image"
                 | otherwise = inner
-           in spans (combine base Link) caption <> urlSuffix caption target
-      | Text.null inner = spans (combine base Url) target
+              style = linkTarget target (combine base Link)
+           in spans style caption <> arrowSuffix target
+      | Text.null inner = spans (linkTarget target (combine base Url)) target
+      | inner == target =
+          spans (linkTarget target (combine base Url)) target <> arrowSuffix target
       | otherwise =
-          renderInline (combine base Link) inner <> urlSuffix inner target
+          renderInline (linkTarget target (combine base Link)) inner <> arrowSuffix target
 
-    urlSuffix inner target
-      | Text.null target || inner == target = []
-      | otherwise = [Span Marker " (", Span Url target, Span Marker ")"]
+    linkTarget target style
+      | Text.null target = style
+      | otherwise = LinkTo target style
+
+    arrowSuffix target
+      | Text.null target = []
+      | otherwise = [Span (LinkTo target Marker) " ↗"]
 
     autolink previous text = case angleUrl text of
       Just (url, after) ->
         let stripped = Text.drop 1 (Text.dropEnd 1 url)
-         in Span (combine base Url) stripped : go (Just '>') after
+         in Span (combine base (LinkTo stripped Url)) stripped : go (Just '>') after
       Nothing -> literal previous text 1
+
+parseBracketLabel :: Text -> Maybe (Text, Text)
+parseBracketLabel = go (0 :: Int) Text.empty
+  where
+    go depth acc text = case Text.uncons text of
+      Nothing -> Nothing
+      Just ('\\', rest)
+        | Just (escaped, after) <- Text.uncons rest ->
+            go depth (acc <> Text.pack ['\\', escaped]) after
+      Just ('`', _) ->
+        let (ticks, afterTicks) = Text.span (== '`') text
+         in case findRun '`' (Text.length ticks) afterTicks of
+              Just (content, rest) ->
+                go depth (acc <> ticks <> content <> ticks) rest
+              Nothing ->
+                go depth (acc <> ticks) afterTicks
+      Just ('[', rest) -> go (depth + 1) (Text.snoc acc '[') rest
+      Just (']', rest)
+        | depth == 0 -> Just (acc, rest)
+        | otherwise -> go (depth - 1) (Text.snoc acc ']') rest
+      Just (character, rest) -> go depth (Text.snoc acc character) rest
+
+parseLinkDestination :: Text -> Maybe (Text, Text)
+parseLinkDestination raw = case Text.stripPrefix "<" trimmed of
+  Just angled ->
+    let (url, rest) = Text.break (== '>') angled
+     in case Text.stripPrefix ">" rest of
+          Just afterAngle -> finishAfterUrl (Text.strip url) afterAngle
+          Nothing -> Nothing
+  Nothing -> parseBalanced (0 :: Int) Text.empty trimmed
+  where
+    trimmed = Text.stripStart raw
+
+    finishAfterUrl url rest = case Text.uncons (Text.stripStart rest) of
+      Just (')', after) -> Just (url, after)
+      Just (quote, afterQuote)
+        | quote `elem` ['"', '\''] ->
+            let (_, afterTitle) = Text.break (== quote) afterQuote
+             in case Text.stripPrefix (Text.singleton quote) afterTitle of
+                  Just afterClose -> case Text.uncons (Text.stripStart afterClose) of
+                    Just (')', after) -> Just (url, after)
+                    _ -> Nothing
+                  Nothing -> Nothing
+      _ -> Nothing
+
+    parseBalanced depth acc text = case Text.uncons text of
+      Nothing -> Nothing
+      Just ('\\', rest)
+        | Just (escaped, after) <- Text.uncons rest ->
+            parseBalanced depth (Text.snoc acc escaped) after
+      Just ('(', rest) -> parseBalanced (depth + 1) (Text.snoc acc '(') rest
+      Just (')', rest)
+        | depth == 0 -> Just (Text.stripEnd acc, rest)
+        | otherwise -> parseBalanced (depth - 1) (Text.snoc acc ')') rest
+      Just (character, rest)
+        | isSpace character && depth == 0 -> finishAfterUrl (Text.stripEnd acc) rest
+        | otherwise -> parseBalanced depth (Text.snoc acc character) rest

@@ -29,6 +29,7 @@ data Command
   | SetModel (Maybe Text)
   | SetFormat ReplyFormat
   | ToggleRaw
+  | ToggleTools
   | SetPermissionMode ClaudePermissionMode
   | SetApproval CodexPolicy.Approval
   | SetSandbox CodexPolicy.Sandbox
@@ -91,6 +92,9 @@ format =
 raw :: Entry
 raw = Entry {syntax = "/raw", summary = "toggle rendered and raw reply view"}
 
+tools :: Entry
+tools = Entry {syntax = "/tools", summary = "show or hide the right-side tool activity pane"}
+
 models :: Entry
 models = Entry {syntax = "/models", summary = "list available models"}
 
@@ -130,7 +134,7 @@ sections =
   [ Section {title = "Account", entries = [login, loginDevice, logout, status]}
   , Section
       { title = "Provider and session"
-      , entries = [provider, newSession, resume, format, raw]
+      , entries = [provider, newSession, resume, format, raw, tools]
       }
   , Section {title = "Model", entries = [models, model]}
   , Section {title = "Permissions", entries = [permissionMode, approval, sandbox]}
@@ -169,6 +173,8 @@ parseCommand = \case
   "/format" : _ -> usage format
   ["/raw"] -> ToggleRaw
   "/raw" : _ -> usage raw
+  ["/tools"] -> ToggleTools
+  "/tools" : _ -> usage tools
   ["/provider", name] ->
     pick "provider" Provider.ofText Provider.name Provider.all SwitchProvider name
   "/provider" : _ -> usage provider
@@ -222,13 +228,15 @@ help =
   ["Type a message and press Enter to send it to the agent."]
     <> concatMap sectionLines sections
     <> [ "Keys (Emacs-style):"
-       , "  C-x o / Tab       switch focus between input and transcript (or click)"
+       , "  C-x o / Tab       switch focus across input, transcript, and tools (or click)"
+       , "  C-x t / C-x 1     toggle or close the right-side tool activity pane"
        , "  C-x C-c           quit"
        , "  C-g               cancel prefix / return to input / clear input"
        , "  C-c               cancel the running operation (quit when idle)"
        , "  M-v / C-v         scroll transcript up / down a page (also PgUp/PgDn, wheel)"
        , "  M-< / M->         jump to top / bottom of transcript"
-       , "  C-p / C-n         scroll line up/down in transcript; recall history in input"
+       , "  C-p / C-n         move line in transcript/tools; recall history in input"
+       , "  Enter / M-w       copy link URL on selected line in transcript (or click link)"
        , "  M-p / M-n / ↑/↓   recall earlier input (in input focus)"
        , "  C-a/e C-b/f M-b/f move start/end, char, or word in input"
        , "  C-k/u/w M-d C-y   kill to end/start/word, forward word, and yank"

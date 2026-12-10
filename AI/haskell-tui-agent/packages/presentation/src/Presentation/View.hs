@@ -13,6 +13,7 @@ import Graphics.Vty.Image (Image)
 import Graphics.Vty.Image qualified as Image
 import Identity.AuthStatus qualified as AuthStatus
 import Kernel.Provider qualified as Provider
+import Kernel.ToolActivity qualified as ToolActivity
 import Presentation.App (Model)
 import Presentation.App qualified as App
 import Presentation.AppInfo qualified as AppInfo
@@ -24,16 +25,29 @@ import Presentation.Transcript qualified as Transcript
 lineImage :: Int -> Attr -> Text -> Image
 lineImage width attr text = Image.text' attr (Transcript.fitRight (Transcript.printable text) width)
 
-segmentsImage :: Int -> [Transcript.Segment] -> Image
-segmentsImage width = \case
-  [] -> Image.text' Attributes.defAttr Text.empty
-  segments -> Image.horizCat (go width segments)
+segmentsImage :: Int -> Bool -> [Transcript.Segment] -> Image
+segmentsImage width highlighted = \case
+  []
+    | highlighted -> Image.charFill highlightAttr ' ' width 1
+    | otherwise -> Image.text' Attributes.defAttr Text.empty
+  segments ->
+    let content = Image.horizCat (go width segments)
+        trail
+          | highlighted =
+              Image.charFill highlightAttr ' ' (max 0 (width - Image.imageWidth content)) 1
+          | otherwise = Image.emptyImage
+     in Image.horizCat [content, trail]
   where
+    highlightAttr = Attributes.defAttr `Attributes.withStyle` Attributes.reverseVideo
+    applyAttr attr
+      | highlighted = attr `Attributes.withStyle` Attributes.reverseVideo
+      | otherwise = attr
     go room = \case
       [] -> []
       segment : rest ->
         let fitted = Transcript.fitRight (Transcript.printable segment.text) room
-         in Image.text' segment.attr fitted : go (room - Transcript.textWidth fitted) rest
+         in Image.text' (applyAttr segment.attr) fitted
+              : go (room - Transcript.textWidth fitted) rest
 
 bar :: Int -> Attr -> Text -> Image
 bar width attr text =
@@ -43,6 +57,9 @@ bar width attr text =
 
 foreground :: Attributes.Color -> Attr
 foreground = Attributes.withForeColor Attributes.defAttr
+
+styled :: Attributes.Color -> Attributes.Style -> Attr
+styled color = Attributes.withStyle (foreground color)
 
 authSummary :: App.Auth -> Text
 authSummary = \case
@@ -85,47 +102,76 @@ dialogImage width shown =
   where
     attr = foreground Attributes.brightMagenta
 
-positionLabel :: Model -> Int -> Text
-positionLabel model bodyHeight
+positionText :: Int -> Int -> Int -> Text
+positionText total height offset
   | limit <= 0 = "All"
-  | model.scroll <= 0 = "Bottom"
-  | model.scroll >= limit = "Top"
+  | offset <= 0 = "Bottom"
+  | offset >= limit = "Top"
   | otherwise =
       "↑ "
-        <> Text.pack (show model.scroll)
+        <> Text.pack (show offset)
         <> " lines ("
         <> Text.pack (show percent)
         <> "%)"
   where
-    limit = max 0 (Layout.total model.transcript - bodyHeight)
-    percent = ((limit - model.scroll) * 100) `div` limit
+    limit = max 0 (total - height)
+    percent = ((limit - offset) * 100) `div` limit
+
+toolsSummary :: Model -> Text
+toolsSummary model
+  | App.toolsPaneVisible model = Text.empty
+  | running > 0 = " · Tools: " <> Text.pack (show running) <> " running (C-x t)"
+  | totalTools > 0 = " · C-x t: tools (" <> Text.pack (show totalTools) <> ")"
+  | otherwise = Text.empty
+  where
+    running = App.runningToolCount model
+    totalTools = length model.tools
 
 statusLine :: Model -> Int -> Int -> Image
 statusLine model width bodyHeight = bar width attr text
   where
     activeAttr = foreground Attributes.brightCyan `Attributes.withStyle` Attributes.reverseVideo
     normalAttr = foreground Attributes.brightBlack `Attributes.withStyle` Attributes.reverseVideo
+    toolsRows = max 1 (bodyHeight - 1)
+    toolsContentW = max 1 (App.toolsPaneWidth model - 2)
+    toolsTotalCount = length (App.toolsLines toolsContentW model.tools)
     (attr, text)
       | model.prefix == App.CtrlX =
-          (activeAttr, " C-x-  (o: switch pane · C-c: quit · C-g: cancel)")
+          ( activeAttr
+          , " C-x-  (o: switch pane · t: toggle tools · 1: close tools · C-c: quit · C-g: cancel)"
+          )
+      | Just flash <- model.clipboardStatus = (activeAttr, " " <> flash)
       | Just _ <- App.dialog model = (normalAttr, " Waiting for your answer")
+      | model.focus == App.Tools =
+          ( activeAttr
+          , " [TOOLS] "
+              <> positionText toolsTotalCount toolsRows model.toolsScroll
+              <> " · C-p/n ↑/↓: line · M-v/C-v: page · C-x o/Tab: next · C-x t/1: hide"
+          )
+      | model.focus == App.Transcript
+      , Just target <- App.selectedLine model >>= Transcript.lineFirstUrl =
+          ( activeAttr
+          , " [TRANSCRIPT] URL: " <> target <> " · Enter/M-w: copy · C-p/n: move · q: input"
+          )
       | model.focus == App.Transcript =
           ( activeAttr
           , " [TRANSCRIPT] "
-              <> positionLabel model bodyHeight
-              <> " · C-p/n ↑/↓: line · M-v/C-v: page · M-</>: top/end · C-x o/Tab/q: input"
+              <> positionText (Layout.total model.transcript) bodyHeight model.scroll
+              <> " · C-p/n ↑/↓: line · M-v/C-v: page · M-</>: top/end · M-w: copy · q: input"
           )
       | Just activity <- App.activity model =
-          (normalAttr, " " <> activity <> "… (C-c to cancel)")
+          (normalAttr, " " <> activity <> "… (C-c to cancel)" <> toolsSummary model)
       | model.scroll > 0 =
           ( normalAttr
           , " Scrolled up "
               <> Text.pack (show model.scroll)
               <> " lines (C-v/M-> to return · C-x o: transcript)"
+              <> toolsSummary model
           )
       | otherwise =
           ( normalAttr
-          , " Enter: send · C-x o/Tab: transcript · M-v/C-v: scroll · /help: commands"
+          , " Enter: send · C-x o/Tab: panes · C-x t: tools · M-v/C-v: scroll · /help: commands"
+              <> toolsSummary model
           )
 
 prompt :: Text
@@ -143,7 +189,7 @@ inputLine model width =
   where
     promptAttr = case model.focus of
       App.Input -> foreground Attributes.brightCyan `Attributes.withStyle` Attributes.bold
-      App.Transcript -> foreground Attributes.brightBlack
+      _ -> foreground Attributes.brightBlack
     before = Editor.beforeCursor model.editor
     after = Text.drop (Text.length before) (Editor.contents model.editor)
     room = max 1 (width - Transcript.textWidth prompt - 1)
@@ -151,8 +197,8 @@ inputLine model width =
     cursor = Transcript.textWidth prompt + Transcript.textWidth visibleBefore
     visibleAfter = Transcript.fitRight after (width - cursor)
 
-scrollbar :: App.Focus -> Int -> Int -> Int -> Image
-scrollbar focus total height offset
+scrollbar :: Bool -> Int -> Int -> Int -> Image
+scrollbar focused total height offset
   | total <= height = Image.charFill Attributes.defAttr ' ' 1 height
   | otherwise = Image.vertCat [cell row | row <- [0 .. height - 1]]
   where
@@ -160,9 +206,9 @@ scrollbar focus total height offset
     thumbSize = max 1 (min height ((height * height) `div` total))
     maxTop = height - thumbSize
     thumbTop = maxTop - ((offset * maxTop) `div` limit)
-    thumbAttr = case focus of
-      App.Transcript -> foreground Attributes.brightCyan
-      App.Input -> foreground Attributes.white
+    thumbAttr
+      | focused = foreground Attributes.brightCyan
+      | otherwise = foreground Attributes.white
     trackAttr = foreground Attributes.brightBlack
     cell row
       | row >= thumbTop && row < thumbTop + thumbSize = Image.char thumbAttr '┃'
@@ -171,15 +217,98 @@ scrollbar focus total height offset
 transcript :: Model -> Int -> Int -> Image
 transcript model width height = Image.horizCat [body, barCol]
   where
-    contentWidth = width - 1
+    contentWidth = max 1 (width - 1)
     visible = Layout.window model.transcript height model.scroll
-    image = Image.vertCat [segmentsImage contentWidth line.segments | line <- visible]
+    visibleCount = length visible
+    isSelected index =
+      model.focus == App.Transcript
+        && model.scroll + (visibleCount - 1 - index) == model.transcriptCursor
+    image =
+      Image.vertCat
+        [ segmentsImage contentWidth (isSelected index) line.segments
+        | (index, line) <- zip [0 ..] visible
+        ]
     body =
       Image.resize
         contentWidth
         height
         (Image.pad 0 (max 0 (height - Image.imageHeight image)) 0 0 image)
-    barCol = scrollbar model.focus (Layout.total model.transcript) height model.scroll
+    barCol =
+      scrollbar
+        (model.focus == App.Transcript)
+        (Layout.total model.transcript)
+        height
+        model.scroll
+
+toolLineAttr :: Maybe ToolActivity.Status -> Text -> Attr
+toolLineAttr status text = case status of
+  Nothing
+    | "Turn " `Text.isPrefixOf` text -> styled Attributes.cyan Attributes.bold
+    | otherwise -> foreground Attributes.brightBlack
+  Just ToolActivity.Pending -> foreground Attributes.brightBlack
+  Just ToolActivity.Running -> styled Attributes.brightYellow Attributes.bold
+  Just ToolActivity.Completed -> foreground Attributes.green
+  Just ToolActivity.Failed -> styled Attributes.brightRed Attributes.bold
+
+toolsHeader :: Model -> Int -> Image
+toolsHeader model width =
+  Image.resizeWidth width $
+    Image.horizCat
+      [ Image.text' ruleAttr "── "
+      , Image.text' labelAttr shown
+      , Image.text' ruleAttr (" " <> Text.replicate trail "─")
+      ]
+  where
+    running = App.runningToolCount model
+    label
+      | running > 0 = "Tools (" <> Text.pack (show running) <> " running)"
+      | null model.tools = "Tools"
+      | otherwise = "Tools (" <> Text.pack (show (length model.tools)) <> ")"
+    shown = Transcript.fitRight label (max 1 (width - 4))
+    trail = max 0 (width - 4 - Transcript.textWidth shown)
+    (labelAttr, ruleAttr)
+      | model.focus == App.Tools =
+          (styled Attributes.brightCyan Attributes.bold, foreground Attributes.brightCyan)
+      | otherwise =
+          (styled Attributes.yellow Attributes.bold, foreground Attributes.brightBlack)
+
+toolsPane :: Model -> Int -> Int -> Image
+toolsPane model paneWidth height =
+  Image.resize paneWidth height $
+    Image.horizCat [divider, rightBody]
+  where
+    dividerAttr
+      | model.focus == App.Tools = foreground Attributes.brightCyan
+      | otherwise = foreground Attributes.brightBlack
+    divider = Image.charFill dividerAttr '│' 1 height
+    innerWidth = max 1 (paneWidth - 1)
+    contentWidth = max 1 (innerWidth - 1)
+    bodyRows = max 1 (height - 1)
+    allRows = App.toolsLines contentWidth model.tools
+    total = length allRows
+    wanted = bodyRows + model.toolsScroll
+    visible = take bodyRows (drop (max 0 (total - wanted)) allRows)
+    rowsImage =
+      Image.vertCat
+        [lineImage contentWidth (toolLineAttr status text) text | (status, text) <- visible]
+    paddedRows = Image.resize contentWidth bodyRows rowsImage
+    barCol = scrollbar (model.focus == App.Tools) total bodyRows model.toolsScroll
+    rightBody
+      | height <= 1 = toolsHeader model innerWidth
+      | otherwise =
+          Image.vertCat
+            [ toolsHeader model innerWidth
+            , Image.horizCat [paddedRows, barCol]
+            ]
+
+bodyArea :: Model -> Int -> Int -> Image
+bodyArea model width height
+  | App.toolsPaneVisible model =
+      Image.horizCat
+        [ transcript model (App.transcriptPaneWidth model) height
+        , toolsPane model (App.toolsPaneWidth model) height
+        ]
+  | otherwise = transcript model width height
 
 cursorVisible :: Model -> Bool
 cursorVisible model = case App.dialog model of
@@ -201,6 +330,6 @@ render model = (Image.resizeHeight height image, cursorPosition)
       | otherwise = Nothing
     image =
       Image.vertCat $
-        [header model width, transcript model width bodyHeight]
+        [header model width, bodyArea model width bodyHeight]
           <> maybeToList dialog
           <> [statusLine model width bodyHeight, input]

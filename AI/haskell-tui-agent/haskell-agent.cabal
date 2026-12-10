@@ -161,6 +161,7 @@ library infrastructure
     Infrastructure.ClaudeAccount
     Infrastructure.ClaudeChat
     Infrastructure.ClaudeCli
+    Infrastructure.Clipboard
     Infrastructure.CodexAccount
     Infrastructure.CodexChat
     Infrastructure.CodexConnection
