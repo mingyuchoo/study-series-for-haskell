@@ -1,16 +1,16 @@
-module Presentation.MarketStrip exposing (view)
+module Presentation.MarketStrip exposing (runningToggle, view)
 
 import Application.Stocks as Stocks exposing (Msg(..))
 import Domain.Format as Format
 import Domain.Stock as Stock exposing (Breadth, SectorMean)
 import Html exposing (Html, button, div, span, text)
-import Html.Attributes as Attr exposing (attribute, class, style, title, type_)
+import Html.Attributes as Attr exposing (attribute, class, disabled, style, title, type_)
 import Html.Events exposing (onClick)
 import Html.Lazy as Lazy
 
 
-view : Float -> Int -> Bool -> Bool -> Breadth -> List SectorMean -> Html Msg
-view composite clock running breadthOpen breadth sectors =
+view : Float -> Int -> Int -> Bool -> Bool -> Bool -> Breadth -> List SectorMean -> Html Msg
+view composite sessionNo clock controllable running breadthOpen breadth sectors =
     let
         changePct =
             ((composite - Stock.indexBase) / Stock.indexBase) * 100
@@ -45,43 +45,12 @@ view composite clock running breadthOpen breadth sectors =
                     ]
                     []
                 ]
-            , span [ class "ms-clock tabular" ] [ text (Format.timeText True clock) ]
-            , button
-                [ type_ "button"
-                , class
-                    (if running then
-                        "icon-pill"
-
-                     else
-                        "icon-pill is-accent"
-                    )
-                , attribute "aria-label"
-                    (if running then
-                        "Pause the market"
-
-                     else
-                        "Resume the market"
-                    )
-                , title
-                    (if running then
-                        "Pause market"
-
-                     else
-                        "Resume market"
-                    )
-                , onClick ToggleRunning
+            , span [ class "ms-meta" ]
+                [ span [ class "ms-session tabular", title "Trading session" ]
+                    [ text ("Day " ++ String.fromInt sessionNo) ]
+                , span [ class "ms-clock tabular" ] [ text (Format.timeText True clock) ]
                 ]
-                [ span
-                    [ class
-                        (if running then
-                            "icon icon-pause"
-
-                         else
-                            "icon icon-play"
-                        )
-                    ]
-                    []
-                ]
+            , runningToggle controllable running
             ]
         , if breadthOpen then
             Lazy.lazy2 viewBreadth breadth sectors
@@ -185,3 +154,44 @@ boolStr b =
 
     else
         "false"
+
+
+runningToggle : Bool -> Bool -> Html Msg
+runningToggle controllable running =
+    button
+        [ type_ "button"
+        , class
+            (if running then
+                "icon-pill"
+
+             else
+                "icon-pill is-accent"
+            )
+        , disabled (not controllable)
+        , attribute "aria-label" (runningLabel controllable running)
+        , title (runningLabel controllable running)
+        , onClick ToggleRunning
+        ]
+        [ span
+            [ class
+                (if running then
+                    "icon icon-pause"
+
+                 else
+                    "icon icon-play"
+                )
+            ]
+            []
+        ]
+
+
+runningLabel : Bool -> Bool -> String
+runningLabel controllable running =
+    if not controllable then
+        "Pausing is only available in your own market"
+
+    else if running then
+        "Pause the market"
+
+    else
+        "Resume the market"

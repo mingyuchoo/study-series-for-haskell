@@ -31,11 +31,8 @@ perform effect =
         ConnectMarketStream initialFocus ->
             Ports.connectMarketStream initialFocus
 
-        SendFocusCommand sid code ->
-            Api.postFocus sid code
-
-        SendPauseCommand sid shouldRun ->
-            Api.postPause sid shouldRun
+        SendPauseCommand shouldRun ->
+            Api.postPause shouldRun
 
         SyncCanvasTheme themeMode ->
             Ports.syncCanvasTheme (Stock.themeId themeMode)
@@ -102,7 +99,8 @@ andMap =
 initPayloadDecoder : Decoder MarketInitPayload
 initPayloadDecoder =
     Decode.succeed MarketInitPayload
-        |> andMap (Decode.field "sessionId" Decode.string)
+        |> andMap (Decode.field "owner" Decode.string)
+        |> andMap (Decode.field "sessionNo" Decode.int)
         |> andMap (Decode.field "clock" Decode.int)
         |> andMap (Decode.field "ticks" Decode.int)
         |> andMap (Decode.field "running" Decode.bool)

@@ -6,6 +6,7 @@ import Html exposing (Html, button, div, header, main_, span, text)
 import Html.Attributes exposing (attribute, class, title, type_)
 import Html.Events exposing (onClick)
 import Presentation.Detail as Detail
+import Presentation.MarketStrip as MarketStrip
 import Presentation.Modals as Modals
 import Presentation.Watchlist as Watchlist
 
@@ -105,35 +106,7 @@ viewTopBar model showMobileDetail =
             ]
         , div [ class "page-header-right" ]
             [ if showMobileDetail then
-                button
-                    [ type_ "button"
-                    , class
-                        (if model.running then
-                            "icon-pill"
-
-                         else
-                            "icon-pill is-accent"
-                        )
-                    , attribute "aria-label"
-                        (if model.running then
-                            "Pause the market"
-
-                         else
-                            "Resume the market"
-                        )
-                    , onClick ToggleRunning
-                    ]
-                    [ span
-                        [ class
-                            (if model.running then
-                                "icon icon-pause"
-
-                             else
-                                "icon icon-play"
-                            )
-                        ]
-                        []
-                    ]
+                MarketStrip.runningToggle model.marketControllable model.running
 
               else
                 text ""

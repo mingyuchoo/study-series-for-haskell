@@ -4,7 +4,8 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
 
 ## Highlights
 
-- **Per-Tab Independent Market Simulation (50 ms / 20× market speed)**: Each browser tab runs an isolated Haskell SSE market session with 22 fictional companies across 6 sectors, 160-issue breadth, 120-day daily candles, intraday 1m/5m/15m candles, 10-level order book, block trade tape (`≥ 8,000`), and 4-bucket trade flow.
+- **Persistent Per-User Markets (50 ms / 20× market speed)**: Every signed-in user owns one market; visitors who are not signed in share a single guest market and cannot pause it. Each market simulates 22 fictional companies across 6 sectors, 160-issue breadth, 120-day daily candles, intraday 1m/5m/15m candles, 10-level order books, a block trade tape (`≥ 8,000`), and 4-bucket trade flow. Every tick is committed to SQLite before it is streamed, sessions roll over to the next trading day at the close, and all history is kept.
+- **Simulate Only While Watched**: A market runs only while at least one tab is viewing it (plus an idle grace period) and resumes from its saved state on the next visit, including after a server restart.
 - **60–120 FPS Dual-Lane Frontend**:
   - **Elm 0.19.3 Control/UI Lane** (`Html.Lazy` + `Html.Keyed`) handles responsive layouts (3-pane desktop, 2-pane tablet, push mobile), filters (`All / Gainers / Losers / Active`), Order Ticket, Auth, Profile, Saved Orders, and theme switching.
   - **Canvas Fast Lane** (5 DPR-aware Custom Elements on a single `requestAnimationFrame` dirty scheduler) renders 22 sparklines with pulse rings, Intraday/Candlestick + MA5/MA10/MA20 + GPU crosshair overlay, cumulative Depth with hatched spread, sliding Time & Sales tape, and 5d–120d Ranges dumbbells.
@@ -20,21 +21,35 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
 - **Domain (`Domain/`)** — 100% pure, no IO or framework coupling:
   - `Random.hs`: deterministic Mulberry32 PRNG and Box–Muller Gaussian sampler
   - `MarketTypes.hs`: 22-stock listing, quotes, candles, order book, trades, flow, breadth
-  - `Simulation.hs`: initial 120d + intraday seed generation and pure 50 ms `stepMarket` transition
+  - `Simulation.hs`: initial 120d + intraday seed generation and pure 50 ms `stepMarket` transition, including session rollover
+  - `Session.hs`: session close, daily candle roll and next-session opening rules
+  - `MarketRecord.hs`: write batches, checkpoints and restore of a persisted market
+  - `MarketAccess.hs`: market ownership (user or guest) and control authorization
+  - `MarketQuery.hs`: query read models and input validation (intervals, codes, limits)
   - `Order.hs`: limit order validation, fee (`max($1, 0.03%)`), and buy/sell totals
   - `Auth.hs`: credential validation and PBKDF2-HMAC-SHA256 password hashing/verification
   - `UserModel.hs`: user entity
 - **Application (`Application/`)**:
-  - `Ports.hs`: repository port interfaces
+  - `Ports.hs`: repository, query, feed and runtime port interfaces
+  - `MarketAccessService.hs`: resolves (and creates on first visit) the requester's market
+  - `MarketSimulationService.hs`: boot, save-then-publish ticks, running changes
+  - `MarketControlService.hs`: owner-only pause and resume
+  - `MarketQueryService.hs`: validated read queries over persisted market data
   - `UserService.hs`, `AuthService.hs`, `OrderService.hs`: use-case orchestration
 - **Adapters (`Adapters/`)**:
+  - `Repository/MarketRepositoryAdapter.hs`, `MarketQueryAdapter.hs`, `MarketRows.hs`: market persistence and read queries
   - `Repository/UserRepositoryAdapter.hs`, `AuthRepositoryAdapter.hs`, `OrderRepositoryAdapter.hs`: SQLite port implementations
-  - `Web/JsonCodec.hs`: compact JSON/SSE delta encoding & decoding
+  - `Web/JsonCodec.hs`: compact JSON/SSE encoding & decoding
+  - `Web/MarketStream.hs`: per-subscriber SSE stream
   - `Web/AppRouter.hs`: WAI router for SSE streaming, REST APIs, cookie auth, and static files
 - **Infrastructure (`Infrastructure/`)**:
-  - `Config/AppConfig.hs`: runtime configuration (`FRONTEND_ASSETS_DIR`, port, DB path)
-  - `Database/Connection.hs`: `MVar Connection` SQLite handle with WAL mode and schema setup
-  - `Market/SessionEngine.hs`: per-tab `STM` session registry and command queue
+  - `Config/AppConfig.hs`: runtime configuration from environment variables
+  - `Database/Connection.hs`, `Schema.hs`: SQLite writer + read-only reader pool in WAL mode, schema setup
+  - `Database/GroupCommitWriter.hs`: adaptive group commit for all market writes
+  - `Database/Footprint.hs`: database, free-page and WAL size measurement
+  - `Market/MarketSupervisor.hs`: one runner thread per watched market, idle shutdown, failure handling
+  - `Market/MarketBroadcast.hs`: per-market fan-out with bounded subscriber queues and resync
+  - `Monitoring/StatsReporter.hs`: periodic runtime stats log line
 
 ### Frontend (`apps/frontend/`)
 
@@ -45,16 +60,31 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
   - `Infrastructure/`: `Ports.elm`, `Api.elm`, `Effects.elm`
 - **Web Assets & Canvas Adapters (`www/`)**:
   - `index.html`, `styles.css`: NSH Gallery dark/light design tokens and GPU compositor transitions
-  - `js/app.js`, `js/market-stream.js`, `js/flip-list.js`: SSE buffer manager, RAF Elm coalescing, Escape key handling, and FLIP row animation
+  - `js/app.js`, `js/market-stream.js`, `js/flip-list.js`: stream/snapshot synchronization, RAF Elm coalescing, Escape key handling, and FLIP row animation
   - `js/canvas/`: `scheduler.js`, `math.js`, `sparkline-el.js`, `chart-el.js`, `depth-el.js`, `tape-el.js`, `ranges-el.js`
 
 ## API Endpoints
 
 ### Market Stream & Controls
-- `GET /api/market/stream?focus=ORBX` — Per-tab independent SSE stream (`init`, `tick`, `focus`, `running`)
-- `POST /api/market/focus` — Switch focused symbol for a tab (`{ "sessionId", "code" }`)
-- `POST /api/market/pause` / `POST /api/market/resume` — Pause or resume a tab's market simulation
-- `GET /api/stocks/:code/history?sessionId=...` — Fetch 120d daily candles and intraday minutes
+
+The requester's market is chosen by the session cookie: a signed-in user gets their own market, everyone else the shared guest market.
+
+- `GET /api/market/stream?focus=ORBX` — SSE stream of the requester's market: `hello` (`subscriberId`, `ticks`), `tick` (with `id:` and the `focused` code), `running`, `session` (trading day rollover), `resync` (reload the snapshot), `unavailable` (reconnect later)
+- `POST /api/market/focus` — Switch the focused symbol of one stream (`{ "subscriberId", "code" }`)
+- `POST /api/market/pause` / `POST /api/market/resume` — Pause or resume your own market (`403` for the guest market)
+
+Clients open the stream first, then load the snapshot and apply only buffered ticks newer than it.
+
+### Market Data (SQLite)
+
+- `GET /api/market/snapshot` — Market state, quotes and current-session minute candles
+- `GET /api/market/pulses?session=&limit=` — Per-second composite, breadth and sector history
+- `GET /api/market/sessions` — Trading sessions with open and close times
+- `GET /api/stocks/:code/history` — Latest 120 daily candles and current-session minutes
+- `GET /api/stocks/:code/candles?interval=1m&session=&limit=` — Minute candles of any session
+- `GET /api/stocks/:code/candles?interval=1d&before=&limit=` — Daily candles older than `before` days ago
+- `GET /api/stocks/:code/trades?before=&limit=` — Trades newest first, paged by trade id
+- `GET /api/stocks/:code/focus` — Last saved order book, trade flow and recent trades
 
 ### Orders (SQLite)
 - `POST /api/orders` — Validate and persist a simulated limit order
@@ -66,6 +96,24 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
 - `POST /api/auth/logout` — Delete session and clear cookie
 - `GET /api/auth/me` — Return the authenticated user
 - `GET / POST /api/users`, `GET / PUT / DELETE /api/users/:id` — User CRUD endpoints
+
+## Configuration
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `DB_PATH` | `users.db` | SQLite database file |
+| `DB_READER_COUNT` | CPU capabilities | Read-only connections in the reader pool |
+| `FRONTEND_ASSETS_DIR` | `apps/frontend/www` | Static frontend assets |
+| `MARKET_AUTORUN` | `true` | Run market simulations (`false` only for tests and tooling) |
+| `MARKET_IDLE_GRACE_SECONDS` | `30` | Keep a market running this long after its last viewer leaves |
+| `STATS_INTERVAL_SECONDS` | `60` | Log a stats line every N seconds (`0` disables it) |
+
+## Operations
+
+- **Stats log**: every `STATS_INTERVAL_SECONDS` the server writes `stats db=…MB free=…MB wal=…MB active_markets=…` to stderr.
+- **Storage growth**: about 7.5–8 KB per market-second (about 28 MB per market-hour, about 180 MB for a full trading session). Nothing is deleted except by account deletion.
+- **Capacity** (Apple Silicon laptop, file database): up to about 100 concurrently watched markets keep the 20 ticks/s target (≥ 95%). Beyond that the single SQLite writer becomes the limit and every market slows down evenly (200 markets ran at about 10 ticks/s) instead of failing.
+- **Failures**: if a market cannot boot or has been deleted (for example with its owner's account), its simulation stops and its viewers receive `unavailable` and reconnect with backoff.
 
 ## Prerequisites
 
@@ -93,7 +141,7 @@ Run responsive Playwright E2E tests (desktop 1440px, tablet 768px, mobile 390px)
 npm run test:e2e
 ```
 
-Run full-stack Warp + SQLite + multi-tab SSE + FPS integration test:
+Run full-stack Warp + SQLite + per-user market + FPS integration test:
 
 ```bash
 npm run test:integration

@@ -2,7 +2,6 @@ module Infrastructure.Api exposing
     ( deleteUserAccount
     , fetchCurrentUser
     , fetchOrders
-    , postFocus
     , postLogin
     , postLogout
     , postOrder
@@ -123,23 +122,8 @@ deleteUserAccount uid =
         }
 
 
-postFocus : String -> String -> Cmd Msg
-postFocus sessionId code =
-    Http.post
-        { url = "/api/market/focus"
-        , body =
-            Http.jsonBody
-                (Encode.object
-                    [ ( "sessionId", Encode.string sessionId )
-                    , ( "code", Encode.string code )
-                    ]
-                )
-        , expect = expectEmpty CommandFinished
-        }
-
-
-postPause : String -> Bool -> Cmd Msg
-postPause sessionId shouldRun =
+postPause : Bool -> Cmd Msg
+postPause shouldRun =
     let
         endpoint =
             if shouldRun then
@@ -150,11 +134,7 @@ postPause sessionId shouldRun =
     in
     Http.post
         { url = endpoint
-        , body =
-            Http.jsonBody
-                (Encode.object
-                    [ ( "sessionId", Encode.string sessionId ) ]
-                )
+        , body = Http.emptyBody
         , expect = expectEmpty CommandFinished
         }
 

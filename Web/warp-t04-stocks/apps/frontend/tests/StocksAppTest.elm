@@ -2,7 +2,7 @@ module StocksAppTest exposing (suite)
 
 import Application.Stocks as Stocks exposing (AuthFormMode(..), Effect(..), Msg(..))
 import Domain.Filter exposing (WatchlistFilter(..))
-import Domain.Stock exposing (ChartPeriod(..), ThemeMode(..))
+import Domain.Stock as Stock exposing (ChartPeriod(..), ThemeMode(..))
 import Domain.Ticket exposing (Side(..))
 import Expect
 import Test exposing (Test, describe, test)
@@ -11,6 +11,28 @@ import Test exposing (Test, describe, test)
 bootModel : Stocks.Model
 bootModel =
     Stocks.initial { viewportWidth = 1440, themePref = "system" }
+        |> Tuple.first
+
+
+marketOwnedBy : String -> Stocks.Model
+marketOwnedBy owner =
+    Stocks.update
+        (MarketInitialized
+            { owner = owner
+            , sessionNo = 3
+            , clock = 36720
+            , ticks = 10
+            , running = True
+            , composite = Stock.indexBase
+            , focused = "ORBX"
+            , breadth = { up = 0, down = 0, flat = 0 }
+            , sectors = []
+            , book = Stock.emptyBook
+            , flow = Stock.emptyFlow
+            , stocks = []
+            }
+        )
+        bootModel
         |> Tuple.first
 
 
@@ -138,6 +160,53 @@ suite =
                 in
                 ( m1.filter, m2.mobileDetailOpen, m3.mobileDetailOpen )
                     |> Expect.equal ( FilterGainers, True, False )
+        , test "lets only the market owner pause, and waits for the server to confirm" <|
+            \_ ->
+                let
+                    guest =
+                        marketOwnedBy "guest"
+
+                    owner =
+                        marketOwnedBy "user"
+
+                    ( guestAfter, guestEffects ) =
+                        Stocks.update ToggleRunning guest
+
+                    ( ownerAfter, ownerEffects ) =
+                        Stocks.update ToggleRunning owner
+
+                    ( confirmed, _ ) =
+                        Stocks.update (MarketRunningSynced False) ownerAfter
+                in
+                { guest = ( guest.marketControllable, guestAfter.running, guestEffects )
+                , owner = ( owner.marketControllable, ownerAfter.running, ownerEffects )
+                , confirmed = confirmed.running
+                , sessionNo = owner.sessionNo
+                }
+                    |> Expect.equal
+                        { guest = ( False, True, [] )
+                        , owner = ( True, True, [ SendPauseCommand False ] )
+                        , confirmed = False
+                        , sessionNo = 3
+                        }
+        , test "reconnects the market stream after sign-in and sign-out" <|
+            \_ ->
+                let
+                    ( _, signInEffects ) =
+                        Stocks.update (AuthCompleted (Ok { id = 7, name = "Ada", email = "ada@example.com" })) bootModel
+
+                    ( _, signOutEffects ) =
+                        Stocks.update (LogoutCompleted (Ok ())) bootModel
+                in
+                ( List.member (ConnectMarketStream "ORBX") signInEffects
+                , List.member (ConnectMarketStream "ORBX") signOutEffects
+                )
+                    |> Expect.equal ( True, True )
+        , test "leaves stream focus to the canvas layer when a stock is selected" <|
+            \_ ->
+                Stocks.update (SelectStock "NVSM") bootModel
+                    |> Tuple.second
+                    |> Expect.equal [ SyncCanvasFocus "NVSM" ]
         , test "closes open modals on EscapePressed and handles profile update and account deletion" <|
             \_ ->
                 let

@@ -41,7 +41,7 @@ mkAuthService repo nextToken nowIso =
           salt <- nextToken
           token <- nextToken
           ts <- nowIso
-          let hashed = hashPassword salt (registerPassword valid)
+          let !hashed = hashPassword salt (registerPassword valid)
           created <-
             repoCreateAuthAccount
               repo

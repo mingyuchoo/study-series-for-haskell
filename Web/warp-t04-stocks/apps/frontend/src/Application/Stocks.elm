@@ -46,7 +46,8 @@ type alias Flags =
 
 
 type alias MarketInitPayload =
-    { sessionId : String
+    { owner : String
+    , sessionNo : Int
     , clock : Int
     , ticks : Int
     , running : Bool
@@ -117,7 +118,8 @@ type alias BannerState =
 
 
 type alias Model =
-    { sessionId : Maybe String
+    { marketControllable : Bool
+    , sessionNo : Int
     , connected : Bool
     , viewportWidth : Int
     , themeMode : ThemeMode
@@ -212,8 +214,7 @@ type Msg
 
 type Effect
     = ConnectMarketStream String
-    | SendFocusCommand String String
-    | SendPauseCommand String Bool
+    | SendPauseCommand Bool
     | SyncCanvasTheme ThemeMode
     | SyncCanvasFocus String
     | SyncCanvasPeriod ChartPeriod
@@ -248,7 +249,8 @@ initial flags =
             parseThemeMode flags.themePref
 
         model =
-            { sessionId = Nothing
+            { marketControllable = False
+            , sessionNo = 1
             , connected = False
             , viewportWidth = flags.viewportWidth
             , themeMode = theme
@@ -384,7 +386,8 @@ update msg model =
                     updateBookScale model.bookDepth 1 payload.book
             in
             ( { model
-                | sessionId = Just payload.sessionId
+                | marketControllable = payload.owner == "user"
+                , sessionNo = payload.sessionNo
                 , connected = True
                 , clock = payload.clock
                 , ticks = payload.ticks
@@ -515,19 +518,11 @@ update msg model =
             ( { model | breadthOpen = not model.breadthOpen }, [] )
 
         ToggleRunning ->
-            let
-                nextRunning =
-                    not model.running
+            if model.marketControllable then
+                ( model, [ SendPauseCommand (not model.running) ] )
 
-                effects =
-                    case model.sessionId of
-                        Just sid ->
-                            [ SendPauseCommand sid nextRunning ]
-
-                        Nothing ->
-                            []
-            in
-            ( { model | running = nextRunning }, effects )
+            else
+                ( model, [] )
 
         SelectFilter nextFilter ->
             let
@@ -560,14 +555,7 @@ update msg model =
                         []
 
                     else
-                        SyncCanvasFocus code
-                            :: (case model.sessionId of
-                                    Just sid ->
-                                        [ SendFocusCommand sid code ]
-
-                                    Nothing ->
-                                        []
-                               )
+                        [ SyncCanvasFocus code ]
             in
             ( { model
                 | selectedCode = code
@@ -847,7 +835,7 @@ update msg model =
                 , authModal = { a | open = False, submitting = False, password = "", error = Nothing }
                 , ordersLoading = True
               }
-            , [ FetchOrders ]
+            , [ FetchOrders, ConnectMarketStream model.selectedCode ]
             )
 
         AuthCompleted (Err errMsg) ->
@@ -867,7 +855,9 @@ update msg model =
             ( model, [ PostLogout ] )
 
         LogoutCompleted _ ->
-            ( { model | authUser = Nothing, ordersLoading = True }, [ FetchOrders ] )
+            ( { model | authUser = Nothing, ordersLoading = True }
+            , [ FetchOrders, ConnectMarketStream model.selectedCode ]
+            )
 
         ToggleOrdersModal ->
             let

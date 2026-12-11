@@ -25,7 +25,9 @@ view model wide =
     div [ class "watchlist-pane" ]
         [ MarketStrip.view
             model.composite
+            model.sessionNo
             model.clock
+            model.marketControllable
             model.running
             model.breadthOpen
             model.breadth

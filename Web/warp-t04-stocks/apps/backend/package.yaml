@@ -20,15 +20,19 @@ dependencies:
   - containers
   - cookie
   - crypton
+  - deepseq
+  - directory
   - filepath
   - flow
   - http-types
   - memory
+  - parallel
   - random
   - sqlite-simple
   - stm
   - text
   - time
+  - transformers
   - uuid
   - vector
   - wai
@@ -48,10 +52,28 @@ library:
   source-dirs: src
   exposed-modules:
     - Lib
+    - Adapters.Repository.MarketRepositoryAdapter
+    - Adapters.Repository.MarketQueryAdapter
+    - Application.MarketQueryService
+    - Application.Ports
+    - Infrastructure.Config.AppConfig
+    - Infrastructure.Database.Connection
+    - Infrastructure.Database.GroupCommitWriter
+    - Infrastructure.Database.Footprint
+    - Infrastructure.Monitoring.StatsReporter
+    - Infrastructure.Market.MarketBroadcast
+    - Infrastructure.Market.MarketSupervisor
+    - Application.MarketAccessService
+    - Application.MarketControlService
+    - Application.MarketSimulationService
     - Domain.Auth
+    - Domain.MarketAccess
+    - Domain.MarketQuery
+    - Domain.MarketRecord
     - Domain.MarketTypes
     - Domain.Order
     - Domain.Random
+    - Domain.Session
     - Domain.Simulation
 
 executables:
@@ -61,8 +83,9 @@ executables:
     ghc-options:
       - -dynamic
       - -threaded
+      - -feager-blackholing
       - -rtsopts
-      - -with-rtsopts=-N4
+      - '"-with-rtsopts=-N -A64m -I0"'
     when:
       - condition: os(darwin)
         ld-options:
@@ -78,7 +101,7 @@ tests:
       - -dynamic
       - -threaded
       - -rtsopts
-      - -with-rtsopts=-N4
+      - -with-rtsopts=-N
     when:
       - condition: os(darwin)
         ld-options:

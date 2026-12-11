@@ -2,48 +2,69 @@
 
 module Adapters.Web.JsonCodec
   ( FocusPayload (..)
-  , SessionIdPayload (..)
   , decodeLoginInput
   , decodeOrderRequest
   , decodeRegisterInput
   , encodeAuthError
   , encodeAuthUser
-  , encodeFocusEvent
-  , encodeInitEvent
+  , encodeCandles
+  , encodeFocusView
+  , encodeMarketSnapshot
+  , encodePulses
+  , encodeQueryError
+  , encodeSessions
+  , encodeTrades
+  , encodeUnavailableEvent
+  , encodeHelloEvent
   , encodeOrderError
   , encodeOrderRecord
+  , encodeResyncEvent
   , encodeRunningEvent
+  , encodeSessionEvent
   , encodeStockHistory
   , encodeTickEvent
   ) where
 
 import Data.Aeson
-  ( FromJSON (..)
-  , ToJSON (toJSON)
-  , Value (Array)
+  ( Encoding
+  , FromJSON (..)
+  , Value
   , decode
-  , encode
+  , fromEncoding
   , object
+  , pairs
   , withObject
   , (.:)
   , (.:?)
   , (.=)
   )
-import Data.ByteString.Builder (Builder, byteString, lazyByteString)
+import Data.Aeson.Encoding qualified as E
+import Data.ByteString.Builder (Builder, byteString, intDec)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (toList)
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
-import Data.Vector qualified as V
 
 import Domain.Auth (AuthError (..), AuthUser (..), LoginInput (..), RegisterInput (..))
+import Domain.MarketAccess (MarketOwner (..))
+import Domain.MarketQuery
+  ( FocusView (..)
+  , MarketSnapshot (..)
+  , QueryError (..)
+  , SessionSummary (..)
+  , StockHistory (..)
+  )
+import Domain.MarketRecord (PulseRecord (..))
 import Domain.MarketTypes
   ( BookLevel (..)
   , Breadth (..)
   , Candle (..)
+  , MarketId (..)
   , OrderBook (..)
   , PulseDelta (..)
   , Quote (..)
   , SectorMean (..)
+  , SessionClose (..)
   , Stock (..)
   , TickDelta (..)
   , Trade (..)
@@ -57,26 +78,17 @@ import Domain.Order
   , orderSideText
   , parseOrderSide
   )
-import Domain.Simulation (MarketState (..), listOrderedStocks)
 
 data FocusPayload = FocusPayload
-  { fpSessionId :: !T.Text
+  { fpSubscriberId :: !T.Text
   , fpCode :: !(Maybe T.Text)
   }
 
 instance FromJSON FocusPayload where
   parseJSON = withObject "FocusPayload" $ \v ->
     FocusPayload
-      <$> v .: "sessionId"
+      <$> v .: "subscriberId"
       <*> v .:? "code"
-
-newtype SessionIdPayload = SessionIdPayload
-  { spSessionId :: T.Text
-  }
-
-instance FromJSON SessionIdPayload where
-  parseJSON = withObject "SessionIdPayload" $ \v ->
-    SessionIdPayload <$> v .: "sessionId"
 
 data RegisterDto = RegisterDto
   { regDtoName :: !T.Text
@@ -201,153 +213,226 @@ encodeOrderRecord r =
     , "createdAt" .= orderCreatedAt r
     ]
 
-quoteValue :: Quote -> Value
-quoteValue q =
-  object
-    [ "last" .= quoteLast q
-    , "open" .= quoteOpen q
-    , "high" .= quoteHigh q
-    , "low" .= quoteLow q
-    , "prevClose" .= quotePrevClose q
-    , "volume" .= quoteVolume q
-    , "turnover" .= quoteTurnover q
-    , "dir" .= quoteDir q
-    , "changedAt" .= quoteChangedAt q
+quoteEncoding :: Quote -> Encoding
+quoteEncoding q =
+  pairs $
+    "last" .= quoteLast q
+      <> "open" .= quoteOpen q
+      <> "high" .= quoteHigh q
+      <> "low" .= quoteLow q
+      <> "prevClose" .= quotePrevClose q
+      <> "volume" .= quoteVolume q
+      <> "turnover" .= quoteTurnover q
+      <> "dir" .= quoteDir q
+      <> "changedAt" .= quoteChangedAt q
+
+candleEncoding :: Candle -> Encoding
+candleEncoding c =
+  E.list
+    id
+    [ E.int (candleT c)
+    , E.double (candleO c)
+    , E.double (candleH c)
+    , E.double (candleL c)
+    , E.double (candleC c)
+    , E.int (candleV c)
+    , E.double (candleA c)
     ]
 
-candleTuple :: Candle -> Value
-candleTuple c =
-  Array $
-    V.fromList
-      [ toJSON (candleT c)
-      , toJSON (candleO c)
-      , toJSON (candleH c)
-      , toJSON (candleL c)
-      , toJSON (candleC c)
-      , toJSON (candleV c)
-      , toJSON (candleA c)
-      ]
+candlesEncoding :: (Foldable f) => f Candle -> Encoding
+candlesEncoding = E.list candleEncoding . toList
 
-levelTuple :: BookLevel -> (Double, Int)
-levelTuple lvl = (levelPrice lvl, levelSize lvl)
+levelEncoding :: BookLevel -> Encoding
+levelEncoding lvl = E.list id [E.double (levelPrice lvl), E.int (levelSize lvl)]
 
-bookValue :: OrderBook -> Value
-bookValue b =
-  object
-    [ "bids" .= map levelTuple (bookBids b)
-    , "asks" .= map levelTuple (bookAsks b)
+bookEncoding :: OrderBook -> Encoding
+bookEncoding b =
+  pairs $
+    E.pair "bids" (E.list levelEncoding (bookBids b))
+      <> E.pair "asks" (E.list levelEncoding (bookAsks b))
+
+tradeEncoding :: Trade -> Encoding
+tradeEncoding t =
+  E.list
+    id
+    [ E.int (tradeId t)
+    , E.int (tradeT t)
+    , E.double (tradePrice t)
+    , E.int (tradeSize t)
+    , E.int (tradeSide t)
     ]
 
-tradeTuple :: Trade -> (Int, Int, Double, Int, Int)
-tradeTuple t = (tradeId t, tradeT t, tradePrice t, tradeSize t, tradeSide t)
+tradesEncoding :: [Trade] -> Encoding
+tradesEncoding = E.list tradeEncoding
 
-flowValue :: TradeFlow -> Value
-flowValue f =
+flowEncoding :: TradeFlow -> Encoding
+flowEncoding f =
   let (b0, b1, b2, b3) = flowBuy f
       (s0, s1, s2, s3) = flowSell f
-   in object
-        [ "buy" .= [b0, b1, b2, b3]
-        , "sell" .= [s0, s1, s2, s3]
-        ]
+   in pairs $
+        "buy" .= [b0, b1, b2, b3]
+          <> "sell" .= [s0, s1, s2, s3]
 
-breadthValue :: Breadth -> Value
-breadthValue b =
-  object
-    [ "up" .= breadthUp b
-    , "down" .= breadthDown b
-    , "flat" .= breadthFlat b
-    ]
+breadthEncoding :: Breadth -> Encoding
+breadthEncoding b =
+  pairs $
+    "up" .= breadthUp b
+      <> "down" .= breadthDown b
+      <> "flat" .= breadthFlat b
 
-sectorMeanValue :: SectorMean -> Value
-sectorMeanValue s =
-  object
-    [ "id" .= sectorMeanId s
-    , "label" .= sectorMeanLabel s
-    , "change" .= sectorMeanChange s
-    ]
+sectorMeanEncoding :: SectorMean -> Encoding
+sectorMeanEncoding s =
+  pairs $
+    "id" .= sectorMeanId s
+      <> "label" .= sectorMeanLabel s
+      <> "change" .= sectorMeanChange s
 
-sseFrame :: Builder -> Value -> Builder
+sseFrame :: Builder -> Encoding -> Builder
 sseFrame eventName payload =
   byteString "event: "
     <> eventName
     <> byteString "\ndata: "
-    <> lazyByteString (encode payload)
+    <> fromEncoding payload
     <> byteString "\n\n"
 
-encodeInitEvent :: T.Text -> Bool -> MarketState -> Builder
-encodeInitEvent sid isRunning st =
-  sseFrame (byteString "init") $
-    object
-      [ "sessionId" .= sid
-      , "clock" .= marketClock st
-      , "ticks" .= marketTicks st
-      , "running" .= isRunning
-      , "composite" .= marketComposite st
-      , "focused" .= marketFocused st
-      , "breadth" .= breadthValue (marketBreadth st)
-      , "sectors" .= map sectorMeanValue (marketSectors st)
-      , "book" .= bookValue (marketBook st)
-      , "flow" .= flowValue (marketFlow st)
-      , "trades" .= map tradeTuple (marketTrades st)
-      , "stocks" .= map encodeStockInit (listOrderedStocks st)
-      ]
+stockSummaryEncoding :: Stock -> Encoding
+stockSummaryEncoding s =
+  pairs $
+    "code" .= stockCode s
+      <> "name" .= stockName s
+      <> "sector" .= sectorId (stockSector s)
+      <> "tick" .= stockTick s
+      <> E.pair "q" (quoteEncoding (stockQuote s))
+      <> E.pair "minutes" (candlesEncoding (stockMinutes s))
+
+encodeTickEvent :: Double -> Maybe T.Text -> TickDelta -> Builder
+encodeTickEvent avgTickMs mFocus delta =
+  byteString "id: "
+    <> intDec (deltaTicks delta)
+    <> byteString "\n"
+    <> sseFrame (byteString "tick") tickPayload
   where
-    encodeStockInit s =
-      object
-        [ "code" .= stockCode s
-        , "name" .= stockName s
-        , "sector" .= sectorId (stockSector s)
-        , "tick" .= stockTick s
-        , "q" .= quoteValue (stockQuote s)
-        , "minutes" .= map candleTuple (toList (stockMinutes s))
-        ]
+    tickPayload =
+      pairs $
+        "clock" .= deltaClock delta
+          <> "ticks" .= deltaTicks delta
+          <> "composite" .= deltaComposite delta
+          <> "focused" .= mFocus
+          <> E.pair "quotes" (E.list changedQuoteEncoding (deltaQuotes delta))
+          <> E.pair "book" (maybe E.null_ bookEncoding focusedBook)
+          <> E.pair "trades" (tradesEncoding focusedTrades)
+          <> E.pair "pulse" (maybe E.null_ (pulseEncoding avgTickMs mFocus) (deltaPulse delta))
+    changedQuoteEncoding (code, q, c) =
+      E.list id [E.text code, quoteEncoding q, candleEncoding c]
+    focusedBook = mFocus >>= (`Map.lookup` deltaBooks delta)
+    focusedTrades = filter (\t -> Just (tradeCode t) == mFocus) (deltaNewTrades delta)
 
-encodeTickEvent :: Double -> TickDelta -> Builder
-encodeTickEvent avgTickMs delta =
-  sseFrame (byteString "tick") $
-    object
-      [ "clock" .= deltaClock delta
-      , "ticks" .= deltaTicks delta
-      , "composite" .= deltaComposite delta
-      , "quotes" .= map encodeChangedQuote (deltaQuotes delta)
-      , "book" .= fmap bookValue (deltaBook delta)
-      , "trades" .= map tradeTuple (deltaNewTrades delta)
-      , "pulse" .= fmap (encodePulse avgTickMs) (deltaPulse delta)
-      ]
+encodeHelloEvent :: T.Text -> Int -> Builder
+encodeHelloEvent subscriberId ticks =
+  sseFrame (byteString "hello") $
+    pairs ("subscriberId" .= subscriberId <> "ticks" .= ticks)
+
+encodeSessionEvent :: SessionClose -> Int -> Builder
+encodeSessionEvent closed sessionNo =
+  sseFrame (byteString "session") $
+    pairs ("closedSessionNo" .= closedSessionNo closed <> "sessionNo" .= sessionNo)
+
+encodeUnavailableEvent :: Builder
+encodeUnavailableEvent =
+  sseFrame (byteString "unavailable") $ pairs ("retryAfterMs" .= (2000 :: Int))
+
+encodeResyncEvent :: Int -> Builder
+encodeResyncEvent ticks =
+  sseFrame (byteString "resync") $ pairs ("ticks" .= ticks)
+
+pulseEncoding :: Double -> Maybe T.Text -> PulseDelta -> Encoding
+pulseEncoding avgTickMs mFocus p =
+  pairs $
+    "count" .= pulseCount p
+      <> E.pair "breadth" (breadthEncoding (pulseBreadth p))
+      <> E.pair "sectors" (E.list sectorMeanEncoding (pulseSectors p))
+      <> E.pair "flow" (maybe E.null_ flowEncoding focusedFlow)
+      <> "updates" .= pulseUpdatesPerSec p
+      <> "ms" .= avgTickMs
   where
-    encodeChangedQuote (code, q, c) =
-      (code, quoteValue q, candleTuple c)
-
-encodePulse :: Double -> PulseDelta -> Value
-encodePulse avgTickMs p =
-  object
-    [ "count" .= pulseCount p
-    , "breadth" .= breadthValue (pulseBreadth p)
-    , "sectors" .= map sectorMeanValue (pulseSectors p)
-    , "flow" .= fmap flowValue (pulseFlow p)
-    , "updates" .= pulseUpdatesPerSec p
-    , "ms" .= avgTickMs
-    ]
-
-encodeFocusEvent :: MarketState -> Builder
-encodeFocusEvent st =
-  sseFrame (byteString "focus") $
-    object
-      [ "focused" .= marketFocused st
-      , "book" .= bookValue (marketBook st)
-      , "flow" .= flowValue (marketFlow st)
-      , "trades" .= map tradeTuple (marketTrades st)
-      ]
+    focusedFlow = mFocus >>= (`Map.lookup` pulseFlows p)
 
 encodeRunningEvent :: Bool -> Builder
 encodeRunningEvent isRunning =
   sseFrame (byteString "running") $
-    object ["running" .= isRunning]
+    pairs ("running" .= isRunning)
 
-encodeStockHistory :: Stock -> Value
-encodeStockHistory s =
-  object
-    [ "code" .= stockCode s
-    , "days" .= map candleTuple (stockDays s)
-    , "minutes" .= map candleTuple (toList (stockMinutes s))
-    ]
+encodeStockHistory :: StockHistory -> LBS.ByteString
+encodeStockHistory h =
+  E.encodingToLazyByteString
+    $ pairs
+    $ "code" .= historyCode h
+      <> E.pair "days" (candlesEncoding (historyDays h))
+      <> E.pair "minutes" (candlesEncoding (historyMinutes h))
+
+encodeMarketSnapshot :: MarketId -> MarketOwner -> MarketSnapshot -> LBS.ByteString
+encodeMarketSnapshot (MarketId marketKey) owner snap =
+  E.encodingToLazyByteString
+    $ pairs
+    $ "marketId" .= marketKey
+      <> "owner" .= ownerLabel owner
+      <> "sessionNo" .= snapshotSessionNo snap
+      <> "ticks" .= snapshotTicks snap
+      <> "clock" .= snapshotClock snap
+      <> "running" .= snapshotRunning snap
+      <> "composite" .= snapshotComposite snap
+      <> E.pair "breadth" (breadthEncoding (snapshotBreadth snap))
+      <> E.pair "sectors" (E.list sectorMeanEncoding (snapshotSectors snap))
+      <> E.pair "stocks" (E.list stockSummaryEncoding (snapshotStocks snap))
+
+ownerLabel :: MarketOwner -> T.Text
+ownerLabel (OwnedBy _) = "user"
+ownerLabel Guest = "guest"
+
+encodeCandles :: [Candle] -> LBS.ByteString
+encodeCandles = E.encodingToLazyByteString . candlesEncoding
+
+encodeTrades :: [Trade] -> LBS.ByteString
+encodeTrades = E.encodingToLazyByteString . tradesEncoding
+
+encodeFocusView :: FocusView -> LBS.ByteString
+encodeFocusView view =
+  E.encodingToLazyByteString
+    $ pairs
+    $ "code" .= focusCode view
+      <> E.pair "book" (maybe E.null_ bookEncoding (focusBook view))
+      <> E.pair "flow" (maybe E.null_ flowEncoding (focusFlow view))
+      <> E.pair "trades" (tradesEncoding (focusTrades view))
+
+encodePulses :: [PulseRecord] -> LBS.ByteString
+encodePulses = E.encodingToLazyByteString . E.list pulseRecordEncoding
+
+pulseRecordEncoding :: PulseRecord -> Encoding
+pulseRecordEncoding p =
+  pairs $
+    "pulse" .= pulseRecordNo p
+      <> "clock" .= pulseRecordClock p
+      <> "composite" .= pulseRecordComposite p
+      <> E.pair "breadth" (breadthEncoding (pulseRecordBreadth p))
+      <> E.pair "sectors" (E.list sectorMeanEncoding (pulseRecordSectors p))
+      <> "updates" .= pulseRecordUpdatesPerSec p
+
+encodeSessions :: [SessionSummary] -> LBS.ByteString
+encodeSessions = E.encodingToLazyByteString . E.list sessionEncoding
+
+sessionEncoding :: SessionSummary -> Encoding
+sessionEncoding s =
+  pairs $
+    "sessionNo" .= summarySessionNo s
+      <> "dayIndex" .= summaryDayIndex s
+      <> "openedAt" .= summaryOpenedAt s
+      <> "closedAt" .= summaryClosedAt s
+
+encodeQueryError :: QueryError -> LBS.ByteString
+encodeQueryError err =
+  E.encodingToLazyByteString $ pairs ("error" .= describeQueryError err)
+
+describeQueryError :: QueryError -> T.Text
+describeQueryError (UnknownInterval raw) = "Unknown candle interval: " <> raw
+describeQueryError (InvalidStockCode raw) = "Invalid stock code: " <> raw
+describeQueryError (InvalidNumber name raw) = "Parameter " <> name <> " must be an integer: " <> raw

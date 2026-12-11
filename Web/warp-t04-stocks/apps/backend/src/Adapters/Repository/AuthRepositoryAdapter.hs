@@ -22,7 +22,11 @@ import Database.SQLite.Simple.FromRow (FromRow (..), field)
 
 import Domain.Auth (AuthUser (..))
 
-import Infrastructure.Database.Connection (DbHandle, withConnection)
+import Infrastructure.Database.Connection
+  ( DbHandle
+  , withReadConnection
+  , withWriteConnection
+  )
 
 data CredentialRow = CredentialRow
   { credUserId :: !Int
@@ -63,7 +67,7 @@ createAuthAccount
   -> T.Text
   -> IO (Either () AuthUser)
 createAuthAccount db name email salt hash createdAt =
-  withConnection db $ \conn -> do
+  withWriteConnection db $ \conn -> do
     result <-
       try $
         withTransaction conn $ do
@@ -90,7 +94,7 @@ createAuthAccount db name email salt hash createdAt =
 
 findCredentialsByEmail :: DbHandle -> T.Text -> IO (Maybe (AuthUser, T.Text, T.Text))
 findCredentialsByEmail db email =
-  withConnection db $ \conn -> do
+  withReadConnection db $ \conn -> do
     rows <-
       query
         conn
@@ -116,7 +120,7 @@ findCredentialsByEmail db email =
 
 createAuthSession :: DbHandle -> T.Text -> Int -> T.Text -> IO ()
 createAuthSession db token uid createdAt =
-  withConnection db $ \conn ->
+  withWriteConnection db $ \conn ->
     execute
       conn
       "INSERT INTO auth_sessions (token, user_id, created_at) VALUES (?, ?, ?)"
@@ -124,7 +128,7 @@ createAuthSession db token uid createdAt =
 
 findUserByToken :: DbHandle -> T.Text -> IO (Maybe AuthUser)
 findUserByToken db token =
-  withConnection db $ \conn -> do
+  withReadConnection db $ \conn -> do
     rows <-
       query
         conn
@@ -148,5 +152,5 @@ findUserByToken db token =
 
 deleteAuthSession :: DbHandle -> T.Text -> IO ()
 deleteAuthSession db token =
-  withConnection db $ \conn ->
+  withWriteConnection db $ \conn ->
     execute conn "DELETE FROM auth_sessions WHERE token = ?" (Only token)

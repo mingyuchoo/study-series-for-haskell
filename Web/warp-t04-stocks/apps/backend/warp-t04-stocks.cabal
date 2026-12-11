@@ -27,25 +27,43 @@ source-repository head
 library
   exposed-modules:
       Lib
+      Adapters.Repository.MarketRepositoryAdapter
+      Adapters.Repository.MarketQueryAdapter
+      Application.MarketQueryService
+      Application.Ports
+      Infrastructure.Config.AppConfig
+      Infrastructure.Database.Connection
+      Infrastructure.Database.GroupCommitWriter
+      Infrastructure.Database.Footprint
+      Infrastructure.Monitoring.StatsReporter
+      Infrastructure.Market.MarketBroadcast
+      Infrastructure.Market.MarketSupervisor
+      Application.MarketAccessService
+      Application.MarketControlService
+      Application.MarketSimulationService
       Domain.Auth
+      Domain.MarketAccess
+      Domain.MarketQuery
+      Domain.MarketRecord
       Domain.MarketTypes
       Domain.Order
       Domain.Random
+      Domain.Session
       Domain.Simulation
   other-modules:
       Adapters.Repository.AuthRepositoryAdapter
+      Adapters.Repository.MarketRows
       Adapters.Repository.OrderRepositoryAdapter
       Adapters.Repository.UserRepositoryAdapter
       Adapters.Web.AppRouter
       Adapters.Web.JsonCodec
+      Adapters.Web.MarketStream
       Application.AuthService
       Application.OrderService
-      Application.Ports
       Application.UserService
       Domain.UserModel
-      Infrastructure.Config.AppConfig
-      Infrastructure.Database.Connection
-      Infrastructure.Market.SessionEngine
+      Infrastructure.Concurrent
+      Infrastructure.Database.Schema
       Paths_warp_t04_stocks
   autogen-modules:
       Paths_warp_t04_stocks
@@ -64,15 +82,19 @@ library
     , containers
     , cookie
     , crypton
+    , deepseq
+    , directory
     , filepath
     , flow
     , http-types
     , memory
+    , parallel
     , random
     , sqlite-simple
     , stm
     , text
     , time
+    , transformers
     , uuid
     , vector
     , wai
@@ -91,7 +113,7 @@ executable warp-t04-stocks-exe
       StandaloneKindSignatures
       TypeApplications
       ScopedTypeVariables
-  ghc-options: -Wall -O2 -haddock -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  ghc-options: -Wall -O2 -haddock -dynamic -threaded -feager-blackholing -rtsopts "-with-rtsopts=-N -A64m -I0"
   build-depends:
       aeson
     , base
@@ -100,15 +122,19 @@ executable warp-t04-stocks-exe
     , containers
     , cookie
     , crypton
+    , deepseq
+    , directory
     , filepath
     , flow
     , http-types
     , memory
+    , parallel
     , random
     , sqlite-simple
     , stm
     , text
     , time
+    , transformers
     , uuid
     , vector
     , wai
@@ -131,7 +157,7 @@ test-suite warp-t04-stocks-test
       StandaloneKindSignatures
       TypeApplications
       ScopedTypeVariables
-  ghc-options: -Wall -O2 -haddock -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  ghc-options: -Wall -O2 -haddock -dynamic -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       aeson
     , base
@@ -140,6 +166,8 @@ test-suite warp-t04-stocks-test
     , containers
     , cookie
     , crypton
+    , deepseq
+    , directory
     , doctest
     , doctest-discover
     , filepath
@@ -147,11 +175,13 @@ test-suite warp-t04-stocks-test
     , hspec
     , http-types
     , memory
+    , parallel
     , random
     , sqlite-simple
     , stm
     , text
     , time
+    , transformers
     , uuid
     , vector
     , wai

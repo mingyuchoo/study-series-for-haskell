@@ -1,11 +1,16 @@
 module Domain.Simulation
   ( MarketState (..)
+  , baselineStocks
   , bucketIndex
-  , focusStock
   , initialMarket
+  , knownStockCode
   , listOrderedStocks
+  , rebuildMicro
   , stepMarket
   ) where
+
+import Control.Monad (mfilter)
+import Control.Parallel.Strategies (parList, rdeepseq, withStrategy)
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
@@ -24,7 +29,9 @@ import Domain.MarketTypes
   , PulseDelta (..)
   , Quote (..)
   , SectorMean (..)
+  , SessionClose (..)
   , Stock (..)
+  , StockMicro (..)
   , StockSpec (..)
   , TickDelta (..)
   , Trade (..)
@@ -44,10 +51,13 @@ import Domain.MarketTypes
   , totalIssues
   )
 import Domain.Random (RngState, mkRng, nextGauss, nextIntRange, nextLotSize, nextUniform)
+import Domain.Session (isSessionOver, openNextSession)
 
 data MarketState = MarketState
   { marketStocks :: !(Map.Map T.Text Stock)
+  , marketMicro :: !(Map.Map T.Text StockMicro)
   , marketOrder :: ![T.Text]
+  , marketSessionNo :: !Int
   , marketClock :: !Int
   , marketTicks :: !Int
   , marketPulse :: !Int
@@ -56,56 +66,119 @@ data MarketState = MarketState
   , marketLastMean :: !Double
   , marketBreadth :: !Breadth
   , marketSectors :: ![SectorMean]
-  , marketFocused :: !(Maybe T.Text)
-  , marketDepth :: !(IntMap.IntMap Double)
-  , marketTargets :: !(IntMap.IntMap Double)
-  , marketBook :: !OrderBook
-  , marketTrades :: ![Trade]
   , marketTradeId :: !Int
-  , marketFlow :: !TradeFlow
   , marketRng :: !RngState
   , marketUpdatesInSecond :: !Int
   }
   deriving (Show)
 
+data StepAcc = StepAcc
+  { accStocks :: !(Map.Map T.Text Stock)
+  , accMicro :: !(Map.Map T.Text StockMicro)
+  , accChanged :: ![(T.Text, Quote, Candle)]
+  , accBooks :: !(Map.Map T.Text OrderBook)
+  , accNewTrades :: ![Trade]
+  , accTradeId :: !Int
+  , accUpdates :: !Int
+  , accMeanSum :: !Double
+  , accRng :: !RngState
+  }
+
+data TradeRun = TradeRun
+  { runLast :: !Double
+  , runHigh :: !Double
+  , runLow :: !Double
+  , runVolume :: !Int
+  , runTurnover :: !Double
+  , runSide :: !Int
+  , runNewTrades :: ![Trade]
+  , runTradeId :: !Int
+  , runFlow :: !TradeFlow
+  , runDepth :: !(IntMap.IntMap Double)
+  , runTargets :: !(IntMap.IntMap Double)
+  , runRng :: !RngState
+  }
+
+activeTickProbability :: Double
+activeTickProbability = 0.3
+
+tradesPerActiveTick :: Int
+tradesPerActiveTick = 1
+
+blockTradeProbability :: Double
+blockTradeProbability = 0.035
+
 listOrderedStocks :: MarketState -> [Stock]
 listOrderedStocks st =
   mapMaybe (`Map.lookup` marketStocks st) (marketOrder st)
 
-initialMarket :: Word32 -> Maybe T.Text -> MarketState
-initialMarket liveSeed mFocus =
-  let builtStocks = zipWith makeStock [0 ..] stockListing
-      stockMap = Map.fromList [(stockCode s, s) | s <- builtStocks]
-      orderCodes = map stockCode builtStocks
+baselineStockList :: [Stock]
+baselineStockList =
+  withStrategy (parList rdeepseq) (zipWith makeStock [0 ..] stockListing)
+
+baselineStocks :: Map.Map T.Text Stock
+baselineStocks = Map.fromList [(stockCode s, s) | s <- baselineStockList]
+
+baselineOrder :: [T.Text]
+baselineOrder = map stockCode baselineStockList
+
+initialMarket :: Word32 -> MarketState
+initialMarket liveSeed =
+  let stockMap = baselineStocks
       rng0 = mkRng liveSeed
       mean0 = computeMeanChange stockMap
-      otherCount = max 0 (totalIssues - length builtStocks)
+      otherCount = max 0 (totalIssues - Map.size stockMap)
       (othersVec, rng1) = buildOthers otherCount mean0 rng0
-      breadth0 = computeBreadth stockMap othersVec
-      sectors0 = computeSectorMeans stockMap
-      baseState =
-        MarketState
-          { marketStocks = stockMap
-          , marketOrder = orderCodes
-          , marketClock = startSeconds
-          , marketTicks = 0
-          , marketPulse = 0
-          , marketComposite = indexBase * (1.0 + mean0)
-          , marketOthers = othersVec
-          , marketLastMean = mean0
-          , marketBreadth = breadth0
-          , marketSectors = sectors0
-          , marketFocused = Nothing
-          , marketDepth = IntMap.empty
-          , marketTargets = IntMap.empty
-          , marketBook = OrderBook [] []
-          , marketTrades = []
-          , marketTradeId = 0
-          , marketFlow = TradeFlow (0, 0, 0, 0) (0, 0, 0, 0)
-          , marketRng = rng1
-          , marketUpdatesInSecond = 0
+      (microMap, rng2) = seedMicros baselineStockList rng1
+   in MarketState
+        { marketStocks = stockMap
+        , marketMicro = microMap
+        , marketOrder = baselineOrder
+        , marketSessionNo = 1
+        , marketClock = startSeconds
+        , marketTicks = 0
+        , marketPulse = 0
+        , marketComposite = indexBase * (1.0 + mean0)
+        , marketOthers = othersVec
+        , marketLastMean = mean0
+        , marketBreadth = computeBreadth stockMap othersVec
+        , marketSectors = computeSectorMeans stockMap
+        , marketTradeId = 0
+        , marketRng = rng2
+        , marketUpdatesInSecond = 0
+        }
+
+knownStockCode :: MarketState -> Maybe T.Text -> Maybe T.Text
+knownStockCode st = mfilter (`Map.member` marketStocks st)
+
+seedMicros :: [Stock] -> RngState -> (Map.Map T.Text StockMicro, RngState)
+seedMicros stocks rngInit =
+  foldl' addMicro (Map.empty, rngInit) stocks
+  where
+    addMicro (acc, rng0) stock =
+      let (micro, rng1) = seedMicro stock rng0
+       in (Map.insert (stockCode stock) micro acc, rng1)
+
+seedMicro :: Stock -> RngState -> (StockMicro, RngState)
+seedMicro stock rng0 =
+  let (micro, rng1) = rebuildMicro stock (TradeFlow (0, 0, 0, 0) (0, 0, 0, 0)) [] rng0
+      (flow, rng2) = seedInitialFlow (quoteVolume (stockQuote stock)) rng1
+   in (micro {microFlow = flow}, rng2)
+
+rebuildMicro :: Stock -> TradeFlow -> [Trade] -> RngState -> (StockMicro, RngState)
+rebuildMicro stock flow trades rng0 =
+  let lastP = quoteLast (stockQuote stock)
+      (book, depth, targets, rng1) =
+        layBook stock (lastP - stockTick stock) lastP IntMap.empty IntMap.empty rng0
+   in ( StockMicro
+          { microDepth = depth
+          , microTargets = targets
+          , microBook = book
+          , microTrades = take tapeLimit trades
+          , microFlow = flow
           }
-   in focusStock mFocus baseState
+      , rng1
+      )
 
 makeStock :: Int -> StockSpec -> Stock
 makeStock idx spec =
@@ -270,15 +343,11 @@ computeMeanChange :: Map.Map T.Text Stock -> Double
 computeMeanChange stocks
   | Map.null stocks = 0.0
   | otherwise =
-      let total =
-            Map.foldl'
-              ( \acc s ->
-                  let q = stockQuote s
-                   in acc + (quoteLast q - quotePrevClose q) / quotePrevClose q
-              )
-              0.0
-              stocks
+      let total = Map.foldl' (\acc s -> acc + changeRatio (stockQuote s)) 0.0 stocks
        in total / fromIntegral (Map.size stocks)
+
+changeRatio :: Quote -> Double
+changeRatio q = (quoteLast q - quotePrevClose q) / quotePrevClose q
 
 computeBreadth :: Map.Map T.Text Stock -> VU.Vector Double -> Breadth
 computeBreadth stocks others =
@@ -313,35 +382,6 @@ computeSectorMeans stocks =
             { sectorMeanId = sectorId sec
             , sectorMeanLabel = sectorLabel sec
             , sectorMeanChange = avg
-            }
-
-focusStock :: Maybe T.Text -> MarketState -> MarketState
-focusStock mCode st =
-  case mCode >>= (`Map.lookup` marketStocks st) of
-    Nothing ->
-      st
-        { marketFocused = Nothing
-        , marketDepth = IntMap.empty
-        , marketTargets = IntMap.empty
-        , marketBook = OrderBook [] []
-        , marketTrades = []
-        , marketFlow = TradeFlow (0, 0, 0, 0) (0, 0, 0, 0)
-        }
-    Just stock ->
-      let q = stockQuote stock
-          lastP = quoteLast q
-          tick = stockTick stock
-          (book1, depth1, targets1, rng1) =
-            layBook stock (lastP - tick) lastP IntMap.empty IntMap.empty (marketRng st)
-          (flow1, rng2) = seedInitialFlow (quoteVolume q) rng1
-       in st
-            { marketFocused = Just (stockCode stock)
-            , marketDepth = depth1
-            , marketTargets = targets1
-            , marketBook = book1
-            , marketTrades = []
-            , marketFlow = flow1
-            , marketRng = rng2
             }
 
 seedInitialFlow :: Int -> RngState -> (TradeFlow, RngState)
@@ -447,43 +487,72 @@ addFlow side sz flow
 
 stepMarket :: MarketState -> (MarketState, TickDelta)
 stepMarket st =
+  let (advanced, delta) = advanceTick st
+   in case isSessionOver (marketClock advanced) of
+        False -> (advanced, delta)
+        True ->
+          let (nextSession, closed) = openNextMarketSession advanced
+           in (nextSession, delta {deltaSessionClose = Just closed})
+
+openNextMarketSession :: MarketState -> (MarketState, SessionClose)
+openNextMarketSession st =
+  let (stocks1, dailiesRev, rng1) =
+        foldl' rollStock (marketStocks st, [], marketRng st) (marketOrder st)
+      rollStock (acc, dailies, rng0) code =
+        case Map.lookup code acc of
+          Nothing -> (acc, dailies, rng0)
+          Just stock ->
+            let (stock1, daily, rngA) = openNextSession stock rng0
+             in (Map.insert code stock1 acc, (code, daily) : dailies, rngA)
+      mean0 = computeMeanChange stocks1
+      (others1, rng2) = buildOthers (VU.length (marketOthers st)) mean0 rng1
+      (micro1, rng3) = seedMicros (mapMaybe (`Map.lookup` stocks1) (marketOrder st)) rng2
+      closed =
+        SessionClose
+          { closedSessionNo = marketSessionNo st
+          , closedDailyCandles = reverse dailiesRev
+          }
+   in ( st
+          { marketStocks = stocks1
+          , marketMicro = micro1
+          , marketSessionNo = marketSessionNo st + 1
+          , marketClock = openSeconds
+          , marketComposite = indexBase * (1.0 + mean0)
+          , marketOthers = others1
+          , marketLastMean = mean0
+          , marketBreadth = computeBreadth stocks1 others1
+          , marketSectors = computeSectorMeans stocks1
+          , marketRng = rng3
+          , marketUpdatesInSecond = 0
+          }
+      , closed
+      )
+
+advanceTick :: MarketState -> (MarketState, TickDelta)
+advanceTick st =
   let nextTick = marketTicks st + 1
       nextClock = marketClock st + 1
-      ( stocks1
-        , changedRev
-        , newTradesRev
-        , tradeId1
-        , depth1
-        , targets1
-        , book1
-        , flow1
-        , updatesDelta
-        , meanSum
-        , rng1
-        ) =
-          foldl'
-            (stepOneStock nextTick nextClock (marketFocused st))
-            ( marketStocks st
-            , []
-            , []
-            , marketTradeId st
-            , marketDepth st
-            , marketTargets st
-            , marketBook st
-            , marketFlow st
-            , 0
-            , 0.0
-            , marketRng st
-            )
-            (marketOrder st)
+      stepped =
+        foldl'
+          (stepOneStock nextTick nextClock)
+          StepAcc
+            { accStocks = marketStocks st
+            , accMicro = marketMicro st
+            , accChanged = []
+            , accBooks = Map.empty
+            , accNewTrades = []
+            , accTradeId = marketTradeId st
+            , accUpdates = 0
+            , accMeanSum = 0.0
+            , accRng = marketRng st
+            }
+          (marketOrder st)
+      stocks1 = accStocks stepped
+      micro1 = accMicro stepped
       stockCount = max 1 (length (marketOrder st))
-      meanNow = meanSum / fromIntegral stockCount
+      meanNow = accMeanSum stepped / fromIntegral stockCount
       compNow = indexBase * (1.0 + meanNow)
-      updatesTotal = marketUpdatesInSecond st + updatesDelta
-      trades1 =
-        case newTradesRev of
-          [] -> marketTrades st
-          _ -> take tapeLimit (newTradesRev <> marketTrades st)
+      updatesTotal = marketUpdatesInSecond st + accUpdates stepped
       isPulse = nextTick `mod` ticksPerSecond == 0
       (others1, lastMean1, breadth1, sectors1, pulse1, updatesNext, mPulseDelta, rng2) =
         case isPulse of
@@ -495,30 +564,27 @@ stepMarket st =
             , marketPulse st
             , updatesTotal
             , Nothing
-            , rng1
+            , accRng stepped
             )
           True ->
             let moved = (meanNow - marketLastMean st) * 100.0
-                (othUpdated, rngA) = updateOthers moved (marketOthers st) rng1
+                (othUpdated, rngA) = updateOthers moved (marketOthers st) (accRng stepped)
                 br = computeBreadth stocks1 othUpdated
                 secs = computeSectorMeans stocks1
                 pNext = marketPulse st + 1
-                mFlow =
-                  case marketFocused st of
-                    Just _ -> Just flow1
-                    Nothing -> Nothing
                 pd =
                   PulseDelta
                     { pulseCount = pNext
                     , pulseBreadth = br
                     , pulseSectors = secs
-                    , pulseFlow = mFlow
+                    , pulseFlows = Map.map microFlow micro1
                     , pulseUpdatesPerSec = updatesTotal
                     }
              in (othUpdated, meanNow, br, secs, pNext, 0, Just pd, rngA)
       nextState =
         st
           { marketStocks = stocks1
+          , marketMicro = micro1
           , marketClock = nextClock
           , marketTicks = nextTick
           , marketPulse = pulse1
@@ -527,12 +593,7 @@ stepMarket st =
           , marketLastMean = lastMean1
           , marketBreadth = breadth1
           , marketSectors = sectors1
-          , marketDepth = depth1
-          , marketTargets = targets1
-          , marketBook = book1
-          , marketTrades = trades1
-          , marketTradeId = tradeId1
-          , marketFlow = flow1
+          , marketTradeId = accTradeId stepped
           , marketRng = rng2
           , marketUpdatesInSecond = updatesNext
           }
@@ -541,13 +602,11 @@ stepMarket st =
           { deltaClock = nextClock
           , deltaTicks = nextTick
           , deltaComposite = compNow
-          , deltaQuotes = reverse changedRev
-          , deltaBook =
-              case marketFocused st of
-                Just _ -> Just book1
-                Nothing -> Nothing
-          , deltaNewTrades = newTradesRev
+          , deltaQuotes = reverse (accChanged stepped)
+          , deltaBooks = accBooks stepped
+          , deltaNewTrades = accNewTrades stepped
           , deltaPulse = mPulseDelta
+          , deltaSessionClose = Nothing
           }
    in (nextState, delta)
 
@@ -564,209 +623,171 @@ updateOthers moved vec rngInit =
              in go (i + 1) (nextVal : acc) rng1
    in go 0 [] rngInit
 
-stepOneStock
-  :: Int
-  -> Int
-  -> Maybe T.Text
-  -> ( Map.Map T.Text Stock
-     , [(T.Text, Quote, Candle)]
-     , [Trade]
-     , Int
-     , IntMap.IntMap Double
-     , IntMap.IntMap Double
-     , OrderBook
-     , TradeFlow
-     , Int
-     , Double
-     , RngState
-     )
-  -> T.Text
-  -> ( Map.Map T.Text Stock
-     , [(T.Text, Quote, Candle)]
-     , [Trade]
-     , Int
-     , IntMap.IntMap Double
-     , IntMap.IntMap Double
-     , OrderBook
-     , TradeFlow
-     , Int
-     , Double
-     , RngState
-     )
-stepOneStock tickNum nowSec mFocus (sMap, chg, trds, tid, dMap, tMap, bk, fl, upd, mSum, rng0) code =
-  case Map.lookup code sMap of
-    Nothing -> (sMap, chg, trds, tid, dMap, tMap, bk, fl, upd, mSum, rng0)
-    Just stock ->
-      let isFocused = mFocus == Just code
-          q = stockQuote stock
-          (uSkip, rng1) = nextUniform rng0
-       in case not isFocused && uSkip > 0.3 of
-            True ->
-              let deltaPct = (quoteLast q - quotePrevClose q) / quotePrevClose q
-               in (sMap, chg, trds, tid, dMap, tMap, bk, fl, upd, mSum + deltaPct, rng1)
+stepOneStock :: Int -> Int -> StepAcc -> T.Text -> StepAcc
+stepOneStock tickNum nowSec acc code =
+  case (,) <$> Map.lookup code (accStocks acc) <*> Map.lookup code (accMicro acc) of
+    Nothing -> acc
+    Just (stock, micro) ->
+      let (uActive, rng1) = nextUniform (accRng acc)
+       in case uActive <= activeTickProbability of
             False ->
-              let (tradeCount, rng2) =
-                    case isFocused of
-                      True -> nextIntRange 1 3 rng1
-                      False -> (1, rng1)
-                  (last1, hi1, lo1, vol1, turn1, side1, trds1, tid1, fl1, dMap1, tMap1, rng3) =
-                    runTrades
-                      tradeCount
-                      isFocused
-                      nowSec
-                      stock
-                      (quoteLast q)
-                      (quoteHigh q)
-                      (quoteLow q)
-                      (quoteVolume q)
-                      (quoteTurnover q)
-                      1
-                      trds
-                      tid
-                      fl
-                      dMap
-                      tMap
-                      rng2
-                  (gAnchor, rng4) = nextGauss rng3
-                  anchor1 = stockAnchor stock + gAnchor * stockSigma stock * 0.2 * stockAnchor stock
-                  dir1
-                    | last1 > quoteLast q = 1
-                    | last1 < quoteLast q = -1
-                    | otherwise = quoteDir q
-                  changedAt1
-                    | last1 /= quoteLast q = tickNum
-                    | otherwise = quoteChangedAt q
-                  q1 =
-                    q
-                      { quoteLast = last1
-                      , quoteHigh = hi1
-                      , quoteLow = lo1
-                      , quoteVolume = vol1
-                      , quoteTurnover = turn1
-                      , quoteDir = dir1
-                      , quoteChangedAt = changedAt1
-                      }
-                  tradedVol = vol1 - quoteVolume q
-                  avgPrice
-                    | vol1 > 0 = turn1 / fromIntegral vol1
-                    | otherwise = last1
-                  (mins1, activeCandle) =
-                    updateMinuteCandle nowSec (quoteLast q) last1 tradedVol avgPrice (stockMinutes stock)
-                  stock1 =
-                    stock
-                      { stockAnchor = anchor1
-                      , stockQuote = q1
-                      , stockMinutes = mins1
-                      }
-                  sMap1 = Map.insert code stock1 sMap
-                  deltaPct = (last1 - quotePrevClose q) / quotePrevClose q
-                  (bk1, dMap2, tMap2, rng5) =
-                    case isFocused of
-                      False -> (bk, dMap1, tMap1, rng4)
-                      True ->
-                        let atStep = round (last1 / stockTick stock) :: Int
-                            (dDrifted, tDrifted, rngA) = driftBook atStep dMap1 tMap1 rng4
-                            bidP
-                              | side1 > 0 = last1 - stockTick stock
-                              | otherwise = last1
-                            askP
-                              | side1 > 0 = last1
-                              | otherwise = last1 + stockTick stock
-                         in layBook stock1 bidP askP dDrifted tDrifted rngA
-               in ( sMap1
-                  , (code, q1, activeCandle) : chg
-                  , trds1
-                  , tid1
-                  , dMap2
-                  , tMap2
-                  , bk1
-                  , fl1
-                  , upd + 1
-                  , mSum + deltaPct
-                  , rng5
-                  )
+              acc
+                { accMeanSum = accMeanSum acc + changeRatio (stockQuote stock)
+                , accRng = rng1
+                }
+            True -> tradeStock tickNum nowSec stock micro acc {accRng = rng1}
 
-runTrades
-  :: Int
-  -> Bool
-  -> Int
-  -> Stock
+tradeStock :: Int -> Int -> Stock -> StockMicro -> StepAcc -> StepAcc
+tradeStock tickNum nowSec stock micro acc =
+  let code = stockCode stock
+      q = stockQuote stock
+      run =
+        runTrades
+          tradesPerActiveTick
+          nowSec
+          stock
+          (startRun q micro (accTradeId acc) (accRng acc))
+      (gAnchor, rng1) = nextGauss (runRng run)
+      anchor1 = stockAnchor stock + gAnchor * stockSigma stock * 0.2 * stockAnchor stock
+      last1 = runLast run
+      dir1
+        | last1 > quoteLast q = 1
+        | last1 < quoteLast q = -1
+        | otherwise = quoteDir q
+      changedAt1
+        | last1 /= quoteLast q = tickNum
+        | otherwise = quoteChangedAt q
+      q1 =
+        q
+          { quoteLast = last1
+          , quoteHigh = runHigh run
+          , quoteLow = runLow run
+          , quoteVolume = runVolume run
+          , quoteTurnover = runTurnover run
+          , quoteDir = dir1
+          , quoteChangedAt = changedAt1
+          }
+      avgPrice
+        | runVolume run > 0 = runTurnover run / fromIntegral (runVolume run)
+        | otherwise = last1
+      (mins1, activeCandle) =
+        updateMinuteCandle
+          nowSec
+          (quoteLast q)
+          last1
+          (runVolume run - quoteVolume q)
+          avgPrice
+          (stockMinutes stock)
+      stock1 = stock {stockAnchor = anchor1, stockQuote = q1, stockMinutes = mins1}
+      (book1, depth1, targets1, rng2) =
+        relayBook stock1 last1 (runSide run) (runDepth run) (runTargets run) rng1
+      micro1 =
+        StockMicro
+          { microDepth = depth1
+          , microTargets = targets1
+          , microBook = book1
+          , microTrades = take tapeLimit (runNewTrades run <> microTrades micro)
+          , microFlow = runFlow run
+          }
+   in acc
+        { accStocks = Map.insert code stock1 (accStocks acc)
+        , accMicro = Map.insert code micro1 (accMicro acc)
+        , accChanged = (code, q1, activeCandle) : accChanged acc
+        , accBooks = Map.insert code book1 (accBooks acc)
+        , accNewTrades = runNewTrades run <> accNewTrades acc
+        , accTradeId = runTradeId run
+        , accUpdates = accUpdates acc + 1
+        , accMeanSum = accMeanSum acc + changeRatio q1
+        , accRng = rng2
+        }
+
+relayBook
+  :: Stock
   -> Double
-  -> Double
-  -> Double
   -> Int
-  -> Double
-  -> Int
-  -> [Trade]
-  -> Int
-  -> TradeFlow
   -> IntMap.IntMap Double
   -> IntMap.IntMap Double
   -> RngState
-  -> ( Double
-     , Double
-     , Double
-     , Int
-     , Double
-     , Int
-     , [Trade]
-     , Int
-     , TradeFlow
-     , IntMap.IntMap Double
-     , IntMap.IntMap Double
-     , RngState
-     )
-runTrades count isFocused nowSec stock curP curH curL curV curT curSide trds tid fl dMap tMap rng0
-  | count <= 0 = (curP, curH, curL, curV, curT, curSide, trds, tid, fl, dMap, tMap, rng0)
-  | otherwise =
-      let (g, rng1) = nextGauss rng0
-          move = g * stockSigma stock * curP - 0.003 * (curP - stockAnchor stock)
-          nextP = roundToTick (curP + move) (stockTick stock)
-          (uSide, rng2) = nextUniform rng1
-          side
-            | nextP > curP = 1
-            | nextP < curP = -1
-            | uSide < 0.5 = 1
-            | otherwise = -1
-          (baseSz, rng3) = nextLotSize rng2
-          (uBlock, rng4) = nextUniform rng3
-          (sz, rng5) =
-            case isFocused && uBlock < 0.035 of
-              True ->
-                let (mult, rngA) = nextIntRange 8 23 rng4
-                 in (baseSz * mult, rngA)
-              False -> (baseSz, rng4)
-          vol1 = curV + sz
-          turn1 = curT + fromIntegral sz * nextP
-          hi1 = max curH nextP
-          lo1 = min curL nextP
-          (trds1, tid1, fl1, dMap1, tMap1, rng6) =
-            case isFocused of
-              False -> (trds, tid, fl, dMap, tMap, rng5)
-              True ->
-                let tidNext = tid + 1
-                    tr = Trade tidNext nowSec nextP sz side
-                    atStep = round (nextP / stockTick stock) :: Int
-                    (restSz, dMapA, tMapA, rngA) = ensureRestingSize atStep dMap tMap rng5
-                    dMapB = IntMap.insert atStep (max 100.0 (restSz - fromIntegral sz * 0.3)) dMapA
-                 in (tr : trds, tidNext, addFlow side sz fl, dMapB, tMapA, rngA)
-       in runTrades
-            (count - 1)
-            isFocused
-            nowSec
-            stock
-            nextP
-            hi1
-            lo1
-            vol1
-            turn1
-            side
-            trds1
-            tid1
-            fl1
-            dMap1
-            tMap1
-            rng6
+  -> (OrderBook, IntMap.IntMap Double, IntMap.IntMap Double, RngState)
+relayBook stock lastP side depth0 targets0 rng0 =
+  let tick = stockTick stock
+      atStep = round (lastP / tick) :: Int
+      (depth1, targets1, rng1) = driftBook atStep depth0 targets0 rng0
+      (bidP, askP)
+        | side > 0 = (lastP - tick, lastP)
+        | otherwise = (lastP, lastP + tick)
+   in layBook stock bidP askP depth1 targets1 rng1
+
+startRun :: Quote -> StockMicro -> Int -> RngState -> TradeRun
+startRun q micro tid rng =
+  TradeRun
+    { runLast = quoteLast q
+    , runHigh = quoteHigh q
+    , runLow = quoteLow q
+    , runVolume = quoteVolume q
+    , runTurnover = quoteTurnover q
+    , runSide = 1
+    , runNewTrades = []
+    , runTradeId = tid
+    , runFlow = microFlow micro
+    , runDepth = microDepth micro
+    , runTargets = microTargets micro
+    , runRng = rng
+    }
+
+runTrades :: Int -> Int -> Stock -> TradeRun -> TradeRun
+runTrades count nowSec stock run
+  | count <= 0 = run
+  | otherwise = runTrades (count - 1) nowSec stock (executeTrade nowSec stock run)
+
+executeTrade :: Int -> Stock -> TradeRun -> TradeRun
+executeTrade nowSec stock run =
+  let curP = runLast run
+      tick = stockTick stock
+      (g, rng1) = nextGauss (runRng run)
+      move = g * stockSigma stock * curP - 0.003 * (curP - stockAnchor stock)
+      nextP = roundToTick (curP + move) tick
+      (uSide, rng2) = nextUniform rng1
+      side
+        | nextP > curP = 1
+        | nextP < curP = -1
+        | uSide < 0.5 = 1
+        | otherwise = -1
+      (baseSz, rng3) = nextLotSize rng2
+      (uBlock, rng4) = nextUniform rng3
+      (sz, rng5) =
+        case uBlock < blockTradeProbability of
+          True ->
+            let (mult, rngA) = nextIntRange 8 23 rng4
+             in (baseSz * mult, rngA)
+          False -> (baseSz, rng4)
+      tidNext = runTradeId run + 1
+      atStep = round (nextP / tick) :: Int
+      (restSz, depth1, targets1, rng6) =
+        ensureRestingSize atStep (runDepth run) (runTargets run) rng5
+      trade =
+        Trade
+          { tradeId = tidNext
+          , tradeCode = stockCode stock
+          , tradeT = nowSec
+          , tradePrice = nextP
+          , tradeSize = sz
+          , tradeSide = side
+          }
+   in run
+        { runLast = nextP
+        , runHigh = max (runHigh run) nextP
+        , runLow = min (runLow run) nextP
+        , runVolume = runVolume run + sz
+        , runTurnover = runTurnover run + fromIntegral sz * nextP
+        , runSide = side
+        , runNewTrades = trade : runNewTrades run
+        , runTradeId = tidNext
+        , runFlow = addFlow side sz (runFlow run)
+        , runDepth = IntMap.insert atStep (max 100.0 (restSz - fromIntegral sz * 0.3)) depth1
+        , runTargets = targets1
+        , runRng = rng6
+        }
 
 updateMinuteCandle
   :: Int

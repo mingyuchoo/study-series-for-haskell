@@ -47,7 +47,7 @@ function buildBook(mid, tick) {
   return { bids, asks };
 }
 
-function buildInitPayload(focusCode) {
+function buildMarket() {
   const stocks = fixtureStocks.map(([code, name, sector, prevClose, last]) => ({
     code,
     name,
@@ -66,14 +66,13 @@ function buildInitPayload(focusCode) {
     },
     minutes: buildMinutes(prevClose, last),
   }));
-  const focused = stocks.find((s) => s.code === focusCode) || stocks[0];
   return {
-    sessionId: 'e2e-session',
+    marketId: 1,
+    sessionNo: 1,
     clock: 36720,
     ticks: 1,
     running: true,
     composite: 4135.2,
-    focused: focused.code,
     breadth: { up: 92, down: 60, flat: 8 },
     sectors: [
       { id: 'tech', label: 'Technology', change: 0.85 },
@@ -83,12 +82,47 @@ function buildInitPayload(focusCode) {
       { id: 'industry', label: 'Industrials', change: 0.64 },
       { id: 'energy', label: 'Energy', change: 0.51 },
     ],
-    book: buildBook(focused.q.last, focused.tick),
-    flow: { buy: [42000, 38000, 29000, 18000], sell: [36000, 31000, 21000, 12000] },
-    trades: [[1, 36720, focused.q.last, 9200, 1]],
     stocks,
   };
 }
+
+function buildFocusView(code) {
+  const stock = market.stocks.find((s) => s.code === code) || market.stocks[0];
+  return {
+    code: stock.code,
+    book: buildBook(stock.q.last, stock.tick),
+    flow: { buy: [42000, 38000, 29000, 18000], sell: [36000, 31000, 21000, 12000] },
+    trades: [[1, 36720, stock.q.last, 9200, 1]],
+  };
+}
+
+const market = buildMarket();
+const streams = new Map();
+let nextSubscriber = 1;
+
+setInterval(() => {
+  if (streams.size === 0 || !market.running) return;
+  const s = market.stocks[0];
+  s.q.last = Number((s.q.last + 0.01).toFixed(2));
+  s.q.changedAt += 1;
+  market.ticks += 1;
+  market.clock += 1;
+  for (const [, stream] of streams) {
+    const focused = market.stocks.some((st) => st.code === stream.focus) ? stream.focus : s.code;
+    const focusedStock = market.stocks.find((st) => st.code === focused);
+    const tick = {
+      clock: market.clock,
+      ticks: market.ticks,
+      composite: market.composite + 0.12,
+      focused,
+      quotes: [[s.code, s.q, [36720, s.q.open, s.q.high, s.q.low, s.q.last, 4400, s.q.last]]],
+      book: buildBook(focusedStock.q.last, focusedStock.tick),
+      trades: [[market.ticks + 10, market.clock, focusedStock.q.last, 500, 1]],
+      pulse: null,
+    };
+    stream.response.write(`id: ${market.ticks}\nevent: tick\ndata: ${JSON.stringify(tick)}\n\n`);
+  }
+}, 100);
 
 let mockOrders = [];
 let nextOrderId = 1;
@@ -109,32 +143,39 @@ createServer(async (request, response) => {
   const pathname = url.pathname;
 
   if (pathname === '/api/market/stream') {
-    const focus = url.searchParams.get('focus') || 'ORBX';
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
     });
-    const init = buildInitPayload(focus);
-    response.write(`event: init\ndata: ${JSON.stringify(init)}\n\n`);
-    const timer = setInterval(() => {
-      const s = init.stocks[0];
-      s.q.last = Number((s.q.last + 0.01).toFixed(2));
-      s.q.changedAt += 1;
-      init.ticks += 1;
-      init.clock += 1;
-      const tick = {
-        clock: init.clock,
-        ticks: init.ticks,
-        composite: init.composite + 0.12,
-        quotes: [[s.code, s.q, [36720, s.q.open, s.q.high, s.q.low, s.q.last, 4400, s.q.last]]],
-        book: buildBook(s.q.last, s.tick),
-        trades: [[init.ticks + 10, init.clock, s.q.last, 500, 1]],
-        pulse: null,
-      };
-      response.write(`event: tick\ndata: ${JSON.stringify(tick)}\n\n`);
-    }, 100);
-    request.on('close', () => clearInterval(timer));
+    const subscriberId = `e2e-${nextSubscriber++}`;
+    streams.set(subscriberId, { response, focus: url.searchParams.get('focus') || 'ORBX' });
+    response.write(`event: hello\ndata: ${JSON.stringify({ subscriberId, ticks: market.ticks })}\n\n`);
+    request.on('close', () => streams.delete(subscriberId));
+    return;
+  }
+
+  if (pathname === '/api/market/snapshot') {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ ...market, owner: mockUser ? 'user' : 'guest' }));
+    return;
+  }
+
+  if (pathname.startsWith('/api/stocks/') && pathname.endsWith('/focus')) {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(buildFocusView(pathname.split('/')[3])));
+    return;
+  }
+
+  if (pathname === '/api/market/focus') {
+    const body = await readJson(request);
+    const stream = streams.get(body.subscriberId);
+    if (!stream) {
+      response.writeHead(404).end();
+      return;
+    }
+    stream.focus = body.code;
+    response.writeHead(204).end();
     return;
   }
 
@@ -146,8 +187,15 @@ createServer(async (request, response) => {
     return;
   }
 
-  if (pathname === '/api/market/focus' || pathname === '/api/market/pause' || pathname === '/api/market/resume') {
-    await readJson(request);
+  if (pathname === '/api/market/pause' || pathname === '/api/market/resume') {
+    if (!mockUser) {
+      response.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Sign in to pause or resume your market' }));
+      return;
+    }
+    market.running = pathname.endsWith('/resume');
+    for (const [, stream] of streams) {
+      stream.response.write(`event: running\ndata: ${JSON.stringify({ running: market.running })}\n\n`);
+    }
     response.writeHead(204).end();
     return;
   }

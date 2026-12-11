@@ -7,65 +7,55 @@ module Adapters.Web.AppRouter
 
 import Adapters.Web.JsonCodec
   ( FocusPayload (..)
-  , SessionIdPayload (..)
   , decodeLoginInput
   , decodeOrderRequest
   , decodeRegisterInput
   , encodeAuthError
   , encodeAuthUser
-  , encodeFocusEvent
-  , encodeInitEvent
+  , encodeCandles
+  , encodeFocusView
+  , encodeMarketSnapshot
   , encodeOrderError
   , encodeOrderRecord
-  , encodeRunningEvent
+  , encodePulses
+  , encodeQueryError
+  , encodeSessions
   , encodeStockHistory
-  , encodeTickEvent
+  , encodeTrades
   )
+import Adapters.Web.MarketStream (streamMarket)
 
 import Application.AuthService (AuthService (..))
+import Application.MarketAccessService (MarketAccessService (..), ResolvedMarket (..))
+import Application.MarketControlService (MarketControlService (..))
+import Application.MarketQueryService (CandleRequest (..), MarketQueryService (..))
 import Application.OrderService (OrderService (..))
 import Application.UserService (UserService (..))
 
-import Control.Applicative ((<|>))
-import Control.Concurrent.STM
-  ( atomically
-  , check
-  , readTQueue
-  , readTVar
-  , readTVarIO
-  , registerDelay
-  , tryReadTQueue
-  , writeTVar
-  )
 import Control.Exception (SomeException, catch)
 
 import Data.Aeson (decode, encode, object, (.=))
 import Data.ByteString (ByteString)
-import Data.ByteString.Builder (Builder, toLazyByteString)
+import Data.ByteString.Builder (toLazyByteString)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Foldable (for_)
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Word (Word64)
 
 import Domain.Auth (AuthError (..), AuthUser (..))
-import Domain.MarketTypes (TickDelta (..), tickMs, ticksPerSecond)
-import Domain.Simulation (MarketState, focusStock, stepMarket)
+import Domain.MarketAccess (AccessError (..))
+import Domain.MarketQuery (QueryError, QueryFailure (..), parseOptionalInt)
 import Domain.UserModel (User (..))
 
 import Flow ((<|))
 
-import GHC.Clock (getMonotonicTimeNSec)
-
-import Infrastructure.Market.SessionEngine
-  ( SessionCommand (..)
-  , SessionRegistry
-  , TabSession (..)
-  , lookupStockHistory
-  , sendSessionCommand
-  , withTabSession
+import Infrastructure.Market.MarketBroadcast
+  ( MarketBroadcast
+  , requestFocus
+  , withSubscription
   )
+import Infrastructure.Market.MarketSupervisor (MarketSupervisor, withActiveMarket)
 
 import Network.HTTP.Types
   ( Header
@@ -79,6 +69,7 @@ import Network.HTTP.Types
   , status204
   , status400
   , status401
+  , status403
   , status404
   , status409
   )
@@ -87,6 +78,7 @@ import Network.Wai
   ( Application
   , Request (..)
   , Response
+  , ResponseReceived
   , responseFile
   , responseLBS
   , responseStream
@@ -109,7 +101,11 @@ data AppDeps = AppDeps
   , depsUserService :: !UserService
   , depsAuthService :: !AuthService
   , depsOrderService :: !OrderService
-  , depsSessionRegistry :: !SessionRegistry
+  , depsMarketAccess :: !MarketAccessService
+  , depsMarketControl :: !MarketControlService
+  , depsMarketQuery :: !MarketQueryService
+  , depsMarketSupervisor :: !MarketSupervisor
+  , depsMarketBroadcast :: !MarketBroadcast
   }
 
 sessionCookieName :: ByteString
@@ -159,15 +155,45 @@ handleGet deps request respond =
       respond <| jsonResponse status200 [] <| encode (map encodeOrderRecord orders)
     ["api", "market", "stream"] ->
       handleMarketStream deps request respond
-    ["api", "stocks", codeTxt, "history"] -> do
-      let mSid = lookupQueryParam "sessionId" request
-      mStock <- lookupStockHistory (depsSessionRegistry deps) mSid codeTxt
-      case mStock of
-        Just st -> respond <| jsonResponse status200 [] <| encode (encodeStockHistory st)
-        Nothing ->
-          respond
-            <| jsonResponse status404 []
-            <| encode (object ["error" .= ("Stock not found" :: T.Text)])
+    ["api", "market", "snapshot"] ->
+      answerMarketQuery
+        deps
+        request
+        respond
+        (\market -> encodeMarketSnapshot (resolvedMarketId market) (resolvedOwner market))
+        (Right . fetchSnapshot (depsMarketQuery deps) . resolvedMarketId)
+    ["api", "market", "pulses"] ->
+      answerMarketQuery deps request respond (const encodePulses) <| \market -> do
+        session <- queryInt "session" request
+        limit <- queryInt "limit" request
+        pure (fetchPulses (depsMarketQuery deps) (resolvedMarketId market) session limit)
+    ["api", "market", "sessions"] ->
+      answerMarketQuery deps request respond (const encodeSessions) <| \market ->
+        Right (fetchSessions (depsMarketQuery deps) (resolvedMarketId market))
+    ["api", "stocks", code, "history"] ->
+      answerMarketQuery deps request respond (const encodeStockHistory) <| \market ->
+        Right (fetchStockHistory (depsMarketQuery deps) (resolvedMarketId market) code)
+    ["api", "stocks", code, "candles"] ->
+      answerMarketQuery deps request respond (const encodeCandles) <| \market -> do
+        session <- queryInt "session" request
+        before <- queryInt "before" request
+        limit <- queryInt "limit" request
+        let candleRequest =
+              CandleRequest
+                { requestInterval = fromMaybe "1m" (lookupQueryParam "interval" request)
+                , requestSession = session
+                , requestBefore = before
+                , requestLimit = limit
+                }
+        pure (fetchCandles (depsMarketQuery deps) (resolvedMarketId market) code candleRequest)
+    ["api", "stocks", code, "trades"] ->
+      answerMarketQuery deps request respond (const encodeTrades) <| \market -> do
+        before <- queryInt "before" request
+        limit <- queryInt "limit" request
+        pure (fetchTrades (depsMarketQuery deps) (resolvedMarketId market) code before limit)
+    ["api", "stocks", code, "focus"] ->
+      answerMarketQuery deps request respond (const encodeFocusView) <| \market ->
+        Right (fetchFocus (depsMarketQuery deps) (resolvedMarketId market) code)
     ["styles.css"] -> respond (staticFile (depsAssetsDir deps) "text/css; charset=utf-8" "styles.css")
     ["elm.js"] ->
       respond (staticFile (depsAssetsDir deps) "application/javascript; charset=utf-8" "elm.js")
@@ -250,7 +276,8 @@ handlePost deps request respond =
       body <- strictRequestBody request
       case decode body of
         Just (FocusPayload sid mCode) -> do
-          ok <- sendSessionCommand (depsSessionRegistry deps) sid (CmdFocus mCode)
+          market <- resolveRequestMarket deps request
+          ok <- requestFocus (depsMarketBroadcast deps) (resolvedMarketId market) sid mCode
           case ok of
             True -> respond <| responseLBS status204 [] LBS.empty
             False ->
@@ -272,20 +299,39 @@ handlePost deps request respond =
 
 handleRunningCommand :: AppDeps -> Bool -> Application
 handleRunningCommand deps targetRunning request respond = do
-  body <- strictRequestBody request
-  case decode body of
-    Just (SessionIdPayload sid) -> do
-      ok <- sendSessionCommand (depsSessionRegistry deps) sid (CmdSetRunning targetRunning)
-      case ok of
-        True -> respond <| responseLBS status204 [] LBS.empty
-        False ->
-          respond
-            <| jsonResponse status404 []
-            <| encode (object ["error" .= ("Session not found" :: T.Text)])
-    Nothing ->
+  market <- resolveRequestMarket deps request
+  outcome <- setMarketRunning (depsMarketControl deps) market targetRunning
+  case outcome of
+    Right () -> respond <| responseLBS status204 [] LBS.empty
+    Left GuestMarketReadOnly ->
       respond
-        <| jsonResponse status400 []
-        <| encode (object ["error" .= ("Invalid session payload" :: T.Text)])
+        <| jsonResponse status403 []
+        <| encode (object ["error" .= ("Sign in to pause or resume your market" :: T.Text)])
+
+answerMarketQuery
+  :: AppDeps
+  -> Request
+  -> (Response -> IO ResponseReceived)
+  -> (ResolvedMarket -> a -> LBS.ByteString)
+  -> (ResolvedMarket -> Either QueryError (IO (Either QueryFailure a)))
+  -> IO ResponseReceived
+answerMarketQuery deps request respond encodeResult buildQuery = do
+  market <- resolveRequestMarket deps request
+  outcome <- either (pure . Left . QueryRejected) id (buildQuery market)
+  respond <| case outcome of
+    Right value -> jsonResponse status200 [] (encodeResult market value)
+    Left (QueryRejected err) -> jsonResponse status400 [] (encodeQueryError err)
+    Left QueryNotFound ->
+      jsonResponse status404 [] (encode (object ["error" .= ("Not found" :: T.Text)]))
+
+queryInt :: T.Text -> Request -> Either QueryError (Maybe Int)
+queryInt name request =
+  parseOptionalInt name (lookupQueryParam (TE.encodeUtf8 name) request)
+
+resolveRequestMarket :: AppDeps -> Request -> IO ResolvedMarket
+resolveRequestMarket deps request = do
+  mUser <- resolveAuthUser (depsAuthService deps) request
+  resolveMarket (depsMarketAccess deps) (fmap authUserId mUser)
 
 handlePut :: AppDeps -> Application
 handlePut deps request respond =
@@ -339,10 +385,6 @@ handleDelete deps request respond =
         <| jsonResponse status404 []
         <| encode (object ["error" .= ("Endpoint not found" :: T.Text)])
 
-data LoopEvent
-  = EventCommand !SessionCommand
-  | EventTickDue
-
 handleMarketStream :: AppDeps -> Application
 handleMarketStream deps request respond = do
   let mInitialFocus = Just (fromMaybe "ORBX" (lookupQueryParam "focus" request))
@@ -352,100 +394,20 @@ handleMarketStream deps request respond = do
         , ("Connection", "keep-alive")
         , ("X-Accel-Buffering", "no")
         ]
+  market <- resolveRequestMarket deps request
+  let marketId = resolvedMarketId market
   respond $
     responseStream status200 sseHeaders $ \write flush ->
-      withTabSession (depsSessionRegistry deps) mInitialFocus $ \sess ->
-        ( do
-            st0 <- readTVarIO (tabStateVar sess)
-            write (encodeInitEvent (tabSessionId sess) True st0)
-            flush
-            streamLoop write flush sess True st0 0.0 0
+      withActiveMarket
+        (depsMarketSupervisor deps)
+        marketId
+        ( withSubscription
+            (depsMarketBroadcast deps)
+            marketId
+            mInitialFocus
+            (streamMarket write flush)
         )
-          `catch` (\(_ :: SomeException) -> pure ())
-
-streamLoop
-  :: (Builder -> IO ())
-  -> IO ()
-  -> TabSession
-  -> Bool
-  -> MarketState
-  -> Double
-  -> Int
-  -> IO ()
-streamLoop write flush sess isRunning st spentMs tickCounter = do
-  event <- waitNextEvent sess isRunning
-  case event of
-    EventCommand cmd -> do
-      (running1, st1) <- applyCommand write flush sess isRunning st cmd
-      drainPendingCommands write flush sess running1 st1 spentMs tickCounter
-    EventTickDue -> do
-      t0 <- getMonotonicTimeNSec
-      let (st1, delta) = stepMarket st
-      atomically (writeTVar (tabStateVar sess) st1)
-      t1 <- getMonotonicTimeNSec
-      let elapsedMs = elapsedMillis t0 t1
-          spent1 = spentMs + elapsedMs
-          count1 = tickCounter + 1
-          (avgMs, nextSpent, nextCount) =
-            case deltaPulse delta of
-              Just _ -> (spent1 / fromIntegral (max 1 ticksPerSecond), 0.0, 0)
-              Nothing -> (spent1 / fromIntegral (max 1 count1), spent1, count1)
-      write (encodeTickEvent avgMs delta)
-      flush
-      streamLoop write flush sess isRunning st1 nextSpent nextCount
-
-drainPendingCommands
-  :: (Builder -> IO ())
-  -> IO ()
-  -> TabSession
-  -> Bool
-  -> MarketState
-  -> Double
-  -> Int
-  -> IO ()
-drainPendingCommands write flush sess isRunning st spentMs tickCounter = do
-  mCmd <- atomically (tryReadTQueue (tabCommandQueue sess))
-  case mCmd of
-    Nothing -> streamLoop write flush sess isRunning st spentMs tickCounter
-    Just cmd -> do
-      (running1, st1) <- applyCommand write flush sess isRunning st cmd
-      drainPendingCommands write flush sess running1 st1 spentMs tickCounter
-
-applyCommand
-  :: (Builder -> IO ())
-  -> IO ()
-  -> TabSession
-  -> Bool
-  -> MarketState
-  -> SessionCommand
-  -> IO (Bool, MarketState)
-applyCommand write flush sess isRunning st cmd =
-  case cmd of
-    CmdFocus mCode -> do
-      let st1 = focusStock mCode st
-      atomically (writeTVar (tabStateVar sess) st1)
-      write (encodeFocusEvent st1)
-      flush
-      pure (isRunning, st1)
-    CmdSetRunning nextRunning -> do
-      write (encodeRunningEvent nextRunning)
-      flush
-      pure (nextRunning, st)
-
-waitNextEvent :: TabSession -> Bool -> IO LoopEvent
-waitNextEvent sess isRunning =
-  case isRunning of
-    False -> EventCommand <$> atomically (readTQueue (tabCommandQueue sess))
-    True -> do
-      delayVar <- registerDelay (tickMs * 1000)
-      atomically $
-        (EventCommand <$> readTQueue (tabCommandQueue sess))
-          <|> (readTVar delayVar >>= check >> pure EventTickDue)
-
-elapsedMillis :: Word64 -> Word64 -> Double
-elapsedMillis startNs endNs
-  | endNs >= startNs = fromIntegral (endNs - startNs) / 1000000.0
-  | otherwise = 0.0
+        `catch` (\(_ :: SomeException) -> pure ())
 
 resolveAuthUser :: AuthService -> Request -> IO (Maybe AuthUser)
 resolveAuthUser svc request =

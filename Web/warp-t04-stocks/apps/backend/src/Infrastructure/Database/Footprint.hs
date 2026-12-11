@@ -1,0 +1,48 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+module Infrastructure.Database.Footprint
+  ( DatabaseFootprint (..)
+  , measureFootprint
+  ) where
+
+import Database.SQLite.Simple (Connection, Only (..), Query, query_)
+
+import Infrastructure.Database.Connection (DbHandle, withReadConnection)
+
+import System.Directory (doesFileExist, getFileSize)
+
+data DatabaseFootprint = DatabaseFootprint
+  { footprintFileBytes :: !Integer
+  , footprintFreeBytes :: !Integer
+  , footprintWalBytes :: !Integer
+  }
+  deriving stock (Eq, Show)
+
+measureFootprint :: DbHandle -> FilePath -> IO DatabaseFootprint
+measureFootprint db path = do
+  (pages, freePages, pageSize) <- withReadConnection db $ \conn ->
+    (,,)
+      <$> pragmaValue conn "PRAGMA page_count"
+      <*> pragmaValue conn "PRAGMA freelist_count"
+      <*> pragmaValue conn "PRAGMA page_size"
+  walBytes <- fileSizeOrZero (path <> "-wal")
+  pure
+    DatabaseFootprint
+      { footprintFileBytes = pages * pageSize
+      , footprintFreeBytes = freePages * pageSize
+      , footprintWalBytes = walBytes
+      }
+
+pragmaValue :: Connection -> Query -> IO Integer
+pragmaValue conn pragma = do
+  rows <- query_ conn pragma
+  case rows of
+    [Only value] -> pure value
+    _ -> fail ("unexpected result for " <> show pragma)
+
+fileSizeOrZero :: FilePath -> IO Integer
+fileSizeOrZero path = do
+  exists <- doesFileExist path
+  case exists of
+    True -> getFileSize path
+    False -> pure 0

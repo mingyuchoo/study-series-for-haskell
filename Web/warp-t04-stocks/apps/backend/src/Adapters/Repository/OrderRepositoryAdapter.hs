@@ -15,7 +15,11 @@ import Database.SQLite.Simple.FromRow (FromRow (..), field)
 
 import Domain.Order (OrderRecord (..), OrderSide (Buy), orderSideText, parseOrderSide)
 
-import Infrastructure.Database.Connection (DbHandle, withConnection)
+import Infrastructure.Database.Connection
+  ( DbHandle
+  , withReadConnection
+  , withWriteConnection
+  )
 
 data OrderRow = OrderRow
   { oRowId :: !Int
@@ -71,7 +75,7 @@ mkOrderRepositoryPort db =
 
 insertOrder :: DbHandle -> OrderRecord -> IO OrderRecord
 insertOrder db rec =
-  withConnection db $ \conn -> do
+  withWriteConnection db $ \conn -> do
     execute
       conn
       "INSERT INTO orders \
@@ -96,7 +100,7 @@ insertOrder db rec =
 
 listOrders :: DbHandle -> Maybe Int -> Int -> IO [OrderRecord]
 listOrders db mUid limitN =
-  withConnection db $ \conn -> do
+  withReadConnection db $ \conn -> do
     rows <-
       case mUid of
         Just uid ->

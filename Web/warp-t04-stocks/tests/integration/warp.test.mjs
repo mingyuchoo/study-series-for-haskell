@@ -10,7 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 
-test('Warp Stocks supports independent per-tab simulation, auth, SQLite orders, theme toggle, and smooth FPS', { timeout: 45000 }, async (t) => {
+test('Warp Stocks supports per-user markets, auth, SQLite orders, theme toggle, and smooth FPS', { timeout: 45000 }, async (t) => {
   const portCheck = createServer();
   portCheck.listen(8000, '127.0.0.1');
   await once(portCheck, 'listening');
@@ -76,23 +76,8 @@ test('Warp Stocks supports independent per-tab simulation, auth, SQLite orders, 
   await page2.goto('http://127.0.0.1:8000/');
   await expect(page2.locator('.stock-row')).toHaveCount(22, { timeout: 10000 });
 
-  await Promise.all([
-    page1.waitForResponse((res) => res.url().endsWith('/api/market/pause') && res.status() === 204),
-    page1.getByRole('button', { name: 'Pause the market' }).click(),
-  ]);
-  await setTimeout(100);
-  const clock1Paused = await page1.locator('.ms-clock').textContent();
-  await setTimeout(300);
-  const clock1After = await page1.locator('.ms-clock').textContent();
-  const clock2Before = await page2.locator('.ms-clock').textContent();
-  await setTimeout(300);
-  const clock2After = await page2.locator('.ms-clock').textContent();
-  assert.equal(clock1Paused, clock1After);
-  assert.notEqual(clock2Before, clock2After);
-  await Promise.all([
-    page1.waitForResponse((res) => res.url().endsWith('/api/market/resume') && res.status() === 204),
-    page1.getByRole('button', { name: 'Resume the market' }).click(),
-  ]);
+  await expect(page1.locator('.market-strip .icon-pill')).toBeDisabled();
+  await expect(page1.locator('.ms-session')).toHaveText('Day 1');
 
   await page1.getByRole('button', { name: 'Show breadth' }).click();
   await expect(page1.locator('.sector-row')).toHaveCount(6);
@@ -113,6 +98,24 @@ test('Warp Stocks supports independent per-tab simulation, auth, SQLite orders, 
   await page1.getByPlaceholder('At least 6 characters').fill('compiler42');
   await page1.getByRole('button', { name: 'Create account' }).click();
   await expect(page1.getByText('Grace Hopper')).toBeVisible();
+
+  const ownPause = page1.getByRole('button', { name: 'Pause the market' });
+  await expect(ownPause).toBeEnabled({ timeout: 10000 });
+  await Promise.all([
+    page1.waitForResponse((res) => res.url().endsWith('/api/market/pause') && res.status() === 204),
+    ownPause.click(),
+  ]);
+  await expect(page1.getByRole('button', { name: 'Resume the market' })).toBeVisible();
+  const clock1Paused = await page1.locator('.ms-clock').textContent();
+  const clock2Before = await page2.locator('.ms-clock').textContent();
+  await setTimeout(400);
+  assert.equal(await page1.locator('.ms-clock').textContent(), clock1Paused);
+  assert.notEqual(await page2.locator('.ms-clock').textContent(), clock2Before);
+  await Promise.all([
+    page1.waitForResponse((res) => res.url().endsWith('/api/market/resume') && res.status() === 204),
+    page1.getByRole('button', { name: 'Resume the market' }).click(),
+  ]);
+  await page1.getByRole('button', { name: 'Novasem Devices' }).click();
 
   await page1.locator('.quote-trade-buttons').getByRole('button', { name: 'Buy' }).click();
   await page1.getByRole('button', { name: 'Review buy' }).click();
@@ -183,4 +186,5 @@ test('Warp Stocks supports independent per-tab simulation, auth, SQLite orders, 
   process.stdout.write(`Live benchmark: ${perf.fps} FPS, p95=${perf.p95.toFixed(2)}ms | ${perf.footer}\n`);
   assert.ok(perf.fps >= 30, `Expected smooth FPS, got ${perf.fps} (p95 ${perf.p95.toFixed(1)}ms)`);
   assert.deepEqual(errors, []);
+  assert.doesNotMatch(output, /tick failed|failed to boot/);
 });

@@ -1,15 +1,19 @@
+{-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Domain.MarketTypes
   ( BookLevel (..)
   , Breadth (..)
   , Candle (..)
+  , MarketId (..)
   , OrderBook (..)
   , PulseDelta (..)
   , Quote (..)
   , Sector (..)
   , SectorMean (..)
+  , SessionClose (..)
   , Stock (..)
+  , StockMicro (..)
   , StockSpec (..)
   , TickDelta (..)
   , Trade (..)
@@ -23,6 +27,7 @@ module Domain.MarketTypes
   , openSeconds
   , quotePercent
   , roundToTick
+  , sectorFromId
   , sectorId
   , sectorLabel
   , sessionMinutes
@@ -34,8 +39,14 @@ module Domain.MarketTypes
   , totalIssues
   ) where
 
+import Control.DeepSeq (NFData)
+
+import Data.IntMap.Strict qualified as IntMap
+import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
 import Data.Text qualified as T
+
+import GHC.Generics (Generic)
 
 tickMs :: Int
 tickMs = 50
@@ -73,6 +84,9 @@ totalIssues = 160
 buyingPower :: Double
 buyingPower = 250000.0
 
+newtype MarketId = MarketId Int
+  deriving stock (Eq, Ord, Show)
+
 data Sector
   = Tech
   | Health
@@ -80,7 +94,8 @@ data Sector
   | Consumer
   | Industry
   | Energy
-  deriving (Eq, Ord, Show, Enum, Bounded)
+  deriving stock (Eq, Ord, Show, Enum, Bounded, Generic)
+  deriving anyclass (NFData)
 
 allSectors :: [Sector]
 allSectors = [Tech, Health, Finance, Consumer, Industry, Energy]
@@ -92,6 +107,9 @@ sectorId Finance = "finance"
 sectorId Consumer = "consumer"
 sectorId Industry = "industry"
 sectorId Energy = "energy"
+
+sectorFromId :: T.Text -> Maybe Sector
+sectorFromId code = lookup code [(sectorId sector, sector) | sector <- allSectors]
 
 sectorLabel :: Sector -> T.Text
 sectorLabel Tech = "Technology"
@@ -108,7 +126,8 @@ data StockSpec = StockSpec
   , specPrevClose :: !Double
   , specSigma :: !Double
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 stockListing :: [StockSpec]
 stockListing =
@@ -147,7 +166,8 @@ data Quote = Quote
   , quoteDir :: !Int
   , quoteChangedAt :: !Int
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data Candle = Candle
   { candleT :: !Int
@@ -158,48 +178,66 @@ data Candle = Candle
   , candleV :: !Int
   , candleA :: !Double
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data BookLevel = BookLevel
   { levelPrice :: !Double
   , levelSize :: !Int
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data OrderBook = OrderBook
   { bookBids :: ![BookLevel]
   , bookAsks :: ![BookLevel]
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data Trade = Trade
   { tradeId :: !Int
+  , tradeCode :: !T.Text
   , tradeT :: !Int
   , tradePrice :: !Double
   , tradeSize :: !Int
   , tradeSide :: !Int
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data TradeFlow = TradeFlow
   { flowBuy :: !(Int, Int, Int, Int)
   , flowSell :: !(Int, Int, Int, Int)
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+data StockMicro = StockMicro
+  { microDepth :: !(IntMap.IntMap Double)
+  , microTargets :: !(IntMap.IntMap Double)
+  , microBook :: !OrderBook
+  , microTrades :: ![Trade]
+  , microFlow :: !TradeFlow
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data Breadth = Breadth
   { breadthUp :: !Int
   , breadthDown :: !Int
   , breadthFlat :: !Int
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data SectorMean = SectorMean
   { sectorMeanId :: !T.Text
   , sectorMeanLabel :: !T.Text
   , sectorMeanChange :: !Double
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data Stock = Stock
   { stockCode :: !T.Text
@@ -212,27 +250,38 @@ data Stock = Stock
   , stockMinutes :: !(Seq.Seq Candle)
   , stockDays :: ![Candle]
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data PulseDelta = PulseDelta
   { pulseCount :: !Int
   , pulseBreadth :: !Breadth
   , pulseSectors :: ![SectorMean]
-  , pulseFlow :: !(Maybe TradeFlow)
+  , pulseFlows :: !(Map.Map T.Text TradeFlow)
   , pulseUpdatesPerSec :: !Int
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+data SessionClose = SessionClose
+  { closedSessionNo :: !Int
+  , closedDailyCandles :: ![(T.Text, Candle)]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 data TickDelta = TickDelta
   { deltaClock :: !Int
   , deltaTicks :: !Int
   , deltaComposite :: !Double
   , deltaQuotes :: ![(T.Text, Quote, Candle)]
-  , deltaBook :: !(Maybe OrderBook)
+  , deltaBooks :: !(Map.Map T.Text OrderBook)
   , deltaNewTrades :: ![Trade]
   , deltaPulse :: !(Maybe PulseDelta)
+  , deltaSessionClose :: !(Maybe SessionClose)
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 roundToTick :: Double -> Double -> Double
 roundToTick val tick =
