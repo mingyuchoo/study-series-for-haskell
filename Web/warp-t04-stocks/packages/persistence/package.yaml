@@ -1,0 +1,39 @@
+name: stocks-persistence
+version: 0.1.0.0
+license: BSD-3-Clause
+author: Mingyu Choo
+synopsis: SQLite adapters for the stock market roles
+
+language: GHC2024
+ghc-options:
+  - -Wall
+  - -O2
+
+dependencies:
+  - aeson
+  - base
+  - bytestring
+  - containers
+  - directory
+  - sqlite-simple
+  - stm
+  - text
+  - transformers
+  - vector
+  - stocks-domain
+  - stocks-application
+  - stocks-concurrency
+
+library:
+  source-dirs: src
+
+tests:
+  stocks-persistence-test:
+    main: Spec.hs
+    source-dirs: test
+    ghc-options:
+      - -threaded
+    dependencies:
+      - stocks-persistence
+      - filepath
+      - hspec

@@ -1,0 +1,41 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           stocks-web
+version:        0.1.0.0
+synopsis:       HTTP, JSON and SSE adapter for the stock market
+author:         Mingyu Choo
+maintainer:     Mingyu Choo
+license:        BSD-3-Clause
+build-type:     Simple
+
+library
+  exposed-modules:
+      Adapters.Web.AppRouter
+      Adapters.Web.Http
+      Adapters.Web.JsonCodec
+      Adapters.Web.MarketStream
+      Adapters.Web.SessionCookie
+  other-modules:
+      Paths_stocks_web
+  autogen-modules:
+      Paths_stocks_web
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -O2
+  build-depends:
+      aeson
+    , base
+    , bytestring
+    , containers
+    , cookie
+    , filepath
+    , http-types
+    , stocks-application
+    , stocks-domain
+    , text
+    , wai
+  default-language: GHC2024

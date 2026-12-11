@@ -1,0 +1,16 @@
+name: stocks-concurrency
+version: 0.1.0.0
+license: BSD-3-Clause
+author: Mingyu Choo
+synopsis: Shared concurrency helpers for infrastructure adapters
+
+language: GHC2024
+ghc-options:
+  - -Wall
+  - -O2
+
+dependencies:
+  - base
+
+library:
+  source-dirs: src

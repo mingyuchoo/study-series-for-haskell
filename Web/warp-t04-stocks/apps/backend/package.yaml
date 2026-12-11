@@ -5,76 +5,35 @@ license: BSD-3-Clause
 author: Mingyu Choo
 maintainer: mingyuhcoo@gmail.com
 copyright: 2025, Mingyu Choo
-synopsis: Short description of your package
-category: CLI
+synopsis: Composition root and HTTP server of the simulated stock market
+category: Web
 description: Please see the README on GitHub at <https://github.com/mingyuchoo/warp-t04-stocks#readme>
 
 extra-source-files:
   - CHANGELOG.md
 
-dependencies:
-  - aeson
-  - base
-  - base16-bytestring
-  - bytestring
-  - containers
-  - cookie
-  - crypton
-  - deepseq
-  - directory
-  - filepath
-  - flow
-  - http-types
-  - memory
-  - parallel
-  - random
-  - sqlite-simple
-  - stm
-  - text
-  - time
-  - transformers
-  - uuid
-  - vector
-  - wai
-  - warp
-
-default-extensions:
-  - StandaloneKindSignatures
-  - TypeApplications
-  - ScopedTypeVariables
+language: GHC2024
 ghc-options:
   - -Wall
   - -O2
-  - -haddock
-language: GHC2024
+
+dependencies:
+  - base
+  - random
+  - text
+  - time
+  - wai
+  - warp
+  - stocks-domain
+  - stocks-application
+  - stocks-concurrency
+  - stocks-persistence
+  - stocks-security
+  - stocks-runtime
+  - stocks-web
 
 library:
   source-dirs: src
-  exposed-modules:
-    - Lib
-    - Adapters.Repository.MarketRepositoryAdapter
-    - Adapters.Repository.MarketQueryAdapter
-    - Application.MarketQueryService
-    - Application.Ports
-    - Infrastructure.Config.AppConfig
-    - Infrastructure.Database.Connection
-    - Infrastructure.Database.GroupCommitWriter
-    - Infrastructure.Database.Footprint
-    - Infrastructure.Monitoring.StatsReporter
-    - Infrastructure.Market.MarketBroadcast
-    - Infrastructure.Market.MarketSupervisor
-    - Application.MarketAccessService
-    - Application.MarketControlService
-    - Application.MarketSimulationService
-    - Domain.Auth
-    - Domain.MarketAccess
-    - Domain.MarketQuery
-    - Domain.MarketRecord
-    - Domain.MarketTypes
-    - Domain.Order
-    - Domain.Random
-    - Domain.Session
-    - Domain.Simulation
 
 executables:
   warp-t04-stocks-exe:
@@ -108,7 +67,9 @@ tests:
           - -Wl,-w
     dependencies:
       - warp-t04-stocks
+      - aeson
+      - bytestring
+      - containers
       - hspec
-      - doctest
-      - doctest-discover
+      - http-types
       - wai-extra

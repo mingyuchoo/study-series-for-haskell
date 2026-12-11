@@ -1,0 +1,29 @@
+name: stocks-application
+version: 0.1.0.0
+license: BSD-3-Clause
+author: Mingyu Choo
+synopsis: Use cases, DCI contexts and role ports of the stock market
+
+language: GHC2024
+ghc-options:
+  - -Wall
+  - -O2
+
+dependencies:
+  - base
+  - containers
+  - text
+  - stocks-domain
+
+library:
+  source-dirs: src
+
+tests:
+  stocks-application-test:
+    main: Spec.hs
+    source-dirs: test
+    ghc-options:
+      - -threaded
+    dependencies:
+      - stocks-application
+      - hspec

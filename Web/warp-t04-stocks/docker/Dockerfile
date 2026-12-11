@@ -13,6 +13,7 @@ FROM fpco/stack-build:lts
 ARG PROJECT_NAME=warp-t04-stocks
 WORKDIR /app
 COPY stack.yaml stack.yaml.lock ./
+COPY packages/ packages/
 COPY apps/backend/ apps/backend/
 COPY --from=frontend /frontend/apps/frontend/www/ /app/www/
 ENV FRONTEND_ASSETS_DIR=/app/www

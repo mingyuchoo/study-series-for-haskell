@@ -3,3 +3,4 @@
 --warnings
 --restart=stack.yaml
 --restart=apps/backend/package.yaml
+--restart=packages

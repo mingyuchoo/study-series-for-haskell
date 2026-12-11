@@ -1,0 +1,59 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           stocks-runtime
+version:        0.1.0.0
+synopsis:       Market supervisor and broadcast runtime adapters
+author:         Mingyu Choo
+maintainer:     Mingyu Choo
+license:        BSD-3-Clause
+build-type:     Simple
+
+library
+  exposed-modules:
+      Infrastructure.Market.MarketBroadcast
+      Infrastructure.Market.MarketSupervisor
+      Infrastructure.Market.MarketViewing
+  other-modules:
+      Paths_stocks_runtime
+  autogen-modules:
+      Paths_stocks_runtime
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -O2
+  build-depends:
+      base
+    , containers
+    , stm
+    , stocks-application
+    , stocks-concurrency
+    , stocks-domain
+    , text
+    , uuid
+  default-language: GHC2024
+
+test-suite stocks-runtime-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      Paths_stocks_runtime
+  autogen-modules:
+      Paths_stocks_runtime
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -O2 -threaded -rtsopts -with-rtsopts=-N
+  build-depends:
+      base
+    , containers
+    , hspec
+    , stm
+    , stocks-application
+    , stocks-concurrency
+    , stocks-domain
+    , stocks-runtime
+    , text
+    , uuid
+  default-language: GHC2024

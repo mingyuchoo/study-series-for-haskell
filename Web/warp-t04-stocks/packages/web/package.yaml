@@ -1,0 +1,26 @@
+name: stocks-web
+version: 0.1.0.0
+license: BSD-3-Clause
+author: Mingyu Choo
+synopsis: HTTP, JSON and SSE adapter for the stock market
+
+language: GHC2024
+ghc-options:
+  - -Wall
+  - -O2
+
+dependencies:
+  - aeson
+  - base
+  - bytestring
+  - containers
+  - cookie
+  - filepath
+  - http-types
+  - text
+  - wai
+  - stocks-domain
+  - stocks-application
+
+library:
+  source-dirs: src

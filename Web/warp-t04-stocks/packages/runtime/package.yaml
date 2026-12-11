@@ -1,0 +1,35 @@
+name: stocks-runtime
+version: 0.1.0.0
+license: BSD-3-Clause
+author: Mingyu Choo
+synopsis: Market supervisor and broadcast runtime adapters
+
+language: GHC2024
+ghc-options:
+  - -Wall
+  - -O2
+
+dependencies:
+  - base
+  - containers
+  - stm
+  - text
+  - uuid
+  - stocks-domain
+  - stocks-application
+  - stocks-concurrency
+
+library:
+  source-dirs: src
+
+tests:
+  stocks-runtime-test:
+    main: Spec.hs
+    source-dirs: test
+    ghc-options:
+      - -threaded
+      - -rtsopts
+      - -with-rtsopts=-N
+    dependencies:
+      - stocks-runtime
+      - hspec

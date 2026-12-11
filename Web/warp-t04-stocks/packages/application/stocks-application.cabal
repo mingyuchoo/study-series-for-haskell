@@ -1,0 +1,66 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           stocks-application
+version:        0.1.0.0
+synopsis:       Use cases, DCI contexts and role ports of the stock market
+author:         Mingyu Choo
+maintainer:     Mingyu Choo
+license:        BSD-3-Clause
+build-type:     Simple
+
+library
+  exposed-modules:
+      Application.Clock
+      Application.Identity.Authentication
+      Application.Identity.Roles
+      Application.Identity.UserManagement
+      Application.Market.Access
+      Application.Market.Control
+      Application.Market.LiveView
+      Application.Market.Query
+      Application.Market.Roles
+      Application.Market.Runner
+      Application.Market.Simulation
+      Application.Market.Stream
+      Application.Trading.OrderDesk
+      Application.Trading.Roles
+  other-modules:
+      Paths_stocks_application
+  autogen-modules:
+      Paths_stocks_application
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -O2
+  build-depends:
+      base
+    , containers
+    , stocks-domain
+    , text
+  default-language: GHC2024
+
+test-suite stocks-application-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      Application.IdentityContextSpec
+      Application.MarketContextSpec
+      Application.MarketMachinesSpec
+      Application.TradingContextSpec
+      Paths_stocks_application
+  autogen-modules:
+      Paths_stocks_application
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -O2 -threaded
+  build-depends:
+      base
+    , containers
+    , hspec
+    , stocks-application
+    , stocks-domain
+    , text
+  default-language: GHC2024

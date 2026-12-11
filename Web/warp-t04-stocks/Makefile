@@ -22,7 +22,7 @@ setup: update-stack-yaml
 	stack test --only-dependencies
 
 format: setup
-	find apps/backend/Setup.hs apps/backend/app apps/backend/src apps/backend/test \
+	find packages apps/backend -path '*/.stack-work' -prune -o \
 	  -type f -name '*.hs' -exec stylish-haskell --config .stylish-haskell.yaml -i {} +
 
 frontend-install:
@@ -54,7 +54,7 @@ watch-coverage: setup
 	stack test --coverage --fast --file-watch --watch-all --haddock
 
 ghcid: setup
-	ghcid --command "stack ghci apps/backend/test/Spec.hs"
+	ghcid --command "stack ghci warp-t04-stocks:test:warp-t04-stocks-test"
 
 run: setup frontend-build
 	time stack exec $(PROJECT_NAME)-exe

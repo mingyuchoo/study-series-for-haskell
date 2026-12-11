@@ -45,11 +45,19 @@ try {
         }
     }
 
-    $backendRoot = Join-Path $projectRoot 'apps/backend'
+    $haskellRoots = @(
+        Get-ChildItem -LiteralPath (Join-Path $projectRoot 'packages') -Directory
+        Get-Item -LiteralPath (Join-Path $projectRoot 'apps/backend')
+    )
     $sourceFiles = @(
-        Get-ChildItem -LiteralPath $backendRoot -Filter '*.hs' -File
-        foreach ($sourceDirectory in @('src', 'app', 'test')) {
-            Get-ChildItem -LiteralPath (Join-Path $backendRoot $sourceDirectory) -Filter '*.hs' -File -Recurse
+        foreach ($haskellRoot in $haskellRoots) {
+            Get-ChildItem -LiteralPath $haskellRoot.FullName -Filter '*.hs' -File
+            foreach ($sourceDirectory in @('src', 'app', 'test')) {
+                $sourcePath = Join-Path $haskellRoot.FullName $sourceDirectory
+                if (Test-Path -LiteralPath $sourcePath) {
+                    Get-ChildItem -LiteralPath $sourcePath -Filter '*.hs' -File -Recurse
+                }
+            }
         }
     ) | Select-Object -ExpandProperty FullName
 

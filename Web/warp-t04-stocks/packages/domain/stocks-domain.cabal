@@ -1,0 +1,66 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           stocks-domain
+version:        0.1.0.0
+synopsis:       Pure domain model of the simulated stock market
+author:         Mingyu Choo
+maintainer:     Mingyu Choo
+license:        BSD-3-Clause
+build-type:     Simple
+
+library
+  exposed-modules:
+      Domain.Identity.Credentials
+      Domain.Identity.Registration
+      Domain.Identity.SignIn
+      Domain.Identity.User
+      Domain.Market.Access
+      Domain.Market.Event
+      Domain.Market.Query
+      Domain.Market.Random
+      Domain.Market.Record
+      Domain.Market.Session
+      Domain.Market.Simulation
+      Domain.Market.Types
+      Domain.SharedKernel
+      Domain.Trading.Order
+  other-modules:
+      Paths_stocks_domain
+  autogen-modules:
+      Paths_stocks_domain
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -O2
+  build-depends:
+      base
+    , containers
+    , text
+    , vector
+  default-language: GHC2024
+
+test-suite stocks-domain-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      Domain.IdentitySpec
+      Domain.MarketFixtures
+      Domain.MarketSpec
+      Domain.TradingSpec
+      Paths_stocks_domain
+  autogen-modules:
+      Paths_stocks_domain
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -O2
+  build-depends:
+      base
+    , containers
+    , hspec
+    , stocks-domain
+    , text
+    , vector
+  default-language: GHC2024

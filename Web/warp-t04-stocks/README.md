@@ -16,40 +16,64 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
 
 ## Architecture
 
-### Backend (`apps/backend/src/`)
+### Backend workspace (Stack multi-package)
 
-- **Domain (`Domain/`)** — 100% pure, no IO or framework coupling:
-  - `Random.hs`: deterministic Mulberry32 PRNG and Box–Muller Gaussian sampler
-  - `MarketTypes.hs`: 22-stock listing, quotes, candles, order book, trades, flow, breadth
-  - `Simulation.hs`: initial 120d + intraday seed generation and pure 50 ms `stepMarket` transition, including session rollover
-  - `Session.hs`: session close, daily candle roll and next-session opening rules
-  - `MarketRecord.hs`: write batches, checkpoints and restore of a persisted market
-  - `MarketAccess.hs`: market ownership (user or guest) and control authorization
-  - `MarketQuery.hs`: query read models and input validation (intervals, codes, limits)
-  - `Order.hs`: limit order validation, fee (`max($1, 0.03%)`), and buy/sell totals
-  - `Auth.hs`: credential validation and PBKDF2-HMAC-SHA256 password hashing/verification
-  - `UserModel.hs`: user entity
-- **Application (`Application/`)**:
-  - `Ports.hs`: repository, query, feed and runtime port interfaces
-  - `MarketAccessService.hs`: resolves (and creates on first visit) the requester's market
-  - `MarketSimulationService.hs`: boot, save-then-publish ticks, running changes
-  - `MarketControlService.hs`: owner-only pause and resume
-  - `MarketQueryService.hs`: validated read queries over persisted market data
-  - `UserService.hs`, `AuthService.hs`, `OrderService.hs`: use-case orchestration
-- **Adapters (`Adapters/`)**:
-  - `Repository/MarketRepositoryAdapter.hs`, `MarketQueryAdapter.hs`, `MarketRows.hs`: market persistence and read queries
-  - `Repository/UserRepositoryAdapter.hs`, `AuthRepositoryAdapter.hs`, `OrderRepositoryAdapter.hs`: SQLite port implementations
-  - `Web/JsonCodec.hs`: compact JSON/SSE encoding & decoding
-  - `Web/MarketStream.hs`: per-subscriber SSE stream
-  - `Web/AppRouter.hs`: WAI router for SSE streaming, REST APIs, cookie auth, and static files
-- **Infrastructure (`Infrastructure/`)**:
-  - `Config/AppConfig.hs`: runtime configuration from environment variables
-  - `Database/Connection.hs`, `Schema.hs`: SQLite writer + read-only reader pool in WAL mode, schema setup
-  - `Database/GroupCommitWriter.hs`: adaptive group commit for all market writes
-  - `Database/Footprint.hs`: database, free-page and WAL size measurement
-  - `Market/MarketSupervisor.hs`: one runner thread per watched market, idle shutdown, failure handling
-  - `Market/MarketBroadcast.hs`: per-market fan-out with bounded subscriber queues and resync
-  - `Monitoring/StatsReporter.hs`: periodic runtime stats log line
+The backend is a Stack workspace whose packages depend inward only:
+`domain ← application ← {persistence, security, runtime, web} ← apps/backend`.
+
+| Package | Path | Depends on | Responsibility |
+|---|---|---|---|
+| `stocks-domain` | `packages/domain` | `base`, `containers`, `text`, `vector` | Pure domain model; no `IO` |
+| `stocks-application` | `packages/application` | domain | DCI contexts, role ports, pure application state machines |
+| `stocks-concurrency` | `packages/concurrency` | `base` | Shared `trySync` helper for adapters |
+| `stocks-persistence` | `packages/persistence` | domain, application | SQLite adapters for the archive, reader and identity, user and order roles |
+| `stocks-security` | `packages/security` | domain, application | PBKDF2-HMAC-SHA256 password hasher, UUID token issuer |
+| `stocks-runtime` | `packages/runtime` | domain, application | Market supervisor, broadcast hub and the market viewing port |
+| `stocks-web` | `packages/web` | domain, application | WAI router, JSON/SSE codec, cookie sessions |
+| `warp-t04-stocks` | `apps/backend` | all of the above | Composition root (`Bootstrap`), config, stats reporter, `Main` |
+
+**Design approach**
+
+- **Domain-Driven Design**: the domain is split into bounded contexts, `Domain.Market.*`, `Domain.Identity.*` and `Domain.Trading.*`, with a small `Domain.SharedKernel` (`UserId`). Value objects replace primitives (`UserId`, `Salt`, `PasswordHash`, `SessionToken`, `MarketActivity`, `OrderStatus`).
+- **DCI (Data, Context, Interaction)**: domain types are the *Data*. Each application module is a *Context* that takes a `…Roles` record binding role players (ports such as `AccountRegistry`, `PasswordHasher`, `OrderLedger`, `MarketArchive`, `MarketFeed`, `Clock`). Its `mk…Service` function exposes the *Interactions*.
+- **Functional programming**: pure cores and thin effectful shells. Adapters interpret pure transitions and perform effects only at the role boundary.
+- **ADT state machines with pure transition functions**:
+
+| Machine | Module | States | Transition |
+|---|---|---|---|
+| Order lifecycle | `Domain.Trading.Order` | `PendingExecution` → `Executed` / `Rejected` | `submitOrder`, `advanceOrder` |
+| Registration | `Domain.Identity.Registration` | `AwaitingAccount` → `Registered` / `RegistrationRejected` | `beginRegistration`, `advanceRegistration` |
+| Sign-in | `Domain.Identity.SignIn` | `AwaitingCredential` → `AwaitingVerification` → `SignedIn` / `SignInRejected` | `beginSignIn`, `advanceSignIn` |
+| Market tick | `Domain.Market.Simulation` | `MarketState` (session rollover included) | `stepMarket` |
+| Market runner | `Application.Market.Runner` | `Schedule = Idle \| DueAt deadline` | `stepRunner` (emits `RunnerEffect`) |
+| Live view | `Application.Market.LiveView` | `AwaitingBoot \| Live \| Unavailable` | `observe` |
+| SSE stream | `Application.Market.Stream` | `Connecting \| Streaming \| Ended` | `stepStream` (emits `StreamFrame`) |
+
+**Modules**
+
+- `packages/domain/src/Domain/`
+  - `Market/`: `Types` (listing, quotes, candles, `MarketActivity`), `Random` (Mulberry32 + Box–Muller), `Simulation` (pure 50 ms `stepMarket`), `Session`, `Record` (write batches, checkpoints, restore), `Access`, `Query`, `Event`
+  - `Identity/`: `Credentials` (validation and credential value objects), `Registration`, `SignIn`, `User`
+  - `Trading/Order.hs`: order validation, pricing (fee `max($1, 0.03%)`) and lifecycle
+- `packages/application/src/Application/`
+  - `Identity/`: `Roles`, `Authentication`, `UserManagement`
+  - `Trading/`: `Roles`, `OrderDesk`
+  - `Market/`: `Roles`, `Access`, `Control`, `Query`, `Simulation`, `Runner`, `LiveView`, `Stream`
+  - `Clock.hs`
+- `packages/persistence/src/`: `Infrastructure/Database/{Connection,Schema,GroupCommitWriter,Footprint}`, `Adapters/Sqlite/{MarketArchive,MarketReader,MarketRows,IdentityStore,UserDirectory,OrderLedger}`
+- `packages/security/src/Adapters/Security/`: `Pbkdf2Hasher`, `UuidTokenIssuer`
+- `packages/runtime/src/Infrastructure/Market/`: `MarketSupervisor` (one runner thread per watched market, interpreting `Runner`), `MarketBroadcast` (bounded fan-out over `LiveView`), `MarketViewing`
+- `packages/web/src/Adapters/Web/`: `AppRouter`, `JsonCodec`, `MarketStream` (interprets `Stream`), `Http`, `SessionCookie`
+- `apps/backend/src/`: `Bootstrap` (wires roles to adapters), `Bootstrap/Config`, `Bootstrap/System` (clock, random seeds), `Bootstrap/StatsReporter`
+
+**Tests** live with the package they cover:
+
+- domain: pure unit tests
+- application: contexts tested with in-memory role doubles, plus the pure machines
+- persistence: SQLite integration tests
+- runtime: supervisor and broadcast tests against an in-memory archive
+- security: hasher and token issuer
+- apps/backend: HTTP integration tests
 
 ### Frontend (`apps/frontend/`)
 

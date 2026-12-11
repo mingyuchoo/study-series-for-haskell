@@ -1,0 +1,80 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           stocks-persistence
+version:        0.1.0.0
+synopsis:       SQLite adapters for the stock market roles
+author:         Mingyu Choo
+maintainer:     Mingyu Choo
+license:        BSD-3-Clause
+build-type:     Simple
+
+library
+  exposed-modules:
+      Adapters.Sqlite.IdentityStore
+      Adapters.Sqlite.MarketArchive
+      Adapters.Sqlite.MarketReader
+      Adapters.Sqlite.MarketRows
+      Adapters.Sqlite.OrderLedger
+      Adapters.Sqlite.UserDirectory
+      Infrastructure.Database.Connection
+      Infrastructure.Database.Footprint
+      Infrastructure.Database.GroupCommitWriter
+      Infrastructure.Database.Schema
+  other-modules:
+      Paths_stocks_persistence
+  autogen-modules:
+      Paths_stocks_persistence
+  hs-source-dirs:
+      src
+  ghc-options: -Wall -O2
+  build-depends:
+      aeson
+    , base
+    , bytestring
+    , containers
+    , directory
+    , sqlite-simple
+    , stm
+    , stocks-application
+    , stocks-concurrency
+    , stocks-domain
+    , text
+    , transformers
+    , vector
+  default-language: GHC2024
+
+test-suite stocks-persistence-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      Adapters.Sqlite.AccountsSpec
+      Adapters.Sqlite.Fixtures
+      Adapters.Sqlite.MarketSpec
+      Paths_stocks_persistence
+  autogen-modules:
+      Paths_stocks_persistence
+  hs-source-dirs:
+      test
+  ghc-options: -Wall -O2 -threaded
+  build-depends:
+      aeson
+    , base
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , hspec
+    , sqlite-simple
+    , stm
+    , stocks-application
+    , stocks-concurrency
+    , stocks-domain
+    , stocks-persistence
+    , text
+    , transformers
+    , vector
+  default-language: GHC2024

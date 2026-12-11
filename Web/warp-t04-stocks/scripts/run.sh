@@ -42,11 +42,11 @@ for required_command in node npm stack fourmolu hlint; do
 done
 
 shopt -s nullglob
-source_files=(apps/backend/*.hs)
+source_files=()
 
 while IFS= read -r -d '' source_file; do
   source_files+=("$source_file")
-done < <(find apps/backend/src apps/backend/app apps/backend/test -type f -name '*.hs' -print0)
+done < <(find packages apps/backend -path '*/.stack-work' -prune -o -type f -name '*.hs' -print0)
 
 printf '\n[1/7] Formatting Haskell sources\n'
 for source_file in "${source_files[@]}"; do

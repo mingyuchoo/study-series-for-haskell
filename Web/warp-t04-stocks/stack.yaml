@@ -2,6 +2,13 @@
 resolver: lts-24.40
 
 packages:
+- packages/domain
+- packages/application
+- packages/concurrency
+- packages/persistence
+- packages/security
+- packages/runtime
+- packages/web
 - apps/backend
 
 extra-package-dbs: []
@@ -19,15 +26,3 @@ docker:
   run-args: []
   stack-exe: host
   set-user: true
-
-# nix:
-#   enable: true
-#   pure: true
-#   packages:
-#   - zlib
-#   - glpk
-#   - pcre
-#   #shell-file: shell.nix
-#   nix-shell-options: []
-#   path: []
-#   add-gc-roots: false
