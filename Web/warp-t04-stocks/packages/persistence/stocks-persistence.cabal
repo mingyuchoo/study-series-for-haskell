@@ -18,12 +18,17 @@ library
       Adapters.Sqlite.MarketArchive
       Adapters.Sqlite.MarketReader
       Adapters.Sqlite.MarketRows
+      Adapters.Sqlite.MarketWrites
       Adapters.Sqlite.OrderLedger
       Adapters.Sqlite.UserDirectory
       Infrastructure.Database.Connection
       Infrastructure.Database.Footprint
       Infrastructure.Database.GroupCommitWriter
+      Infrastructure.Database.MarketShards
+      Infrastructure.Database.PreparedStatements
       Infrastructure.Database.Schema
+      Infrastructure.Database.ShardedWriter
+      Infrastructure.Database.WalCheckpointer
   other-modules:
       Paths_stocks_persistence
   autogen-modules:
@@ -37,6 +42,7 @@ library
     , bytestring
     , containers
     , directory
+    , filepath
     , sqlite-simple
     , stm
     , stocks-application
@@ -68,6 +74,34 @@ test-suite stocks-persistence-test
     , directory
     , filepath
     , hspec
+    , sqlite-simple
+    , stm
+    , stocks-application
+    , stocks-concurrency
+    , stocks-domain
+    , stocks-persistence
+    , text
+    , transformers
+    , vector
+  default-language: GHC2024
+
+benchmark stocks-persistence-writer-bench
+  type: exitcode-stdio-1.0
+  main-is: WriterThroughput.hs
+  other-modules:
+      Paths_stocks_persistence
+  autogen-modules:
+      Paths_stocks_persistence
+  hs-source-dirs:
+      bench
+  ghc-options: -Wall -O2 -threaded -rtsopts "-with-rtsopts=-N -A64m -I0"
+  build-depends:
+      aeson
+    , base
+    , bytestring
+    , containers
+    , directory
+    , filepath
     , sqlite-simple
     , stm
     , stocks-application

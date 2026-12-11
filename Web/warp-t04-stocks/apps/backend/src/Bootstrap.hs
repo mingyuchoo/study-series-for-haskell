@@ -17,6 +17,7 @@ import Application.Identity.UserManagement (mkUserService)
 import Application.Market.Access (MarketAccessRoles (..), mkMarketAccessService)
 import Application.Market.Control (mkMarketControlService)
 import Application.Market.Query (mkMarketQueryService)
+import Application.Market.Roles (MarketArchive)
 import Application.Market.Simulation (SimulationRoles (..), mkMarketSimulationService)
 import Application.Trading.OrderDesk (OrderDeskRoles (..), mkOrderService)
 
@@ -25,6 +26,7 @@ import Bootstrap.Config
   , databaseSettingsFor
   , defaultConfig
   , loadConfig
+  , shardSettingsFor
   )
 import Bootstrap.StatsReporter (RuntimeStats (..), withStatsReporter)
 import Bootstrap.System (randomSeeds, systemClock)
@@ -34,8 +36,13 @@ import Control.Exception (bracket)
 import Data.Function ((&))
 
 import Infrastructure.Database.Connection (DbHandle, closeDatabase, initializeDatabase)
-import Infrastructure.Database.Footprint (measureFootprint)
-import Infrastructure.Database.GroupCommitWriter (withGroupCommitWriter)
+import Infrastructure.Database.Footprint (measureFootprint, measureShardFootprints)
+import Infrastructure.Database.MarketShards
+  ( MarketShards
+  , closeMarketShards
+  , openMarketShards
+  )
+import Infrastructure.Database.ShardedWriter (withShardedWriter)
 import Infrastructure.Market.MarketBroadcast (marketFeedFor, newMarketBroadcast)
 import Infrastructure.Market.MarketSupervisor
   ( MarketSupervisor
@@ -78,36 +85,51 @@ withApplication databasePath =
 withConfiguredApplication :: AppConfig -> (Application -> IO a) -> IO a
 withConfiguredApplication config useApplication =
   bracket (initializeDatabase (databaseSettingsFor config)) closeDatabase $ \db ->
-    withGroupCommitWriter db writerQueueCapacity $ \writer -> do
-      broadcast <- newMarketBroadcast subscriberQueueCapacity
-      let archive = sqliteMarketArchive db writer systemClock
-          simulation =
-            mkMarketSimulationService
-              SimulationRoles
-                { simulationArchive = archive
-                , simulationFeed = marketFeedFor broadcast
-                }
-      withMarketSupervisor (supervisorSettingsFor config) simulation broadcast $ \supervisor -> do
-        let deps =
-              AppDeps
-                { depsAssetsDir = frontendAssetsDir config
-                , depsUserService = mkUserService (sqliteUserDirectory db)
-                , depsAuthService = mkAuthService (authenticationRoles db)
-                , depsOrderService =
-                    mkOrderService
-                      OrderDeskRoles
-                        { orderLedger = sqliteOrderLedger db
-                        , orderClock = systemClock
-                        }
-                , depsMarketAccess =
-                    mkMarketAccessService
-                      MarketAccessRoles {accessArchive = archive, accessSeeds = randomSeeds}
-                , depsMarketControl = mkMarketControlService (marketRuntimeFor supervisor)
-                , depsMarketQuery = mkMarketQueryService (sqliteMarketReader db)
-                , depsMarketViewing = marketViewingFor supervisor broadcast
-                }
-        withStatsReporter (statsIntervalSeconds config) (runtimeStats db config supervisor) $
-          useApplication (app deps)
+    bracket (openMarketShards db (shardSettingsFor config)) closeMarketShards $ \shards ->
+      withShardedWriter shards writerQueueCapacity $ \writers ->
+        withMarketRuntime
+          config
+          db
+          shards
+          (sqliteMarketArchive db shards writers systemClock)
+          useApplication
+
+withMarketRuntime
+  :: AppConfig
+  -> DbHandle
+  -> MarketShards
+  -> MarketArchive
+  -> (Application -> IO a)
+  -> IO a
+withMarketRuntime config db shards archive useApplication = do
+  broadcast <- newMarketBroadcast subscriberQueueCapacity
+  let simulation =
+        mkMarketSimulationService
+          SimulationRoles
+            { simulationArchive = archive
+            , simulationFeed = marketFeedFor broadcast
+            }
+  withMarketSupervisor (supervisorSettingsFor config) simulation broadcast $ \supervisor -> do
+    let deps =
+          AppDeps
+            { depsAssetsDir = frontendAssetsDir config
+            , depsUserService = mkUserService (sqliteUserDirectory db shards)
+            , depsAuthService = mkAuthService (authenticationRoles db)
+            , depsOrderService =
+                mkOrderService
+                  OrderDeskRoles
+                    { orderLedger = sqliteOrderLedger db
+                    , orderClock = systemClock
+                    }
+            , depsMarketAccess =
+                mkMarketAccessService
+                  MarketAccessRoles {accessArchive = archive, accessSeeds = randomSeeds}
+            , depsMarketControl = mkMarketControlService (marketRuntimeFor supervisor)
+            , depsMarketQuery = mkMarketQueryService (sqliteMarketReader shards)
+            , depsMarketViewing = marketViewingFor supervisor broadcast
+            }
+    withStatsReporter (statsIntervalSeconds config) (runtimeStats db shards config supervisor) $
+      useApplication (app deps)
 
 authenticationRoles :: DbHandle -> AuthenticationRoles
 authenticationRoles db =
@@ -119,10 +141,11 @@ authenticationRoles db =
     , authClock = systemClock
     }
 
-runtimeStats :: DbHandle -> AppConfig -> MarketSupervisor -> IO RuntimeStats
-runtimeStats db config supervisor =
+runtimeStats
+  :: DbHandle -> MarketShards -> AppConfig -> MarketSupervisor -> IO RuntimeStats
+runtimeStats db shards config supervisor =
   RuntimeStats
-    <$> measureFootprint db (dbPath config)
+    <$> ((<>) <$> measureFootprint db (dbPath config) <*> measureShardFootprints shards)
     <*> activeMarketCount supervisor
 
 supervisorSettingsFor :: AppConfig -> SupervisorSettings

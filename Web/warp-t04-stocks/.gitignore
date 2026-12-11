@@ -12,6 +12,9 @@ elm-stuff/
 /users.db-journal
 /users.db-shm
 /users.db-wal
+/users.market-*.db
+/users.market-*.db-shm
+/users.market-*.db-wal
 /data/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).

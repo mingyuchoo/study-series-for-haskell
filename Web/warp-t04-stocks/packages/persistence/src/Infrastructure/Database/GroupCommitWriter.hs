@@ -1,11 +1,14 @@
 module Infrastructure.Database.GroupCommitWriter
   ( GroupCommitWriter
+  , WriteSession (..)
   , WriterStopped (..)
+  , executeInSession
   , submitWrite
   , withGroupCommitWriter
   ) where
 
 import Control.Concurrent (forkIO, killThread)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.STM
   ( TBQueue
   , atomically
@@ -29,15 +32,26 @@ import Control.Monad (forever, void)
 
 import Data.Foldable (traverse_)
 
-import Database.SQLite.Simple (Connection, withTransaction)
+import Database.SQLite.Simple (Connection, Query, SQLData, withTransaction)
 
 import Infrastructure.Concurrent (trySync)
 import Infrastructure.Database.Connection (DbHandle, withWriteConnection)
+import Infrastructure.Database.PreparedStatements
+  ( PreparedStatements
+  , closePreparedStatements
+  , executePrepared
+  , newPreparedStatements
+  )
 
 import Numeric.Natural (Natural)
 
+data WriteSession = WriteSession
+  { sessionConnection :: !Connection
+  , sessionStatements :: !PreparedStatements
+  }
+
 data WriteRequest = WriteRequest
-  { requestRun :: Connection -> IO (IO ())
+  { requestRun :: WriteSession -> IO (IO ())
   , requestFail :: SomeException -> IO ()
   }
 
@@ -51,12 +65,15 @@ instance Exception WriterStopped
 withGroupCommitWriter :: DbHandle -> Natural -> (GroupCommitWriter -> IO a) -> IO a
 withGroupCommitWriter db capacity useWriter = do
   queue <- newTBQueueIO capacity
-  bracket
-    (forkIO (writerLoop db queue))
-    killThread
-    (const (useWriter (GroupCommitWriter queue)))
+  bracket (startWriter db queue) stopWriter (const (useWriter (GroupCommitWriter queue)))
+  where
+    startWriter handle queue = do
+      stopped <- newEmptyMVar
+      thread <- forkIO (writerLoop handle queue `finally` putMVar stopped ())
+      pure (thread, stopped)
+    stopWriter (thread, stopped) = killThread thread >> takeMVar stopped
 
-submitWrite :: GroupCommitWriter -> (Connection -> IO a) -> IO a
+submitWrite :: GroupCommitWriter -> (WriteSession -> IO a) -> IO a
 submitWrite (GroupCommitWriter queue) action = do
   outcome <- newEmptyTMVarIO
   let deliver result = void (atomically (tryPutTMVar outcome result))
@@ -68,28 +85,37 @@ submitWrite (GroupCommitWriter queue) action = do
   atomically (writeTBQueue queue request)
   atomically (readTMVar outcome) >>= either throwIO pure
 
+executeInSession :: WriteSession -> Query -> [[SQLData]] -> IO ()
+executeInSession session =
+  executePrepared (sessionStatements session) (sessionConnection session)
+
 writerLoop :: DbHandle -> TBQueue WriteRequest -> IO ()
-writerLoop db queue =
-  forever commitNextGroup `finally` failPending
+writerLoop db queue = do
+  statements <- newPreparedStatements
+  forever (commitNextGroup statements)
+    `finally` failPending
+    `finally` withWriteConnection db (const (closePreparedStatements statements))
   where
-    commitNextGroup = do
+    commitNextGroup statements = do
       group <- atomically ((:) <$> readTBQueue queue <*> flushTBQueue queue)
-      commitGroup db group `onException` failAll group
+      commitGroup db statements group `onException` failAll group
     failPending = atomically (flushTBQueue queue) >>= failAll
     failAll = traverse_ (`requestFail` toException WriterStopped)
 
-commitGroup :: DbHandle -> [WriteRequest] -> IO ()
-commitGroup db group = do
-  outcome <- trySync (inTransaction db (\conn -> traverse (`requestRun` conn) group))
+commitGroup :: DbHandle -> PreparedStatements -> [WriteRequest] -> IO ()
+commitGroup db statements group = do
+  outcome <-
+    trySync (inTransaction db statements (\session -> traverse (`requestRun` session) group))
   case outcome of
     Right confirmations -> sequence_ confirmations
-    Left _ -> traverse_ (commitAlone db) group
+    Left _ -> traverse_ (commitAlone db statements) group
 
-commitAlone :: DbHandle -> WriteRequest -> IO ()
-commitAlone db request = do
-  outcome <- trySync (inTransaction db (requestRun request))
+commitAlone :: DbHandle -> PreparedStatements -> WriteRequest -> IO ()
+commitAlone db statements request = do
+  outcome <- trySync (inTransaction db statements (requestRun request))
   either (requestFail request) id outcome
 
-inTransaction :: DbHandle -> (Connection -> IO a) -> IO a
-inTransaction db action =
-  withWriteConnection db (\conn -> withTransaction conn (action conn))
+inTransaction :: DbHandle -> PreparedStatements -> (WriteSession -> IO a) -> IO a
+inTransaction db statements action =
+  withWriteConnection db $ \conn ->
+    withTransaction conn (action (WriteSession conn statements))

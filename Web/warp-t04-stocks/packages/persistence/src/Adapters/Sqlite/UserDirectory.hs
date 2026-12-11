@@ -6,6 +6,7 @@ module Adapters.Sqlite.UserDirectory
 
 import Application.Identity.Roles (UserDirectory (..))
 
+import Data.Foldable (traverse_)
 import Data.Maybe (listToMaybe)
 
 import Database.SQLite.Simple
@@ -16,6 +17,7 @@ import Database.SQLite.Simple
   , lastInsertRowId
   , query
   , query_
+  , withTransaction
   )
 import Database.SQLite.Simple.FromRow (FromRow (..), field)
 
@@ -27,20 +29,21 @@ import Infrastructure.Database.Connection
   , withReadConnection
   , withWriteConnection
   )
+import Infrastructure.Database.MarketShards (MarketShards, withShardWriteConnection)
 
 newtype UserRow = UserRow User
 
 instance FromRow UserRow where
   fromRow = fmap UserRow (User . Just . UserId <$> field <*> field)
 
-sqliteUserDirectory :: DbHandle -> UserDirectory
-sqliteUserDirectory db =
+sqliteUserDirectory :: DbHandle -> MarketShards -> UserDirectory
+sqliteUserDirectory db shards =
   UserDirectory
     { storeUser = storeUserIn db
     , findUser = findUserIn db
     , listUsers = listUsersIn db
     , renameUser = renameUserIn db
-    , removeUser = removeUserIn db
+    , removeUser = removeUserIn db shards
     }
 
 storeUserIn :: DbHandle -> User -> IO User
@@ -71,11 +74,20 @@ renameUserIn db user =
         execute conn "UPDATE users SET name = ? WHERE id = ?" (userName user, userIdNumber target)
         changedAny conn
 
-removeUserIn :: DbHandle -> UserId -> IO Bool
-removeUserIn db target =
-  withWriteConnection db $ \conn -> do
+removeUserIn :: DbHandle -> MarketShards -> UserId -> IO Bool
+removeUserIn db shards target =
+  withWriteConnection db $ \conn -> withTransaction conn $ do
+    owned <-
+      query conn "SELECT id FROM markets WHERE owner_user_id = ?" (Only (userIdNumber target))
     execute conn "DELETE FROM users WHERE id = ?" (Only (userIdNumber target))
-    changedAny conn
+    removed <- changedAny conn
+    traverse_ (purgeMarketData shards . fromOnly) owned
+    pure removed
+
+purgeMarketData :: MarketShards -> Int -> IO ()
+purgeMarketData shards marketKey =
+  withShardWriteConnection shards marketKey $ \conn ->
+    execute conn "DELETE FROM market_state WHERE market_id = ?" (Only marketKey)
 
 changedAny :: Connection -> IO Bool
 changedAny conn = (> 0) <$> changes conn

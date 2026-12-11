@@ -5,6 +5,8 @@ module Infrastructure.Database.Connection
   , DbHandle
   , closeDatabase
   , initializeDatabase
+  , initializeShardDatabase
+  , isInMemory
   , withReadConnection
   , withWriteConnection
   ) where
@@ -25,7 +27,12 @@ import Data.Foldable (traverse_)
 
 import Database.SQLite.Simple (Connection, close, execute_, open)
 
-import Infrastructure.Database.Schema (createSchema)
+import Infrastructure.Database.Schema (createMainSchema, createShardSchema)
+import Infrastructure.Database.WalCheckpointer
+  ( WalCheckpointer
+  , startWalCheckpointer
+  , stopWalCheckpointer
+  )
 
 data DatabaseSettings = DatabaseSettings
   { databasePath :: !FilePath
@@ -36,6 +43,7 @@ data DatabaseSettings = DatabaseSettings
 data DbHandle = DbHandle
   { dbWriter :: !(MVar Connection)
   , dbReaders :: !ReaderPool
+  , dbCheckpointer :: !(Maybe WalCheckpointer)
   }
 
 data ReaderPool
@@ -43,13 +51,28 @@ data ReaderPool
   | ReaderPool !(TQueue Connection)
 
 initializeDatabase :: DatabaseSettings -> IO DbHandle
-initializeDatabase settings = do
-  writer <- open (databasePath settings)
+initializeDatabase = openDatabase createMainSchema
+
+initializeShardDatabase :: DatabaseSettings -> IO DbHandle
+initializeShardDatabase = openDatabase createShardSchema
+
+openDatabase :: (Connection -> IO ()) -> DatabaseSettings -> IO DbHandle
+openDatabase createSchema settings = do
+  writer <- open path
   configureConnection writer
   execute_ writer "PRAGMA journal_mode = WAL"
+  execute_ writer "PRAGMA cache_size = -32768"
   createSchema writer
+  checkpointer <- startCheckpointer writer
   readers <- openReaderPool settings
-  DbHandle <$> newMVar writer <*> pure readers
+  DbHandle <$> newMVar writer <*> pure readers <*> pure checkpointer
+  where
+    path = databasePath settings
+    startCheckpointer writer
+      | isInMemory path = pure Nothing
+      | otherwise = do
+          execute_ writer "PRAGMA wal_autocheckpoint = 0"
+          Just <$> startWalCheckpointer path
 
 openReaderPool :: DatabaseSettings -> IO ReaderPool
 openReaderPool settings
@@ -81,6 +104,7 @@ configureConnection conn = do
 
 closeDatabase :: DbHandle -> IO ()
 closeDatabase handle = do
+  traverse_ stopWalCheckpointer (dbCheckpointer handle)
   closeReaders (dbReaders handle)
   withMVar (dbWriter handle) close
 

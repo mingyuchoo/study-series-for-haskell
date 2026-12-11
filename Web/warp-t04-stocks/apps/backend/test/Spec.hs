@@ -1,7 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 import Bootstrap (withApplication)
-import Bootstrap.Config (parseBool)
+import Bootstrap.Config
+  ( AppConfig (..)
+  , defaultConfig
+  , defaultShardCount
+  , parseBool
+  , shardSettingsFor
+  )
 import Bootstrap.StatsReporter (RuntimeStats (..), formatRuntimeStats)
 
 import Data.Aeson (Value (..), decode, encode, object, (.=))
@@ -12,6 +18,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Infrastructure.Database.Footprint (DatabaseFootprint (..))
+import Infrastructure.Database.MarketShards (ShardSettings (..))
 
 import Network.HTTP.Types
   ( HeaderName
@@ -103,6 +110,18 @@ spec = do
     it "parses boolean environment flags" $
       map parseBool ["true", "1", "FALSE", "0", "maybe"]
         `shouldBe` [Just True, Just True, Just False, Just False, Nothing]
+
+    it "derives the market shard count from the CPU capabilities" $
+      map defaultShardCount [1, 2, 3, 6, 9, 12, 32] `shouldBe` [1, 1, 1, 2, 3, 4, 4]
+
+    it "splits the reader pool across the market shards" $
+      shardSettingsFor
+        defaultConfig {dbPath = "data/users.db", dbReaderCount = 12, dbMarketShards = 4}
+        `shouldBe` ShardSettings
+          { shardMainPath = "data/users.db"
+          , shardRequestedCount = 4
+          , shardReaderCount = 3
+          }
 
   describe "HTTP API integration" $ do
     it "keeps /api/users working for existing CRUD behavior" $ do

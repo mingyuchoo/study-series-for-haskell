@@ -60,7 +60,7 @@ The backend is a Stack workspace whose packages depend inward only:
   - `Trading/`: `Roles`, `OrderDesk`
   - `Market/`: `Roles`, `Access`, `Control`, `Query`, `Simulation`, `Runner`, `LiveView`, `Stream`
   - `Clock.hs`
-- `packages/persistence/src/`: `Infrastructure/Database/{Connection,Schema,GroupCommitWriter,Footprint}`, `Adapters/Sqlite/{MarketArchive,MarketReader,MarketRows,IdentityStore,UserDirectory,OrderLedger}`
+- `packages/persistence/src/`: `Infrastructure/Database/{Connection,Schema,MarketShards,ShardedWriter,GroupCommitWriter,PreparedStatements,WalCheckpointer,Footprint}`, `Adapters/Sqlite/{MarketArchive,MarketWrites,MarketReader,MarketRows,IdentityStore,UserDirectory,OrderLedger}`
 - `packages/security/src/Adapters/Security/`: `Pbkdf2Hasher`, `UuidTokenIssuer`
 - `packages/runtime/src/Infrastructure/Market/`: `MarketSupervisor` (one runner thread per watched market, interpreting `Runner`), `MarketBroadcast` (bounded fan-out over `LiveView`), `MarketViewing`
 - `packages/web/src/Adapters/Web/`: `AppRouter`, `JsonCodec`, `MarketStream` (interprets `Stream`), `Http`, `SessionCookie`
@@ -126,7 +126,8 @@ Clients open the stream first, then load the snapshot and apply only buffered ti
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `DB_PATH` | `users.db` | SQLite database file |
-| `DB_READER_COUNT` | CPU capabilities | Read-only connections in the reader pool |
+| `DB_READER_COUNT` | CPU capabilities | Read-only connections in the main reader pool (each market shard gets `max 2 (DB_READER_COUNT / shards)`) |
+| `DB_MARKET_SHARDS` | `clamp 1 4 (capabilities / 3)` | Market shard files, each with its own writer thread. Fixed when the database is first created; later values are ignored |
 | `FRONTEND_ASSETS_DIR` | `apps/frontend/www` | Static frontend assets |
 | `MARKET_AUTORUN` | `true` | Run market simulations (`false` only for tests and tooling) |
 | `MARKET_IDLE_GRACE_SECONDS` | `30` | Keep a market running this long after its last viewer leaves |
@@ -136,7 +137,10 @@ Clients open the stream first, then load the snapshot and apply only buffered ti
 
 - **Stats log**: every `STATS_INTERVAL_SECONDS` the server writes `stats db=…MB free=…MB wal=…MB active_markets=…` to stderr.
 - **Storage growth**: about 7.5–8 KB per market-second (about 28 MB per market-hour, about 180 MB for a full trading session). Nothing is deleted except by account deletion.
-- **Capacity** (Apple Silicon laptop, file database): up to about 100 concurrently watched markets keep the 20 ticks/s target (≥ 95%). Beyond that the single SQLite writer becomes the limit and every market slows down evenly (200 markets ran at about 10 ticks/s) instead of failing.
+- **Storage layout**: `DB_PATH` (for example `users.db`) holds accounts, sessions, orders, and the market registry. Market data lives in shard files next to it (`users.market-0.db`, `users.market-1.db`, …), and market `n` is stored in shard `n mod shards`. Every database runs its own WAL checkpointer thread, so the writers do not stop for routine checkpoints (a short blocking restart happens only when the WAL passes about 32 MB). On first start, a database that still keeps market data in the main file is moved into the shards automatically.
+- **Parallel write path**: each market runner steps its simulation and encodes its SQL rows on its own thread. The batch is then committed by its shard's group-commit writer, which reuses prepared statements, so shards commit in parallel instead of queuing behind one writer.
+- **Capacity** (Apple Silicon laptop, 12 cores, file database, 4 shards): the persistence path sustains about 11,000 market ticks per second, so about 500 concurrently watched markets keep the 20 ticks/s target. Beyond that every market slows down evenly instead of failing (600 markets ran at about 18 ticks/s). With a single shard the same machine sustains about 5,000 ticks per second.
+- **Benchmark**: `BENCH_SHARDS=4 stack bench stocks-persistence` drives `BENCH_MARKETS` markets (default 200) as fast as possible for `BENCH_SECONDS` (default 10) against `BENCH_SHARDS` shards (default 1) and prints the committed batches per second.
 - **Failures**: if a market cannot boot or has been deleted (for example with its owner's account), its simulation stops and its viewers receive `unavailable` and reconnect with backoff.
 
 ## Prerequisites

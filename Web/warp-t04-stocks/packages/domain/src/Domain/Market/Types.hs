@@ -276,7 +276,7 @@ data TickDelta = TickDelta
 
 roundToTick :: Double -> Double -> Double
 roundToTick val tick =
-  max tick (fromIntegral (round (val / tick) :: Integer) * tick)
+  max tick (fromIntegral (round (val / tick) :: Int) * tick)
 
 quotePercent :: Quote -> Double
 quotePercent q =

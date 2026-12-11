@@ -4,8 +4,18 @@ module Adapters.Sqlite.MarketSpec
   ( spec
   ) where
 
-import Adapters.Sqlite.Fixtures (insertUser, withArchive, withDatabase)
+import Adapters.Sqlite.Fixtures
+  ( TestStore (..)
+  , fixedClock
+  , insertUser
+  , withArchive
+  , withDatabase
+  , withMarketConnection
+  )
 import Adapters.Sqlite.MarketReader (sqliteMarketReader)
+import Adapters.Sqlite.UserDirectory (sqliteUserDirectory)
+
+import Application.Identity.Roles (UserDirectory (..))
 
 import Application.Market.Roles (MarketArchive (..), MarketReader (..), SaveOutcome (..))
 
@@ -19,7 +29,15 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Set qualified as Set
 
-import Database.SQLite.Simple (Only (..), execute, execute_, query_)
+import Database.SQLite.Simple
+  ( Only (..)
+  , Query (..)
+  , close
+  , execute
+  , execute_
+  , open
+  , query_
+  )
 
 import Domain.Market.Access (MarketOwner (..))
 import Domain.Market.Query
@@ -51,17 +69,46 @@ import Domain.Market.Types
   )
 import Domain.SharedKernel (UserId (..))
 
+import Adapters.Sqlite.MarketArchive (sqliteMarketArchive)
+
 import Infrastructure.Database.Connection
   ( DatabaseSettings (..)
+  , DbHandle
   , closeDatabase
   , initializeDatabase
   , withReadConnection
   , withWriteConnection
   )
 import Infrastructure.Database.Footprint (DatabaseFootprint (..), measureFootprint)
-import Infrastructure.Database.GroupCommitWriter (submitWrite, withGroupCommitWriter)
+import Infrastructure.Database.GroupCommitWriter
+  ( WriteSession (..)
+  , submitWrite
+  , withGroupCommitWriter
+  )
 
-import System.Directory (doesFileExist, getTemporaryDirectory, removeFile)
+import Infrastructure.Database.MarketShards
+  ( MarketShards
+  , ShardSettings (..)
+  , closeMarketShards
+  , openMarketShards
+  , shardCount
+  , withShardWriteConnection
+  )
+import Infrastructure.Database.Schema
+  ( legacyMarketTablesExist
+  , perMarketTables
+  , sharedMarketTables
+  )
+import Infrastructure.Database.ShardedWriter (withShardedWriter)
+
+import System.Directory
+  ( copyFile
+  , createDirectoryIfMissing
+  , doesFileExist
+  , getTemporaryDirectory
+  , removeFile
+  , removePathForcibly
+  )
 import System.FilePath ((</>))
 
 import Test.Hspec
@@ -87,13 +134,55 @@ concurrently actions = do
 withQueriedMarket
   :: Int -> MarketState -> (MarketReader -> MarketId -> MarketState -> IO a) -> IO a
 withQueriedMarket steps st0 action =
-  withArchive $ \db archive -> do
+  withArchive $ \store archive -> do
     marketId <- createMarket archive Guest (toStoredMarket Running st0)
     st <- persistSteps archive marketId steps st0
-    action (sqliteMarketReader db) marketId st
+    action (sqliteMarketReader (storeShards store)) marketId st
+
+directoryOf :: TestStore -> UserDirectory
+directoryOf store = sqliteUserDirectory (storeMain store) (storeShards store)
+
+marketKeyOf :: MarketId -> Int
+marketKeyOf (MarketId key) = key
 
 expectJust :: String -> Maybe a -> IO a
 expectJust what = maybe (expectationFailure ("missing " <> what) >> fail what) pure
+
+withTempDirectory :: String -> (FilePath -> IO a) -> IO a
+withTempDirectory name action = do
+  base <- getTemporaryDirectory
+  let dir = base </> ("warp-stocks-" <> name)
+  bracket
+    (removePathForcibly dir >> createDirectoryIfMissing True dir >> pure dir)
+    removePathForcibly
+    action
+
+withFileStore :: FilePath -> Int -> (DbHandle -> MarketShards -> IO a) -> IO a
+withFileStore path count action =
+  bracket (initializeDatabase (DatabaseSettings path 1)) closeDatabase $ \db ->
+    bracket
+      (openMarketShards db (ShardSettings path count 1))
+      closeMarketShards
+      (action db)
+
+withFileArchive :: DbHandle -> MarketShards -> (MarketArchive -> IO a) -> IO a
+withFileArchive db shards action =
+  withShardedWriter shards 8 $ \writers ->
+    action (sqliteMarketArchive db shards writers fixedClock)
+
+buildLegacyLayout :: FilePath -> FilePath -> IO ()
+buildLegacyLayout legacyPath shardFile =
+  bracket (open legacyPath) close $ \conn -> do
+    execute conn "ATTACH DATABASE ? AS shard" (Only shardFile)
+    traverse_
+      ( \table ->
+          execute_
+            conn
+            (Query ("CREATE TABLE main." <> table <> " AS SELECT * FROM shard." <> table))
+      )
+      (sharedMarketTables <> perMarketTables)
+    execute_ conn "DELETE FROM market_layout"
+    execute_ conn "DETACH DATABASE shard"
 
 removeIfExists :: FilePath -> IO ()
 removeIfExists path = doesFileExist path >>= (`when` removeFile path)
@@ -102,8 +191,8 @@ spec :: Spec
 spec = do
   describe "Adapters.Sqlite.MarketArchive" $ do
     it "creates one market per owner and finds it again" $ do
-      withArchive $ \db archive -> do
-        userId <- insertUser db "alice"
+      withArchive $ \store archive -> do
+        userId <- insertUser store "alice"
         let stored = toStoredMarket Running (initialMarket 1)
         guestId <- createMarket archive Guest stored
         ownedId <- createMarket archive (OwnedBy userId) stored
@@ -130,27 +219,27 @@ spec = do
         loadMarket archive marketId `shouldReturn` Just (toStoredMarket Running st40)
 
     it "persists the session close and reopens the next session" $ do
-      withArchive $ \db archive -> do
+      withArchive $ \store archive -> do
         let st0 = (initialMarket 31) {marketClock = closeSeconds - 2}
         marketId <- createMarket archive Guest (toStoredMarket Paused st0)
         st2 <- persistSteps archive marketId 2 st0
         marketSessionNo st2 `shouldBe` 2
         loadMarket archive marketId `shouldReturn` Just (toStoredMarket Paused st2)
         sessions <-
-          withReadConnection db $ \conn ->
+          withMarketConnection store marketId $ \conn ->
             query_
               conn
               "SELECT session_no, closed_at IS NOT NULL FROM market_sessions ORDER BY session_no"
               :: IO [(Int, Bool)]
         sessions `shouldBe` [(1, True), (2, False)]
         dailyCount <-
-          withReadConnection db $ \conn ->
+          withMarketConnection store marketId $ \conn ->
             query_ conn "SELECT COUNT(*) FROM candles_daily WHERE day_index = 121" :: IO [Only Int]
         dailyCount `shouldBe` [Only 22]
 
     it "keeps markets isolated from each other" $ do
-      withArchive $ \db archive -> do
-        userId <- insertUser db "bob"
+      withArchive $ \store archive -> do
+        userId <- insertUser store "bob"
         let storedB = toStoredMarket Running (initialMarket 2)
         marketA <- createMarket archive Guest (toStoredMarket Running (initialMarket 1))
         marketB <- createMarket archive (OwnedBy userId) storedB
@@ -165,15 +254,16 @@ spec = do
         fmap storedActivity <$> loadMarket archive marketId `shouldReturn` Just Paused
 
     it "deletes a user's market data together with the user" $ do
-      withArchive $ \db archive -> do
-        userId <- insertUser db "carol"
+      withArchive $ \store archive -> do
+        userId <- insertUser store "carol"
         marketId <-
           createMarket archive (OwnedBy userId) (toStoredMarket Running (initialMarket 3))
         _ <- persistSteps archive marketId 20 (initialMarket 3)
-        withWriteConnection db $ \conn -> execute conn "DELETE FROM users WHERE id = ?" (Only (userIdNumber userId))
+        removeUser (directoryOf store) userId `shouldReturn` True
         findMarket archive (OwnedBy userId) `shouldReturn` Nothing
+        loadMarket archive marketId `shouldReturn` Nothing
         remaining <-
-          withReadConnection db $ \conn ->
+          withMarketConnection store marketId $ \conn ->
             query_
               conn
               "SELECT (SELECT COUNT(*) FROM quotes) + (SELECT COUNT(*) FROM trades) \
@@ -181,14 +271,28 @@ spec = do
               :: IO [Only Int]
         remaining `shouldBe` [Only 0]
 
+    it "spreads markets over the shards and keeps each market in one shard" $ do
+      withArchive $ \store archive -> do
+        first <- createMarket archive Guest (toStoredMarket Running (initialMarket 1))
+        userId <- insertUser store "dave"
+        second <-
+          createMarket archive (OwnedBy userId) (toStoredMarket Running (initialMarket 2))
+        let storedIn marketId =
+              withMarketConnection store marketId $ \conn ->
+                map fromOnly <$> (query_ conn "SELECT market_id FROM market_state" :: IO [Only Int])
+        storedIn first `shouldReturn` [marketKeyOf first]
+        storedIn second `shouldReturn` [marketKeyOf second]
+
   describe "GroupCommitWriter" $ do
     it "commits concurrent writes and fails only the broken one" $ do
       withDatabase $ \db ->
         withGroupCommitWriter db 8 $ \writer -> do
           withWriteConnection db $ \conn ->
             execute_ conn "CREATE TABLE gc_probe (id INTEGER PRIMARY KEY)"
-          let insertProbe n conn = execute conn "INSERT INTO gc_probe (id) VALUES (?)" (Only n)
-              brokenWrite conn = execute_ conn "INSERT INTO missing_table VALUES (1)"
+          let insertProbe n session =
+                execute (sessionConnection session) "INSERT INTO gc_probe (id) VALUES (?)" (Only n)
+              brokenWrite session =
+                execute_ (sessionConnection session) "INSERT INTO missing_table VALUES (1)"
           outcomes <-
             concurrently
               ( map (submitWrite writer . insertProbe) [1 .. 30 :: Int]
@@ -202,14 +306,17 @@ spec = do
     it "returns the action's result to the caller" $ do
       withDatabase $ \db ->
         withGroupCommitWriter db 8 $ \writer ->
-          submitWrite writer (\conn -> query_ conn "SELECT 41 + 1" :: IO [Only Int])
+          submitWrite
+            writer
+            (\session -> query_ (sessionConnection session) "SELECT 41 + 1" :: IO [Only Int])
             `shouldReturn` [Only 42]
 
     it "reports a batch for a deleted market as missing and writes nothing" $ do
-      withArchive $ \db archive -> do
+      withArchive $ \store archive -> do
+        userId <- insertUser store "erin"
         let st0 = initialMarket 4
-        marketId <- createMarket archive Guest (toStoredMarket Running st0)
-        withWriteConnection db $ \conn -> execute_ conn "DELETE FROM markets"
+        marketId <- createMarket archive (OwnedBy userId) (toStoredMarket Running st0)
+        removeUser (directoryOf store) userId `shouldReturn` True
         let (next, delta) = stepMarket st0
         saveBatch archive (toWriteBatch marketId next delta) `shouldReturn` MarketMissing
         loadMarket archive marketId `shouldReturn` Nothing
@@ -286,6 +393,45 @@ spec = do
           `shouldReturn` Just (drop 119 (stockDays stock))
         fmap historyDays <$> readStockHistory reader marketId "LUMO"
           `shouldReturn` Just (stockDays stock)
+
+  describe "Infrastructure.Database.MarketShards" $ do
+    it "keeps the shard count chosen when the database was created" $
+      withTempDirectory "layout" $ \dir -> do
+        let path = dir </> "layout.db"
+        withFileStore path 3 (\_ shards -> shardCount shards `shouldBe` 3)
+        withFileStore path 5 (\_ shards -> shardCount shards `shouldBe` 3)
+
+    it "removes shard data whose market is no longer registered" $
+      withTempDirectory "sweep" $ \dir -> do
+        let path = dir </> "sweep.db"
+        marketId <- withFileStore path 2 $ \db shards ->
+          withFileArchive db shards $ \archive ->
+            createMarket archive Guest (toStoredMarket Running (initialMarket 6))
+        withFileStore path 2 $ \db _ ->
+          withWriteConnection db (`execute_` "DELETE FROM markets")
+        withFileStore path 2 $ \_ shards ->
+          withShardWriteConnection
+            shards
+            (marketKeyOf marketId)
+            (`query_` "SELECT COUNT(*) FROM market_state")
+            `shouldReturn` [Only (0 :: Int)]
+
+    it "moves the markets of a single-file database into the shards" $
+      withTempDirectory "legacy" $ \dir -> do
+        let sourcePath = dir </> "source.db"
+            legacyPath = dir </> "legacy.db"
+        (marketId, expected) <- withFileStore sourcePath 1 $ \db shards ->
+          withFileArchive db shards $ \archive -> do
+            marketId <- createMarket archive Guest (toStoredMarket Running (initialMarket 8))
+            _ <- persistSteps archive marketId 30 (initialMarket 8)
+            stored <- loadMarket archive marketId
+            pure (marketId, stored)
+        copyFile sourcePath legacyPath
+        buildLegacyLayout legacyPath (dir </> "source.market-0.db")
+        withFileStore legacyPath 2 $ \db shards -> do
+          withReadConnection db legacyMarketTablesExist `shouldReturn` False
+          withFileArchive db shards $ \archive ->
+            loadMarket archive marketId `shouldReturn` expected
 
   describe "Footprint" $ do
     it "measures the footprint of a file database" $ do

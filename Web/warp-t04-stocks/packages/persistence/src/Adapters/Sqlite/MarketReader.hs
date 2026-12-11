@@ -59,25 +59,30 @@ import Domain.Market.Types
   , sectorLabel
   )
 
-import Infrastructure.Database.Connection (DbHandle, withReadConnection)
+import Infrastructure.Database.Connection (withReadConnection)
+import Infrastructure.Database.MarketShards (MarketShard (..), MarketShards, shardForKey)
 
-sqliteMarketReader :: DbHandle -> MarketReader
-sqliteMarketReader db =
+sqliteMarketReader :: MarketShards -> MarketReader
+sqliteMarketReader shards =
   MarketReader
-    { readSnapshot = \marketId -> reading (`snapshotOf` marketId)
-    , readStockHistory = \marketId code -> reading (\conn -> stockHistoryOf conn marketId code)
+    { readSnapshot = \marketId -> reading marketId (`snapshotOf` marketId)
+    , readStockHistory = \marketId code ->
+        reading marketId (\conn -> stockHistoryOf conn marketId code)
     , readCandles = \marketId code candleQuery ->
-        reading (\conn -> candlesOf conn marketId code candleQuery)
+        reading marketId (\conn -> candlesOf conn marketId code candleQuery)
     , readTrades = \marketId code before limit ->
-        reading (\conn -> tradesOf conn marketId code before limit)
-    , readFocus = \marketId code -> reading (\conn -> focusOf conn marketId code)
+        reading marketId (\conn -> tradesOf conn marketId code before limit)
+    , readFocus = \marketId code -> reading marketId (\conn -> focusOf conn marketId code)
     , readPulses = \marketId session limit ->
-        reading (\conn -> pulsesOf conn marketId session limit)
-    , readSessions = \marketId -> reading (`sessionsOf` marketId)
+        reading marketId (\conn -> pulsesOf conn marketId session limit)
+    , readSessions = \marketId -> reading marketId (`sessionsOf` marketId)
     }
   where
-    reading :: (Connection -> MaybeT IO a) -> IO (Maybe a)
-    reading run = withReadConnection db (\conn -> withTransaction conn (runMaybeT (run conn)))
+    reading :: MarketId -> (Connection -> MaybeT IO a) -> IO (Maybe a)
+    reading marketId run =
+      withReadConnection
+        (shardDatabase (shardForKey shards (marketKey marketId)))
+        (\conn -> withTransaction conn (runMaybeT (run conn)))
 
 currentSession :: Connection -> MarketId -> MaybeT IO Int
 currentSession conn marketId = stateSessionNo <$> MaybeT (loadStateRow conn marketId)

@@ -15,6 +15,7 @@ dependencies:
   - bytestring
   - containers
   - directory
+  - filepath
   - sqlite-simple
   - stm
   - text
@@ -37,3 +38,15 @@ tests:
       - stocks-persistence
       - filepath
       - hspec
+
+benchmarks:
+  stocks-persistence-writer-bench:
+    main: WriterThroughput.hs
+    source-dirs: bench
+    ghc-options:
+      - -threaded
+      - -rtsopts
+      - '"-with-rtsopts=-N -A64m -I0"'
+    dependencies:
+      - stocks-persistence
+      - filepath

@@ -4,7 +4,7 @@ module Adapters.Sqlite.AccountsSpec
   ( spec
   ) where
 
-import Adapters.Sqlite.Fixtures (withDatabase)
+import Adapters.Sqlite.Fixtures (TestStore (..), withDatabase, withStore)
 import Adapters.Sqlite.IdentityStore (sqliteAccountRegistry, sqliteSessionRegistry)
 import Adapters.Sqlite.OrderLedger (sqliteOrderLedger)
 import Adapters.Sqlite.UserDirectory (sqliteUserDirectory)
@@ -84,8 +84,8 @@ spec = do
 
   describe "Adapters.Sqlite.UserDirectory" $
     it "stores, renames, lists, and removes users" $
-      withDatabase $ \db -> do
-        let directory = sqliteUserDirectory db
+      withStore $ \store -> do
+        let directory = sqliteUserDirectory (storeMain store) (storeShards store)
         stored <- storeUser directory (User Nothing "Ada")
         target <- maybe (fail "missing id") pure (userId stored)
         renameUser directory stored {userName = "Ada L."} `shouldReturn` True
@@ -97,8 +97,9 @@ spec = do
 
   describe "Adapters.Sqlite.OrderLedger" $
     it "records orders and lists them per owner, newest first" $
-      withDatabase $ \db -> do
-        stored <- storeUser (sqliteUserDirectory db) (User Nothing "Ada")
+      withStore $ \store -> do
+        let db = storeMain store
+        stored <- storeUser (sqliteUserDirectory db (storeShards store)) (User Nothing "Ada")
         owner <- maybe (fail "missing id") pure (userId stored)
         let ledger = sqliteOrderLedger db
         first <- recordOrder ledger =<< filledOrder (Just owner)

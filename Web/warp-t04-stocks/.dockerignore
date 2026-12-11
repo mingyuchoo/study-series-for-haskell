@@ -9,3 +9,4 @@ playwright-report
 graft
 apps/frontend/www/elm.js
 users.db
+users.market-*.db

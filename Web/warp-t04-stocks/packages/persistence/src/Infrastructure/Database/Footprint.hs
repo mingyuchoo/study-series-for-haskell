@@ -3,11 +3,13 @@
 module Infrastructure.Database.Footprint
   ( DatabaseFootprint (..)
   , measureFootprint
+  , measureShardFootprints
   ) where
 
 import Database.SQLite.Simple (Connection, Only (..), Query, query_)
 
 import Infrastructure.Database.Connection (DbHandle, withReadConnection)
+import Infrastructure.Database.MarketShards (MarketShard (..), MarketShards, shardList)
 
 import System.Directory (doesFileExist, getFileSize)
 
@@ -17,6 +19,17 @@ data DatabaseFootprint = DatabaseFootprint
   , footprintWalBytes :: !Integer
   }
   deriving stock (Eq, Show)
+
+instance Semigroup DatabaseFootprint where
+  left <> right =
+    DatabaseFootprint
+      { footprintFileBytes = footprintFileBytes left + footprintFileBytes right
+      , footprintFreeBytes = footprintFreeBytes left + footprintFreeBytes right
+      , footprintWalBytes = footprintWalBytes left + footprintWalBytes right
+      }
+
+instance Monoid DatabaseFootprint where
+  mempty = DatabaseFootprint 0 0 0
 
 measureFootprint :: DbHandle -> FilePath -> IO DatabaseFootprint
 measureFootprint db path = do
@@ -32,6 +45,13 @@ measureFootprint db path = do
       , footprintFreeBytes = freePages * pageSize
       , footprintWalBytes = walBytes
       }
+
+measureShardFootprints :: MarketShards -> IO DatabaseFootprint
+measureShardFootprints shards =
+  mconcat
+    <$> traverse
+      (\shard -> measureFootprint (shardDatabase shard) (shardPath shard))
+      (shardList shards)
 
 pragmaValue :: Connection -> Query -> IO Integer
 pragmaValue conn pragma = do

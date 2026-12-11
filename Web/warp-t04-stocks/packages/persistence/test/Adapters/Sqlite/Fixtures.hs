@@ -1,10 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Adapters.Sqlite.Fixtures
-  ( fixedClock
+  ( TestStore (..)
+  , fixedClock
   , insertUser
+  , testShardCount
   , withArchive
   , withDatabase
+  , withMarketConnection
+  , withStore
   ) where
 
 import Adapters.Sqlite.MarketArchive (sqliteMarketArchive)
@@ -16,8 +20,9 @@ import Control.Exception (bracket)
 
 import Data.Text qualified as T
 
-import Database.SQLite.Simple (Only (..), execute, lastInsertRowId)
+import Database.SQLite.Simple (Connection, Only (..), execute, lastInsertRowId)
 
+import Domain.Market.Types (MarketId (..))
 import Domain.SharedKernel (UserId (..))
 
 import Infrastructure.Database.Connection
@@ -27,23 +32,51 @@ import Infrastructure.Database.Connection
   , initializeDatabase
   , withWriteConnection
   )
-import Infrastructure.Database.GroupCommitWriter (withGroupCommitWriter)
+import Infrastructure.Database.MarketShards
+  ( MarketShards
+  , ShardSettings (..)
+  , closeMarketShards
+  , openMarketShards
+  , withShardWriteConnection
+  )
+import Infrastructure.Database.ShardedWriter (withShardedWriter)
+
+data TestStore = TestStore
+  { storeMain :: DbHandle
+  , storeShards :: MarketShards
+  }
 
 fixedClock :: Clock
 fixedClock = Clock (pure "2026-12-12T00:00:00Z")
+
+testShardCount :: Int
+testShardCount = 2
 
 withDatabase :: (DbHandle -> IO a) -> IO a
 withDatabase =
   bracket (initializeDatabase (DatabaseSettings ":memory:" 1)) closeDatabase
 
-withArchive :: (DbHandle -> MarketArchive -> IO a) -> IO a
-withArchive action =
+withStore :: (TestStore -> IO a) -> IO a
+withStore action =
   withDatabase $ \db ->
-    withGroupCommitWriter db 64 $ \writer ->
-      action db (sqliteMarketArchive db writer fixedClock)
+    bracket
+      (openMarketShards db (ShardSettings ":memory:" testShardCount 1))
+      closeMarketShards
+      (action . TestStore db)
 
-insertUser :: DbHandle -> T.Text -> IO UserId
-insertUser db name =
-  withWriteConnection db $ \conn -> do
+withArchive :: (TestStore -> MarketArchive -> IO a) -> IO a
+withArchive action =
+  withStore $ \store ->
+    withShardedWriter (storeShards store) 64 $ \writers ->
+      action
+        store
+        (sqliteMarketArchive (storeMain store) (storeShards store) writers fixedClock)
+
+withMarketConnection :: TestStore -> MarketId -> (Connection -> IO a) -> IO a
+withMarketConnection store (MarketId key) = withShardWriteConnection (storeShards store) key
+
+insertUser :: TestStore -> T.Text -> IO UserId
+insertUser store name =
+  withWriteConnection (storeMain store) $ \conn -> do
     execute conn "INSERT INTO users (name) VALUES (?)" (Only name)
     UserId . fromIntegral <$> lastInsertRowId conn
