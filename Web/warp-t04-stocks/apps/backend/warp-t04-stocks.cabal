@@ -1,0 +1,163 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           warp-t04-stocks
+version:        0.1.0.0
+synopsis:       Short description of your package
+description:    Please see the README on GitHub at <https://github.com/mingyuchoo/warp-t04-stocks#readme>
+category:       CLI
+homepage:       https://github.com/mingyuchoo/warp-t04-stocks#readme
+bug-reports:    https://github.com/mingyuchoo/warp-t04-stocks/issues
+author:         Mingyu Choo
+maintainer:     mingyuhcoo@gmail.com
+copyright:      2025, Mingyu Choo
+license:        BSD-3-Clause
+license-file:   LICENSE
+build-type:     Simple
+extra-source-files:
+    CHANGELOG.md
+
+source-repository head
+  type: git
+  location: https://github.com/mingyuchoo/warp-t04-stocks
+
+library
+  exposed-modules:
+      Lib
+      Domain.Auth
+      Domain.MarketTypes
+      Domain.Order
+      Domain.Random
+      Domain.Simulation
+  other-modules:
+      Adapters.Repository.AuthRepositoryAdapter
+      Adapters.Repository.OrderRepositoryAdapter
+      Adapters.Repository.UserRepositoryAdapter
+      Adapters.Web.AppRouter
+      Adapters.Web.JsonCodec
+      Application.AuthService
+      Application.OrderService
+      Application.Ports
+      Application.UserService
+      Domain.UserModel
+      Infrastructure.Config.AppConfig
+      Infrastructure.Database.Connection
+      Infrastructure.Market.SessionEngine
+      Paths_warp_t04_stocks
+  autogen-modules:
+      Paths_warp_t04_stocks
+  hs-source-dirs:
+      src
+  default-extensions:
+      StandaloneKindSignatures
+      TypeApplications
+      ScopedTypeVariables
+  ghc-options: -Wall -O2 -haddock
+  build-depends:
+      aeson
+    , base
+    , base16-bytestring
+    , bytestring
+    , containers
+    , cookie
+    , crypton
+    , filepath
+    , flow
+    , http-types
+    , memory
+    , random
+    , sqlite-simple
+    , stm
+    , text
+    , time
+    , uuid
+    , vector
+    , wai
+    , warp
+  default-language: GHC2024
+
+executable warp-t04-stocks-exe
+  main-is: Main.hs
+  other-modules:
+      Paths_warp_t04_stocks
+  autogen-modules:
+      Paths_warp_t04_stocks
+  hs-source-dirs:
+      app
+  default-extensions:
+      StandaloneKindSignatures
+      TypeApplications
+      ScopedTypeVariables
+  ghc-options: -Wall -O2 -haddock -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  build-depends:
+      aeson
+    , base
+    , base16-bytestring
+    , bytestring
+    , containers
+    , cookie
+    , crypton
+    , filepath
+    , flow
+    , http-types
+    , memory
+    , random
+    , sqlite-simple
+    , stm
+    , text
+    , time
+    , uuid
+    , vector
+    , wai
+    , warp
+    , warp-t04-stocks
+  default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w
+
+test-suite warp-t04-stocks-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      Paths_warp_t04_stocks
+  autogen-modules:
+      Paths_warp_t04_stocks
+  hs-source-dirs:
+      test
+  default-extensions:
+      StandaloneKindSignatures
+      TypeApplications
+      ScopedTypeVariables
+  ghc-options: -Wall -O2 -haddock -dynamic -threaded -rtsopts -with-rtsopts=-N4
+  build-depends:
+      aeson
+    , base
+    , base16-bytestring
+    , bytestring
+    , containers
+    , cookie
+    , crypton
+    , doctest
+    , doctest-discover
+    , filepath
+    , flow
+    , hspec
+    , http-types
+    , memory
+    , random
+    , sqlite-simple
+    , stm
+    , text
+    , time
+    , uuid
+    , vector
+    , wai
+    , wai-extra
+    , warp
+    , warp-t04-stocks
+  default-language: GHC2024
+  if os(darwin)
+    ld-options: -Wl,-w

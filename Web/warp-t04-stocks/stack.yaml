@@ -1,0 +1,33 @@
+# https://www.stackage.org/lts-24.20
+resolver: lts-24.40
+
+packages:
+- apps/backend
+
+extra-package-dbs: []
+extra-deps: []
+flags: {}
+
+notify-if-no-run-tests: false
+
+docker:
+  enable: false
+  image: fpco/stack-build:lts
+  auto-pull: true
+  persist: false
+  container-name: "warp-t04-stocks"
+  run-args: []
+  stack-exe: host
+  set-user: true
+
+# nix:
+#   enable: true
+#   pure: true
+#   packages:
+#   - zlib
+#   - glpk
+#   - pcre
+#   #shell-file: shell.nix
+#   nix-shell-options: []
+#   path: []
+#   add-gc-roots: false

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" data-theme-pref="system">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#16191f" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+    <meta name="description" content="Real-time simulated equity market terminal powered by Haskell Warp and Elm.">
+    <title>Stocks</title>
+    <script>
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem('theme'); } catch (e) {}
+        var pref = stored === 'light' || stored === 'dark' ? stored : 'system';
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        var root = document.documentElement;
+        var apply = function () {
+          var p = root.dataset.themePref;
+          var dark = p === 'dark' || (p === 'system' && media.matches);
+          root.classList.toggle('dark', dark);
+          root.classList.toggle('light', !dark);
+        };
+        root.dataset.themePref = pref;
+        apply();
+        media.addEventListener('change', apply);
+        window.__applyTheme = apply;
+      })();
+    </script>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/elm.js" defer></script>
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Enable JavaScript to use the Stocks terminal.</noscript>
+  </body>
+</html>

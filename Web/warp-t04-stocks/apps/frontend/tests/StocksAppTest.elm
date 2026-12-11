@@ -1,0 +1,177 @@
+module StocksAppTest exposing (suite)
+
+import Application.Stocks as Stocks exposing (AuthFormMode(..), Effect(..), Msg(..))
+import Domain.Filter exposing (WatchlistFilter(..))
+import Domain.Stock exposing (ChartPeriod(..), ThemeMode(..))
+import Domain.Ticket exposing (Side(..))
+import Expect
+import Test exposing (Test, describe, test)
+
+
+bootModel : Stocks.Model
+bootModel =
+    Stocks.initial { viewportWidth = 1440, themePref = "system" }
+        |> Tuple.first
+
+
+suite : Test
+suite =
+    describe "Application.Stocks update"
+        [ test "initial emits stream connect, theme sync, user fetch, and orders fetch" <|
+            \_ ->
+                let
+                    ( model, effects ) =
+                        Stocks.initial { viewportWidth = 1440, themePref = "dark" }
+                in
+                ( model.themeMode, List.length effects )
+                    |> Expect.equal ( ThemeDark, 4 )
+        , test "cycles theme System -> Light -> Dark -> System" <|
+            \_ ->
+                let
+                    ( m1, e1 ) =
+                        Stocks.update CycleTheme bootModel
+
+                    ( m2, _ ) =
+                        Stocks.update CycleTheme m1
+
+                    ( m3, _ ) =
+                        Stocks.update CycleTheme m2
+                in
+                { first = m1.themeMode
+                , second = m2.themeMode
+                , third = m3.themeMode
+                , effects = e1
+                }
+                    |> Expect.equal
+                        { first = ThemeLight
+                        , second = ThemeDark
+                        , third = ThemeSystem
+                        , effects = [ SyncCanvasTheme ThemeLight ]
+                        }
+        , test "toggles breadth, book depth 5 <-> 10, and chart period" <|
+            \_ ->
+                let
+                    ( m1, _ ) =
+                        Stocks.update ToggleBreadth bootModel
+
+                    ( m2, _ ) =
+                        Stocks.update ToggleBookDepth m1
+
+                    ( m3, e3 ) =
+                        Stocks.update (SelectChartPeriod Daily1D) m2
+                in
+                { breadthOpen = m1.breadthOpen
+                , depth = m2.bookDepth
+                , period = m3.chartPeriod
+                , effects = e3
+                }
+                    |> Expect.equal
+                        { breadthOpen = True
+                        , depth = 10
+                        , period = Daily1D
+                        , effects = [ SyncCanvasPeriod Daily1D ]
+                        }
+        , test "handles order ticket open, review, and submit effect" <|
+            \_ ->
+                let
+                    ( m1, _ ) =
+                        Stocks.update (OpenTicket Sell) bootModel
+
+                    ( m2, _ ) =
+                        Stocks.update (SetTicketQuantity 1000) m1
+
+                    ( m3, _ ) =
+                        Stocks.update (SetTicketReview True) m2
+
+                    ( m4, effects ) =
+                        Stocks.update SubmitOrder m3
+                in
+                { side = m4.ticket.side
+                , qty = m4.ticket.quantity
+                , submitting = m4.ticket.submitting
+                , effectCount = List.length effects
+                }
+                    |> Expect.equal
+                        { side = Sell
+                        , qty = 1000
+                        , submitting = True
+                        , effectCount = 1
+                        }
+        , test "handles auth modal sign up mode and submission" <|
+            \_ ->
+                let
+                    ( m1, _ ) =
+                        Stocks.update (OpenAuthModal ModeSignUp) bootModel
+
+                    ( m2, _ ) =
+                        Stocks.update (SetAuthName "Ada") m1
+
+                    ( m3, _ ) =
+                        Stocks.update (SetAuthEmail "ada@example.com") m2
+
+                    ( m4, _ ) =
+                        Stocks.update (SetAuthPassword "secret123") m3
+
+                    ( m5, effects ) =
+                        Stocks.update SubmitAuth m4
+                in
+                ( m5.authModal.open, m5.authModal.submitting, effects )
+                    |> Expect.equal
+                        ( True
+                        , True
+                        , [ PostRegister { name = "Ada", email = "ada@example.com", password = "secret123" } ]
+                        )
+        , test "selects filter and switches mobile detail visibility on narrow viewports" <|
+            \_ ->
+                let
+                    narrow =
+                        Stocks.initial { viewportWidth = 390, themePref = "system" } |> Tuple.first
+
+                    ( m1, _ ) =
+                        Stocks.update (SelectFilter FilterGainers) narrow
+
+                    ( m2, _ ) =
+                        Stocks.update (SelectStock "NVSM") m1
+
+                    ( m3, _ ) =
+                        Stocks.update CloseMobileDetail m2
+                in
+                ( m1.filter, m2.mobileDetailOpen, m3.mobileDetailOpen )
+                    |> Expect.equal ( FilterGainers, True, False )
+        , test "closes open modals on EscapePressed and handles profile update and account deletion" <|
+            \_ ->
+                let
+                    ( authed, _ ) =
+                        Stocks.update (AuthCompleted (Ok { id = 7, name = "Ada", email = "ada@example.com" })) bootModel
+
+                    ( mOpen, _ ) =
+                        Stocks.update OpenProfileModal authed
+
+                    ( mEsc, _ ) =
+                        Stocks.update EscapePressed mOpen
+
+                    ( mReopen, _ ) =
+                        Stocks.update OpenProfileModal mEsc
+
+                    ( mRenamed, _ ) =
+                        Stocks.update (SetProfileName "Ada Lovelace") mReopen
+
+                    ( _, saveEffs ) =
+                        Stocks.update SubmitProfileUpdate mRenamed
+
+                    ( mConfirm, _ ) =
+                        Stocks.update RequestDeleteAccount mRenamed
+
+                    ( _, delEffs ) =
+                        Stocks.update ConfirmDeleteAccount mConfirm
+                in
+                { closedOnEsc = not mEsc.profileModal.open
+                , saveEffs = saveEffs
+                , delEffs = delEffs
+                }
+                    |> Expect.equal
+                        { closedOnEsc = True
+                        , saveEffs = [ PutUserName 7 "Ada Lovelace" ]
+                        , delEffs = [ DeleteUserAccount 7 ]
+                        }
+        ]

@@ -1,0 +1,91 @@
+name: warp-t04-stocks
+version: 0.1.0.0
+github: mingyuchoo/warp-t04-stocks
+license: BSD-3-Clause
+author: Mingyu Choo
+maintainer: mingyuhcoo@gmail.com
+copyright: 2025, Mingyu Choo
+synopsis: Short description of your package
+category: CLI
+description: Please see the README on GitHub at <https://github.com/mingyuchoo/warp-t04-stocks#readme>
+
+extra-source-files:
+  - CHANGELOG.md
+
+dependencies:
+  - aeson
+  - base
+  - base16-bytestring
+  - bytestring
+  - containers
+  - cookie
+  - crypton
+  - filepath
+  - flow
+  - http-types
+  - memory
+  - random
+  - sqlite-simple
+  - stm
+  - text
+  - time
+  - uuid
+  - vector
+  - wai
+  - warp
+
+default-extensions:
+  - StandaloneKindSignatures
+  - TypeApplications
+  - ScopedTypeVariables
+ghc-options:
+  - -Wall
+  - -O2
+  - -haddock
+language: GHC2024
+
+library:
+  source-dirs: src
+  exposed-modules:
+    - Lib
+    - Domain.Auth
+    - Domain.MarketTypes
+    - Domain.Order
+    - Domain.Random
+    - Domain.Simulation
+
+executables:
+  warp-t04-stocks-exe:
+    main: Main.hs
+    source-dirs: app
+    ghc-options:
+      - -dynamic
+      - -threaded
+      - -rtsopts
+      - -with-rtsopts=-N4
+    when:
+      - condition: os(darwin)
+        ld-options:
+          - -Wl,-w
+    dependencies:
+      - warp-t04-stocks
+
+tests:
+  warp-t04-stocks-test:
+    main: Spec.hs
+    source-dirs: test
+    ghc-options:
+      - -dynamic
+      - -threaded
+      - -rtsopts
+      - -with-rtsopts=-N4
+    when:
+      - condition: os(darwin)
+        ld-options:
+          - -Wl,-w
+    dependencies:
+      - warp-t04-stocks
+      - hspec
+      - doctest
+      - doctest-discover
+      - wai-extra
