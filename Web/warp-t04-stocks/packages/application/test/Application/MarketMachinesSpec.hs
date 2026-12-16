@@ -13,11 +13,13 @@ import Application.Market.Runner
   , Schedule (..)
   , TickCost (..)
   , bootRunner
+  , bootRunnerWithInterval
   , microsUntil
   , runnerActivity
   , runnerDeadline
   , stepRunner
   , tickIntervalNs
+  , tickIntervalNsFor
   )
 import Application.Market.Stream
   ( Stream (..)
@@ -107,6 +109,13 @@ spec = do
     it "converts deadlines to non-negative waits" $ do
       microsUntil 0 5000 `shouldBe` 5
       microsUntil 9000 5000 `shouldBe` 0
+
+    it "schedules ticks using a custom cadence when configured" $ do
+      let interval = tickIntervalNsFor 20
+          runner = bootRunnerWithInterval interval 1000 Running market0
+          (next, _) = stepRunner runner (TickCompleted 1000 2000 (marketAt 1))
+      runnerDeadline runner `shouldBe` Just (1000 + interval)
+      runnerDeadline next `shouldBe` Just (1000 + 2 * interval)
 
   describe "Application.Market.LiveView" $ do
     it "goes live when the market boots and follows its ticks" $ do

@@ -112,7 +112,11 @@ spec = do
         `shouldBe` [Just True, Just True, Just False, Just False, Nothing]
 
     it "derives the market shard count from the CPU capabilities" $
-      map defaultShardCount [1, 2, 3, 6, 9, 12, 32] `shouldBe` [1, 1, 1, 2, 3, 4, 4]
+      map defaultShardCount [1, 2, 3, 6, 9, 12, 32] `shouldBe` [1, 1, 1, 2, 3, 4, 8]
+
+    it "uses a faster default tick cadence with single-tick commits" $ do
+      marketTickMs defaultConfig `shouldBe` 20
+      marketBatchTicks defaultConfig `shouldBe` 1
 
     it "splits the reader pool across the market shards" $
       shardSettingsFor
@@ -120,7 +124,7 @@ spec = do
         `shouldBe` ShardSettings
           { shardMainPath = "data/users.db"
           , shardRequestedCount = 4
-          , shardReaderCount = 3
+          , shardReaderCount = 6
           }
 
   describe "HTTP API integration" $ do

@@ -29,7 +29,7 @@ import Bootstrap.Config
   , shardSettingsFor
   )
 import Bootstrap.StatsReporter (RuntimeStats (..), withStatsReporter)
-import Bootstrap.System (randomSeeds, systemClock)
+import Bootstrap.System (mkCachedClock, randomSeeds, systemClock)
 
 import Control.Exception (bracket)
 
@@ -83,7 +83,8 @@ withApplication databasePath =
   withConfiguredApplication defaultConfig {dbPath = databasePath}
 
 withConfiguredApplication :: AppConfig -> (Application -> IO a) -> IO a
-withConfiguredApplication config useApplication =
+withConfiguredApplication config useApplication = do
+  cachedClock <- mkCachedClock
   bracket (initializeDatabase (databaseSettingsFor config)) closeDatabase $ \db ->
     bracket (openMarketShards db (shardSettingsFor config)) closeMarketShards $ \shards ->
       withShardedWriter shards writerQueueCapacity $ \writers ->
@@ -91,7 +92,7 @@ withConfiguredApplication config useApplication =
           config
           db
           shards
-          (sqliteMarketArchive db shards writers systemClock)
+          (sqliteMarketArchive db shards writers cachedClock)
           useApplication
 
 withMarketRuntime
@@ -153,6 +154,8 @@ supervisorSettingsFor config =
   SupervisorSettings
     { settingsAutorun = marketAutorun config
     , settingsIdleGraceMicros = marketIdleGraceSeconds config * 1000000
+    , settingsTickIntervalMs = marketTickMs config
+    , settingsBatchTicks = marketBatchTicks config
     }
 
 writerQueueCapacity :: Natural

@@ -3,7 +3,10 @@ module Infrastructure.Database.PreparedStatements
   , closePreparedStatements
   , executePrepared
   , newPreparedStatements
+  , queryPrepared
   ) where
+
+import Control.Exception (finally)
 
 import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef)
@@ -12,6 +15,7 @@ import Data.Text qualified as T
 
 import Database.SQLite.Simple
   ( Connection
+  , FromRow
   , Query (..)
   , SQLData
   , Statement
@@ -36,7 +40,24 @@ executePrepared :: PreparedStatements -> Connection -> Query -> [[SQLData]] -> I
 executePrepared _ _ _ [] = pure ()
 executePrepared statements conn sql rows = do
   statement <- preparedFor statements conn sql
-  traverse_ (stepWith statement) rows
+  traverse_ (stepWith statement) rows `finally` reset statement
+
+queryPrepared
+  :: (FromRow r) => PreparedStatements -> Connection -> Query -> [SQLData] -> IO [r]
+queryPrepared statements conn sql params = do
+  statement <- preparedFor statements conn sql
+  ( do
+      reset statement
+      bind statement params
+      collect statement []
+    )
+    `finally` reset statement
+  where
+    collect statement acc = do
+      row <- nextRow statement
+      case row of
+        Nothing -> pure (reverse acc)
+        Just value -> collect statement (value : acc)
 
 preparedFor :: PreparedStatements -> Connection -> Query -> IO Statement
 preparedFor (PreparedStatements cache) conn sql = do

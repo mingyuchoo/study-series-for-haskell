@@ -3,11 +3,16 @@
 module Infrastructure.Database.Connection
   ( DatabaseSettings (..)
   , DbHandle
+  , ReadSession (..)
   , closeDatabase
   , initializeDatabase
   , initializeShardDatabase
   , isInMemory
+  , queryInSession
+  , readerPoolSize
+  , tryWithReadSession
   , withReadConnection
+  , withReadSession
   , withWriteConnection
   ) where
 
@@ -18,15 +23,22 @@ import Control.Concurrent.STM
   , flushTQueue
   , newTQueueIO
   , readTQueue
+  , tryReadTQueue
   , writeTQueue
   )
-import Control.Exception (bracket)
-import Control.Monad (replicateM)
+import Control.Exception (bracket, onException)
+import Control.Monad (replicateM, unless)
 
 import Data.Foldable (traverse_)
 
-import Database.SQLite.Simple (Connection, close, execute_, open)
+import Database.SQLite.Simple (Connection, FromRow, Query, SQLData, close, execute_, open)
 
+import Infrastructure.Database.PreparedStatements
+  ( PreparedStatements
+  , closePreparedStatements
+  , newPreparedStatements
+  , queryPrepared
+  )
 import Infrastructure.Database.Schema (createMainSchema, createShardSchema)
 import Infrastructure.Database.WalCheckpointer
   ( WalCheckpointer
@@ -40,6 +52,11 @@ data DatabaseSettings = DatabaseSettings
   }
   deriving stock (Eq, Show)
 
+data ReadSession = ReadSession
+  { readConnection :: !Connection
+  , readStatements :: !PreparedStatements
+  }
+
 data DbHandle = DbHandle
   { dbWriter :: !(MVar Connection)
   , dbReaders :: !ReaderPool
@@ -47,8 +64,8 @@ data DbHandle = DbHandle
   }
 
 data ReaderPool
-  = SharedWithWriter
-  | ReaderPool !(TQueue Connection)
+  = SharedWithWriter !PreparedStatements
+  | ReaderPool !Int !(TQueue ReadSession)
 
 initializeDatabase :: DatabaseSettings -> IO DbHandle
 initializeDatabase = openDatabase createMainSchema
@@ -76,20 +93,30 @@ openDatabase createSchema settings = do
 
 openReaderPool :: DatabaseSettings -> IO ReaderPool
 openReaderPool settings
-  | isInMemory path = pure SharedWithWriter
+  | isInMemory path = SharedWithWriter <$> newPreparedStatements
   | otherwise = do
-      connections <- replicateM (max 1 (databaseReaderCount settings)) (openReader path)
+      let count = max 1 (databaseReaderCount settings)
+      sessions <- replicateM count (openReaderSession path)
       queue <- newTQueueIO
-      atomically (traverse_ (writeTQueue queue) connections)
-      pure (ReaderPool queue)
+      atomically (traverse_ (writeTQueue queue) sessions)
+      pure (ReaderPool count queue)
   where
     path = databasePath settings
+
+openReaderSession :: FilePath -> IO ReadSession
+openReaderSession path = do
+  conn <- openReader path
+  statements <- newPreparedStatements `onException` close conn
+  pure ReadSession {readConnection = conn, readStatements = statements}
 
 openReader :: FilePath -> IO Connection
 openReader path = do
   conn <- open path
   configureConnection conn
+  execute_ conn "PRAGMA cache_size = -16384"
   execute_ conn "PRAGMA query_only = ON"
+  unless (isInMemory path) $
+    execute_ conn "PRAGMA mmap_size = 268435456"
   pure conn
 
 isInMemory :: FilePath -> Bool
@@ -105,24 +132,57 @@ configureConnection conn = do
 closeDatabase :: DbHandle -> IO ()
 closeDatabase handle = do
   traverse_ stopWalCheckpointer (dbCheckpointer handle)
-  closeReaders (dbReaders handle)
+  closeReaders handle
   withMVar (dbWriter handle) close
 
-closeReaders :: ReaderPool -> IO ()
-closeReaders SharedWithWriter = pure ()
-closeReaders (ReaderPool queue) =
-  atomically (flushTQueue queue) >>= traverse_ close
+closeReaders :: DbHandle -> IO ()
+closeReaders handle =
+  case dbReaders handle of
+    SharedWithWriter statements ->
+      withMVar (dbWriter handle) (const (closePreparedStatements statements))
+    ReaderPool _ queue ->
+      atomically (flushTQueue queue) >>= traverse_ closeReadSession
+
+closeReadSession :: ReadSession -> IO ()
+closeReadSession session = do
+  closePreparedStatements (readStatements session)
+  close (readConnection session)
+
+readerPoolSize :: DbHandle -> Int
+readerPoolSize handle =
+  case dbReaders handle of
+    SharedWithWriter _ -> 1
+    ReaderPool count _ -> count
 
 withWriteConnection :: DbHandle -> (Connection -> IO a) -> IO a
 withWriteConnection handle = withMVar (dbWriter handle)
 
 withReadConnection :: DbHandle -> (Connection -> IO a) -> IO a
 withReadConnection handle useConnection =
-  case dbReaders handle of
-    SharedWithWriter -> withWriteConnection handle useConnection
-    ReaderPool queue -> borrowFrom queue useConnection
+  withReadSession handle (useConnection . readConnection)
 
-borrowFrom :: TQueue Connection -> (Connection -> IO a) -> IO a
+withReadSession :: DbHandle -> (ReadSession -> IO a) -> IO a
+withReadSession handle useSession =
+  case dbReaders handle of
+    SharedWithWriter statements ->
+      withWriteConnection handle (\conn -> useSession (ReadSession conn statements))
+    ReaderPool _ queue -> borrowFrom queue useSession
+
+tryWithReadSession :: DbHandle -> (ReadSession -> IO a) -> IO (Maybe a)
+tryWithReadSession handle useSession =
+  case dbReaders handle of
+    SharedWithWriter _ -> pure Nothing
+    ReaderPool _ queue ->
+      bracket
+        (atomically (tryReadTQueue queue))
+        (traverse_ (atomically . writeTQueue queue))
+        (traverse useSession)
+
+queryInSession :: (FromRow r) => ReadSession -> Query -> [SQLData] -> IO [r]
+queryInSession session =
+  queryPrepared (readStatements session) (readConnection session)
+
+borrowFrom :: TQueue a -> (a -> IO b) -> IO b
 borrowFrom queue =
   bracket
     (atomically (readTQueue queue))

@@ -8,10 +8,13 @@ module Adapters.Sqlite.MarketArchive
 import Application.Clock (Clock (..))
 import Application.Market.Roles (MarketArchive (..), SaveOutcome (..))
 
+import Control.Exception (bracket)
+
 import Data.Foldable (toList, traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
 import Data.Text qualified as T
+import Data.Traversable (for)
 import Data.Vector.Unboxed qualified as VU
 
 import Database.SQLite.Simple
@@ -61,22 +64,36 @@ import Adapters.Sqlite.MarketRows
   ( FlowRow (..)
   , MarketDataCorrupt (..)
   , StateRow
+  , StockRow (..)
   , activityFlag
+  , assembleStocks
   , checkpointFromRow
   , encodeJsonText
   , encodeSectors
-  , loadRecentTrades
-  , loadStateRow
-  , loadStocks
+  , loadDailyCandleRowsIn
+  , loadFlowRowsIn
+  , loadMinuteCandleRowsIn
+  , loadRecentTradesIn
+  , loadStateRowIn
+  , loadStockRowsIn
+  , loadStocksIn
   , marketKey
   , orCorrupt
   , stateActivity
   )
 
 import Domain.SharedKernel (UserId (..))
+import Infrastructure.Concurrent
+  ( concurrently3
+  , mapConcurrently
+  , partitionBalanced
+  )
 import Infrastructure.Database.Connection
   ( DbHandle
-  , withReadConnection
+  , ReadSession (..)
+  , queryInSession
+  , readerPoolSize
+  , withReadSession
   , withWriteConnection
   )
 
@@ -91,17 +108,18 @@ import Infrastructure.Database.MarketShards
   , shardForKey
   , withShardWriteConnection
   )
+import Infrastructure.Database.PreparedStatements
+  ( closePreparedStatements
+  , newPreparedStatements
+  )
 import Infrastructure.Database.ShardedWriter (ShardedWriter, writerForKey)
 
 sqliteMarketArchive :: DbHandle -> MarketShards -> ShardedWriter -> Clock -> MarketArchive
 sqliteMarketArchive db shards writers clock =
   MarketArchive
-    { findMarket = \owner -> withReadConnection db (`findMarketOf` owner)
+    { findMarket = \owner -> withReadSession db (`findMarketIn` owner)
     , createMarket = createMarketFor db shards clock
-    , loadMarket = \marketId ->
-        withReadConnection
-          (shardDatabaseOf marketId)
-          (\conn -> withTransaction conn (loadMarketOf conn marketId))
+    , loadMarket = \marketId -> loadMarketFrom (shardDatabaseOf marketId) marketId
     , saveBatch = \batch -> do
         now <- currentTimestamp clock
         encoded <- forceEncodedBatch (encodeBatch now batch)
@@ -112,6 +130,18 @@ sqliteMarketArchive db shards writers clock =
   where
     shardDatabaseOf = shardDatabase . shardForKey shards . marketKey
     writerOf = writerForKey writers . marketKey
+
+findMarketIn :: ReadSession -> MarketOwner -> IO (Maybe MarketId)
+findMarketIn session owner = do
+  rows <- case owner of
+    OwnedBy userId ->
+      queryInSession
+        session
+        "SELECT id FROM markets WHERE owner_user_id = ?"
+        [toField (userIdNumber userId)]
+    Guest ->
+      queryInSession session "SELECT id FROM markets WHERE is_guest = 1" []
+  pure (MarketId . fromOnly <$> listToMaybe rows)
 
 findMarketOf :: Connection -> MarketOwner -> IO (Maybe MarketId)
 findMarketOf conn owner = do
@@ -163,19 +193,21 @@ insertMarketData conn now marketId stored = do
     conn
     "INSERT INTO market_sessions (market_id, session_no, opened_at) VALUES (?, ?, ?)"
     (marketKey marketId, sessionNo, now)
-  traverse_
-    (executeRowSetOn conn)
-    [ quoteRowSet marketId (checkpointTicks checkpoint) (map quoteRecordOf stocks)
-    , minuteCandleRowSet
-        marketId
-        sessionNo
-        [(stockCode s, c) | s <- stocks, c <- toList (stockMinutes s)]
-    , dailyCandleRowSet
-        marketId
-        [(stockCode s, absoluteDayIndex sessionNo (candleT c), c) | s <- stocks, c <- stockDays s]
-    , tradeRowSet marketId sessionNo (concat (Map.elems (storedRecentTrades stored)))
-    , flowRowSet marketId (storedFlows stored)
-    ]
+  bracket newPreparedStatements closePreparedStatements $ \statements -> do
+    let session = WriteSession conn statements
+    traverse_
+      (executeRowSetIn session)
+      [ quoteRowSet marketId (checkpointTicks checkpoint) (map quoteRecordOf stocks)
+      , minuteCandleRowSet
+          marketId
+          sessionNo
+          [(stockCode s, c) | s <- stocks, c <- toList (stockMinutes s)]
+      , dailyCandleRowSet
+          marketId
+          [(stockCode s, absoluteDayIndex sessionNo (candleT c), c) | s <- stocks, c <- stockDays s]
+      , tradeRowSet marketId sessionNo (concat (Map.elems (storedRecentTrades stored)))
+      , flowRowSet marketId (storedFlows stored)
+      ]
 
 stockMasterRow :: Int -> Stock -> [SQLData]
 stockMasterRow order s =
@@ -210,13 +242,15 @@ marketStateRow marketId now activity cp =
 
 saveEncodedBatch :: WriteSession -> EncodedBatch -> IO SaveOutcome
 saveEncodedBatch session batch = do
-  executeRowSet (encodedCheckpoint batch)
+  executeRowSetIn session (encodedCheckpoint batch)
   updated <- changes (sessionConnection session)
   case updated of
     0 -> pure MarketMissing
-    _ -> traverse_ executeRowSet (encodedRowSets batch) >> pure BatchSaved
-  where
-    executeRowSet rowSet = executeInSession session (rowSetSql rowSet) (rowSetRows rowSet)
+    _ -> traverse_ (executeRowSetIn session) (encodedRowSets batch) >> pure BatchSaved
+
+executeRowSetIn :: WriteSession -> RowSet -> IO ()
+executeRowSetIn session rowSet =
+  executeInSession session (rowSetSql rowSet) (rowSetRows rowSet)
 
 saveActivityOf :: WriteSession -> MarketId -> MarketActivity -> IO ()
 saveActivityOf session marketId activity =
@@ -225,31 +259,68 @@ saveActivityOf session marketId activity =
     "UPDATE market_state SET running = ? WHERE market_id = ?"
     [[toField (activityFlag activity), toField (marketKey marketId)]]
 
-executeRowSetOn :: Connection -> RowSet -> IO ()
-executeRowSetOn conn rowSet = executeMany conn (rowSetSql rowSet) (rowSetRows rowSet)
+loadMarketFrom :: DbHandle -> MarketId -> IO (Maybe StoredMarket)
+loadMarketFrom shardDb marketId
+  | readerPoolSize shardDb <= 1 =
+      withReadSession
+        shardDb
+        (\session -> withTransaction (readConnection session) (loadMarketIn session marketId))
+  | otherwise = do
+      header <- withReadSession shardDb (`loadMarketHeaderIn` marketId)
+      traverse (loadStoredMarketParallel shardDb marketId) header
 
-loadMarketOf :: Connection -> MarketId -> IO (Maybe StoredMarket)
-loadMarketOf conn marketId =
-  loadStateRow conn marketId >>= traverse (loadStoredMarket conn marketId)
+loadMarketHeaderIn :: ReadSession -> MarketId -> IO (Maybe (StateRow, [StockRow], [FlowRow]))
+loadMarketHeaderIn session marketId = do
+  mRow <- loadStateRowIn session marketId
+  for mRow $ \row -> do
+    stockRows <- loadStockRowsIn session marketId
+    flowRows <- loadFlowRowsIn session marketId
+    pure (row, stockRows, flowRows)
 
-loadStoredMarket :: Connection -> MarketId -> StateRow -> IO StoredMarket
-loadStoredMarket conn marketId row = do
+loadMarketIn :: ReadSession -> MarketId -> IO (Maybe StoredMarket)
+loadMarketIn session marketId =
+  loadStateRowIn session marketId >>= traverse (loadStoredMarketIn session marketId)
+
+loadStoredMarketIn :: ReadSession -> MarketId -> StateRow -> IO StoredMarket
+loadStoredMarketIn session marketId row = do
   checkpoint <- orCorrupt (checkpointFromRow row)
   let sessionNo = checkpointSessionNo checkpoint
-  stocks <- loadStocks conn marketId sessionNo
-  flowRows <-
-    query
-      conn
-      "SELECT stock_code, buy_small, buy_medium, buy_large, buy_block, \
-      \sell_small, sell_medium, sell_large, sell_block \
-      \FROM trade_flows WHERE market_id = ?"
-      (Only (marketKey marketId))
-  recentTrades <- traverse (loadRecentTrades conn marketId sessionNo . stockCode) stocks
+  stocks <- loadStocksIn session marketId sessionNo
+  flowRows <- loadFlowRowsIn session marketId
+  recentTrades <- traverse (loadRecentTradesIn session marketId sessionNo . stockCode) stocks
   pure
     StoredMarket
       { storedCheckpoint = checkpoint
       , storedActivity = stateActivity row
       , storedStocks = stocks
       , storedRecentTrades = Map.fromList (zip (map stockCode stocks) recentTrades)
+      , storedFlows = Map.fromList [entry | FlowRow entry <- flowRows]
+      }
+
+loadStoredMarketParallel
+  :: DbHandle -> MarketId -> (StateRow, [StockRow], [FlowRow]) -> IO StoredMarket
+loadStoredMarketParallel shardDb marketId (row, stockRows, flowRows) = do
+  checkpoint <- orCorrupt (checkpointFromRow row)
+  let sessionNo = checkpointSessionNo checkpoint
+      tradeWorkers = max 1 (min 2 (readerPoolSize shardDb - 2))
+      codeChunks = partitionBalanced tradeWorkers (map stockRowCode stockRows)
+  (minuteRows, dailyRows, tradeGroups) <-
+    concurrently3
+      (withReadSession shardDb (\s -> loadMinuteCandleRowsIn s marketId sessionNo))
+      (withReadSession shardDb (\s -> loadDailyCandleRowsIn s marketId sessionNo))
+      ( mapConcurrently
+          ( \codes ->
+              withReadSession shardDb $ \session ->
+                traverse (\code -> (code,) <$> loadRecentTradesIn session marketId sessionNo code) codes
+          )
+          codeChunks
+      )
+  stocks <- assembleStocks sessionNo stockRows minuteRows dailyRows
+  pure
+    StoredMarket
+      { storedCheckpoint = checkpoint
+      , storedActivity = stateActivity row
+      , storedStocks = stocks
+      , storedRecentTrades = Map.fromList (concat tradeGroups)
       , storedFlows = Map.fromList [entry | FlowRow entry <- flowRows]
       }

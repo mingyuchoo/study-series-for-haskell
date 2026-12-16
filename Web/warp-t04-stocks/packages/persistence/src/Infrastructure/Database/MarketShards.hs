@@ -28,6 +28,7 @@ import Database.SQLite.Simple
   , withTransaction
   )
 
+import Infrastructure.Concurrent (mapConcurrentlyBounded)
 import Infrastructure.Database.Connection
   ( DatabaseSettings (..)
   , DbHandle
@@ -166,7 +167,8 @@ sweepOrphanMarkets mainDb shards = do
   registered <-
     Set.fromList . map fromOnly
       <$> withReadConnection mainDb (`query_` "SELECT id FROM markets")
-  traverse_ (sweepShard registered) (shardList shards)
+  _ <- mapConcurrentlyBounded (max 1 (shardCount shards)) (sweepShard registered) (shardList shards)
+  pure ()
   where
     sweepShard :: Set.Set Int -> MarketShard -> IO ()
     sweepShard registered shard =

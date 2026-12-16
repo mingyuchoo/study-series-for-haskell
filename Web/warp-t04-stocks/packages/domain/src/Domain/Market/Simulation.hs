@@ -7,13 +7,14 @@ module Domain.Market.Simulation
   , listOrderedStocks
   , rebuildMicro
   , stepMarket
+  , stepMarketBatch
   ) where
 
 import Control.Monad (mfilter)
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Sequence (Seq ((:|>)))
 import Data.Sequence qualified as Seq
 import Data.Text qualified as T
@@ -499,6 +500,17 @@ stepMarket st =
         True ->
           let (nextSession, closed) = openNextMarketSession advanced
            in (nextSession, delta {deltaSessionClose = Just closed})
+
+stepMarketBatch :: Int -> MarketState -> [(MarketState, TickDelta)]
+stepMarketBatch maxTicks = go (max 1 maxTicks) []
+  where
+    go remaining acc st =
+      let step@(_, delta) = stepMarket st
+          acc1 = step : acc
+          hitBoundary = isJust (deltaPulse delta) || isJust (deltaSessionClose delta)
+       in case remaining <= 1 || hitBoundary of
+            True -> reverse acc1
+            False -> go (remaining - 1) acc1 (fst step)
 
 openNextMarketSession :: MarketState -> (MarketState, SessionClose)
 openNextMarketSession st =

@@ -8,8 +8,9 @@ module Infrastructure.Database.Footprint
 
 import Database.SQLite.Simple (Connection, Only (..), Query, query_)
 
+import Infrastructure.Concurrent (mapConcurrently)
 import Infrastructure.Database.Connection (DbHandle, withReadConnection)
-import Infrastructure.Database.MarketShards (MarketShard (..), MarketShards, shardList)
+import Infrastructure.Database.MarketShards (MarketShard (..), MarketShards, shardCount, shardList)
 
 import System.Directory (doesFileExist, getFileSize)
 
@@ -47,11 +48,13 @@ measureFootprint db path = do
       }
 
 measureShardFootprints :: MarketShards -> IO DatabaseFootprint
-measureShardFootprints shards =
-  mconcat
-    <$> traverse
-      (\shard -> measureFootprint (shardDatabase shard) (shardPath shard))
-      (shardList shards)
+measureShardFootprints shards
+  | shardCount shards <= 1 =
+      mconcat <$> traverse measureOne (shardList shards)
+  | otherwise =
+      mconcat <$> mapConcurrently measureOne (shardList shards)
+  where
+    measureOne shard = measureFootprint (shardDatabase shard) (shardPath shard)
 
 pragmaValue :: Connection -> Query -> IO Integer
 pragmaValue conn pragma = do

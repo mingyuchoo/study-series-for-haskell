@@ -101,14 +101,23 @@ inMemoryArchive markets =
     ownedBy owner = fmap fst . Map.lookupMin . Map.filter ((== owner) . entryOwner)
 
 withRuntime :: Bool -> Natural -> (RuntimeEnv -> IO a) -> IO a
-withRuntime autorun capacity action = do
+withRuntime autorun capacity = withRuntimeCadence autorun 20 1 capacity
+
+withRuntimeCadence :: Bool -> Int -> Int -> Natural -> (RuntimeEnv -> IO a) -> IO a
+withRuntimeCadence autorun tickIntervalMs batchTicks capacity action = do
   markets <- newIORef Map.empty
   seeds <- newIORef 100
   broadcast <- newMarketBroadcast capacity
   let archive = inMemoryArchive markets
       simulation = mkMarketSimulationService (SimulationRoles archive (marketFeedFor broadcast))
       nextSeed = atomicModifyIORef' seeds (\n -> (n + 1, n))
-      settings = SupervisorSettings {settingsAutorun = autorun, settingsIdleGraceMicros = 0}
+      settings =
+        SupervisorSettings
+          { settingsAutorun = autorun
+          , settingsIdleGraceMicros = 0
+          , settingsTickIntervalMs = tickIntervalMs
+          , settingsBatchTicks = batchTicks
+          }
   withMarketSupervisor settings simulation broadcast $ \supervisor ->
     action
       RuntimeEnv
@@ -250,3 +259,11 @@ main = hspec $ describe "Per-user market runtime (broadcast, supervisor, in-memo
         modifyIORef' (envMarkets env) (Map.delete marketId)
         timeout 3000000 (awaitClosed viewer) `shouldReturn` Just ()
         activeMarketCount (envSupervisor env) `shouldReturn` 0
+
+  it "streams ordered ticks when running with multi-tick batching" $
+    withRuntimeCadence True 10 4 200 $ \env -> do
+      marketId <- resolvedMarketId <$> resolveMarket (envAccess env) Nothing
+      watch env marketId $ \viewer -> do
+        _ <- expectJust "snapshot" =<< awaitSnapshot viewer
+        ticks <- replicateM 8 (expectAdvance viewer)
+        ticks `shouldBe` [1 .. 8]

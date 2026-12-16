@@ -38,6 +38,7 @@ import Domain.Market.Record
   , absoluteDayIndex
   , checkpointOf
   , closedSessionDayIndex
+  , coalesceWriteBatches
   , daysAgoAt
   , restoreMarket
   , toStoredMarket
@@ -57,6 +58,7 @@ import Domain.Market.Simulation
   , knownStockCode
   , listOrderedStocks
   , stepMarket
+  , stepMarketBatch
   )
 import Domain.Market.Types
   ( Breadth (..)
@@ -325,6 +327,27 @@ spec = do
       absoluteDayIndex 1 1 `shouldBe` 120
       absoluteDayIndex 2 1 `shouldBe` closedSessionDayIndex (SessionClose 1 [])
       daysAgoAt 5 (absoluteDayIndex 5 37) `shouldBe` 37
+
+    it "stops a batched step on pulse and session close boundaries" $ do
+      let (st18, _) = runSteps 18 (initialMarket 5)
+          pulseBurst = stepMarketBatch 5 st18
+          closeStart = (initialMarket 5) {marketClock = closeSeconds - 2}
+          closeBurst = stepMarketBatch 5 closeStart
+      length pulseBurst `shouldBe` 2
+      marketTicks (fst (last pulseBurst)) `shouldBe` 20
+      length closeBurst `shouldBe` 2
+      marketSessionNo (fst (last closeBurst)) `shouldBe` 2
+
+    it "coalesces consecutive write batches without losing trades or snapshots" $ do
+      let steps = stepMarketBatch 5 (initialMarket 13)
+          batches = [toWriteBatch (MarketId 4) s d | (s, d) <- steps]
+          allTrades = concatMap batchTrades (reverse batches)
+      case coalesceWriteBatches batches of
+        Nothing -> expectationFailure "expected coalesced batch"
+        Just merged -> do
+          batchCheckpoint merged `shouldBe` batchCheckpoint (last batches)
+          batchTrades merged `shouldBe` allTrades
+          length (batchQuotes merged) `shouldSatisfy` (<= 22)
 
   describe "Domain.Market.Access" $ do
     it "maps signed-in users to their own market and visitors to the guest market" $ do

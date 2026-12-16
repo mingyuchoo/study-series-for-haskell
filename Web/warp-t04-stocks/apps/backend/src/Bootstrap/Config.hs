@@ -28,6 +28,8 @@ data AppConfig = AppConfig
   , frontendAssetsDir :: FilePath
   , marketAutorun :: Bool
   , marketIdleGraceSeconds :: Int
+  , marketTickMs :: Int
+  , marketBatchTicks :: Int
   , statsIntervalSeconds :: Int
   }
   deriving stock (Eq, Show)
@@ -42,6 +44,8 @@ defaultConfig =
     , frontendAssetsDir = "apps/frontend/www"
     , marketAutorun = True
     , marketIdleGraceSeconds = 30
+    , marketTickMs = 20
+    , marketBatchTicks = 1
     , statsIntervalSeconds = 60
     }
 
@@ -53,6 +57,8 @@ loadConfig = do
   shardOverride <- (>>= readMaybe) <$> lookupEnv "DB_MARKET_SHARDS"
   autorunOverride <- (>>= parseBool) <$> lookupEnv "MARKET_AUTORUN"
   graceOverride <- (>>= readMaybe) <$> lookupEnv "MARKET_IDLE_GRACE_SECONDS"
+  tickMsOverride <- (>>= readMaybe) <$> lookupEnv "MARKET_TICK_MS"
+  batchTicksOverride <- (>>= readMaybe) <$> lookupEnv "MARKET_BATCH_TICKS"
   statsOverride <- (>>= readMaybe) <$> lookupEnv "STATS_INTERVAL_SECONDS"
   capabilities <- getNumCapabilities
   pure
@@ -64,12 +70,14 @@ loadConfig = do
       , marketAutorun = fromMaybe (marketAutorun defaultConfig) autorunOverride
       , marketIdleGraceSeconds =
           max 0 (fromMaybe (marketIdleGraceSeconds defaultConfig) graceOverride)
+      , marketTickMs = max 1 (fromMaybe (marketTickMs defaultConfig) tickMsOverride)
+      , marketBatchTicks = max 1 (fromMaybe (marketBatchTicks defaultConfig) batchTicksOverride)
       , statsIntervalSeconds =
           max 0 (fromMaybe (statsIntervalSeconds defaultConfig) statsOverride)
       }
 
 defaultShardCount :: Int -> Int
-defaultShardCount capabilities = max 1 (min 4 (capabilities `div` 3))
+defaultShardCount capabilities = max 1 (min 8 (capabilities `div` 3))
 
 parseBool :: String -> Maybe Bool
 parseBool raw =
@@ -92,5 +100,6 @@ shardSettingsFor config =
   ShardSettings
     { shardMainPath = dbPath config
     , shardRequestedCount = dbMarketShards config
-    , shardReaderCount = max 2 (dbReaderCount config `div` dbMarketShards config)
+    , shardReaderCount =
+        max 4 (min (dbReaderCount config) ((dbReaderCount config * 2) `div` dbMarketShards config))
     }

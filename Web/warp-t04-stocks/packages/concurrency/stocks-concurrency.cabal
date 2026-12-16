@@ -23,5 +23,6 @@ library
       src
   ghc-options: -Wall -O2
   build-depends:
-      base
+      async
+    , base
   default-language: GHC2024

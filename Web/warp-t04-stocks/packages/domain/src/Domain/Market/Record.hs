@@ -7,13 +7,17 @@ module Domain.Market.Record
   , absoluteDayIndex
   , checkpointOf
   , closedSessionDayIndex
+  , coalesceWriteBatches
   , daysAgoAt
   , isSnapshotBatch
+  , mergeWriteBatch
   , quoteRecordOf
   , restoreMarket
   , toStoredMarket
   , toWriteBatch
   ) where
+
+import Control.Applicative ((<|>))
 
 import Data.Bits (xor)
 import Data.Map.Strict qualified as Map
@@ -27,7 +31,7 @@ import Domain.Market.Session (dailyHistoryWindow)
 import Domain.Market.Simulation (MarketState (..), listOrderedStocks, rebuildMicro)
 import Domain.Market.Types
   ( Breadth
-  , Candle
+  , Candle (..)
   , MarketActivity
   , MarketId
   , OrderBook
@@ -156,6 +160,31 @@ quoteRecordOf stock =
 
 isSnapshotBatch :: MarketWriteBatch -> Bool
 isSnapshotBatch batch = isJust (batchPulse batch) || isJust (batchSessionClose batch)
+
+coalesceWriteBatches :: [MarketWriteBatch] -> Maybe MarketWriteBatch
+coalesceWriteBatches [] = Nothing
+coalesceWriteBatches (first : rest) = Just (foldl' mergeWriteBatch first rest)
+
+mergeWriteBatch :: MarketWriteBatch -> MarketWriteBatch -> MarketWriteBatch
+mergeWriteBatch earlier later =
+  MarketWriteBatch
+    { batchMarketId = batchMarketId later
+    , batchCheckpoint = batchCheckpoint later
+    , batchTickSessionNo = batchTickSessionNo later
+    , batchQuotes = Map.elems (Map.union laterQuotes earlierQuotes)
+    , batchMinuteCandles =
+        [(code, candle) | ((code, _), candle) <- Map.toList (Map.union laterCandles earlierCandles)]
+    , batchTrades = batchTrades later <> batchTrades earlier
+    , batchBooks = Map.union (batchBooks later) (batchBooks earlier)
+    , batchFlows = Map.union (batchFlows later) (batchFlows earlier)
+    , batchPulse = batchPulse later <|> batchPulse earlier
+    , batchSessionClose = batchSessionClose later <|> batchSessionClose earlier
+    }
+  where
+    earlierQuotes = Map.fromList [(quoteRecordCode q, q) | q <- batchQuotes earlier]
+    laterQuotes = Map.fromList [(quoteRecordCode q, q) | q <- batchQuotes later]
+    earlierCandles = Map.fromList [((code, candleT c), c) | (code, c) <- batchMinuteCandles earlier]
+    laterCandles = Map.fromList [((code, candleT c), c) | (code, c) <- batchMinuteCandles later]
 
 pulseRecordOf :: TickDelta -> PulseDelta -> PulseRecord
 pulseRecordOf delta pulse =

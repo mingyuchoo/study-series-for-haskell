@@ -12,11 +12,17 @@ import Application.Market.Roles
   , SaveOutcome (..)
   )
 
+import Data.Foldable (traverse_)
 import Data.Traversable (for)
 
 import Domain.Market.Event (MarketEvent (..))
-import Domain.Market.Record (StoredMarket (..), restoreMarket, toWriteBatch)
-import Domain.Market.Simulation (MarketState, stepMarket)
+import Domain.Market.Record
+  ( StoredMarket (..)
+  , coalesceWriteBatches
+  , restoreMarket
+  , toWriteBatch
+  )
+import Domain.Market.Simulation (MarketState, stepMarket, stepMarketBatch)
 import Domain.Market.Types (MarketActivity, MarketId)
 
 data SimulationRoles = SimulationRoles
@@ -36,6 +42,7 @@ data AdvanceOutcome
 data MarketSimulationService = MarketSimulationService
   { bootMarket :: MarketId -> IO (Maybe BootedMarket)
   , advanceMarket :: MarketId -> MarketState -> IO AdvanceOutcome
+  , advanceMarketBatch :: Int -> MarketId -> MarketState -> IO AdvanceOutcome
   , changeActivity :: MarketId -> MarketActivity -> IO ()
   }
 
@@ -43,7 +50,8 @@ mkMarketSimulationService :: SimulationRoles -> MarketSimulationService
 mkMarketSimulationService roles =
   MarketSimulationService
     { bootMarket = boot
-    , advanceMarket = advance
+    , advanceMarket = advanceSingle
+    , advanceMarketBatch = advanceBatch
     , changeActivity = persistActivity
     }
   where
@@ -55,7 +63,7 @@ mkMarketSimulationService roles =
         let booted = BootedMarket (restoreMarket market) (storedActivity market)
         publish marketId (MarketBooted (bootedState booted) (bootedActivity booted))
         pure booted
-    advance marketId st = do
+    advanceSingle marketId st = do
       let (next, delta) = stepMarket st
       outcome <- saveBatch archive (toWriteBatch marketId next delta)
       case outcome of
@@ -63,6 +71,20 @@ mkMarketSimulationService roles =
         BatchSaved -> do
           publish marketId (MarketAdvanced next delta)
           pure (Advanced next)
+    advanceBatch batchTicks marketId st
+      | batchTicks <= 1 = advanceSingle marketId st
+      | otherwise =
+          let steps = stepMarketBatch batchTicks st
+              batches = [toWriteBatch marketId next delta | (next, delta) <- steps]
+           in case (coalesceWriteBatches batches, reverse steps) of
+                (Just merged, (finalState, _) : _) -> do
+                  outcome <- saveBatch archive merged
+                  case outcome of
+                    MarketMissing -> pure MarketRemoved
+                    BatchSaved -> do
+                      traverse_ (\(next, delta) -> publish marketId (MarketAdvanced next delta)) steps
+                      pure (Advanced finalState)
+                _ -> advanceSingle marketId st
     persistActivity marketId activity = do
       saveActivity archive marketId activity
       publish marketId (MarketActivityChanged activity)

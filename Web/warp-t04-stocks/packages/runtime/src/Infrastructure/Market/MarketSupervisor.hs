@@ -12,10 +12,11 @@ import Application.Market.Runner
   ( Runner (..)
   , RunnerEffect (..)
   , RunnerEvent (..)
-  , bootRunner
+  , bootRunnerWithInterval
   , microsUntil
   , runnerDeadline
   , stepRunner
+  , tickIntervalNsFor
   )
 import Application.Market.Simulation
   ( AdvanceOutcome (..)
@@ -69,6 +70,8 @@ import System.IO (hPutStrLn, stderr)
 data SupervisorSettings = SupervisorSettings
   { settingsAutorun :: !Bool
   , settingsIdleGraceMicros :: !Int
+  , settingsTickIntervalMs :: !Int
+  , settingsBatchTicks :: !Int
   }
 
 data RunnerCommand
@@ -228,11 +231,12 @@ runMarket supervisor marketId commands = do
       pure RunnerUnavailable
     Right (Just market) -> do
       now <- getMonotonicTimeNSec
+      let intervalNs = tickIntervalNsFor (settingsTickIntervalMs (supervisorSettings supervisor))
       runnerLoop
         supervisor
         marketId
         commands
-        (bootRunner now (bootedActivity market) (bootedState market))
+        (bootRunnerWithInterval intervalNs now (bootedActivity market) (bootedState market))
 
 runnerLoop
   :: MarketSupervisor -> MarketId -> TQueue RunnerCommand -> Runner -> IO RunnerExit
@@ -251,7 +255,9 @@ runnerLoop supervisor marketId commands runner = do
           continueWith (ActivityApplied now activity)
     TickDue -> do
       startedNs <- getMonotonicTimeNSec
-      outcome <- trySync (advanceMarket service marketId (runnerMarket runner) >>= evaluate)
+      let batchTicks = settingsBatchTicks (supervisorSettings supervisor)
+      outcome <-
+        trySync (advanceMarketBatch service batchTicks marketId (runnerMarket runner) >>= evaluate)
       finishedNs <- getMonotonicTimeNSec
       case outcome of
         Left err -> do

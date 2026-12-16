@@ -10,6 +10,7 @@ ghc-options:
   - -O2
 
 dependencies:
+  - async
   - base
 
 library:

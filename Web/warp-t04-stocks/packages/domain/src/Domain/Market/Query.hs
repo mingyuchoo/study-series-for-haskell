@@ -10,6 +10,7 @@ module Domain.Market.Query
   , QueryFailure (..)
   , SessionSummary (..)
   , StockHistory (..)
+  , StockSnapshot (..)
   , buildCandleQuery
   , candleLimitPolicy
   , clampLimit
@@ -17,10 +18,12 @@ module Domain.Market.Query
   , parseInterval
   , parseOptionalInt
   , pulseLimitPolicy
+  , stockSnapshotOf
   , tradeLimitPolicy
   ) where
 
 import Data.Char (isAsciiUpper, isDigit)
+import Data.Sequence qualified as Seq
 import Data.Text qualified as T
 import Text.Read (readMaybe)
 
@@ -29,8 +32,10 @@ import Domain.Market.Types
   , Candle
   , MarketActivity
   , OrderBook
+  , Quote
+  , Sector
   , SectorMean
-  , Stock
+  , Stock (..)
   , Trade
   , TradeFlow
   )
@@ -68,6 +73,27 @@ data CandleQuery
       }
   deriving stock (Eq, Show)
 
+data StockSnapshot = StockSnapshot
+  { stockSnapshotCode :: !T.Text
+  , stockSnapshotName :: !T.Text
+  , stockSnapshotSector :: !Sector
+  , stockSnapshotTick :: !Double
+  , stockSnapshotQuote :: !Quote
+  , stockSnapshotMinutes :: !(Seq.Seq Candle)
+  }
+  deriving stock (Eq, Show)
+
+stockSnapshotOf :: Stock -> StockSnapshot
+stockSnapshotOf stock =
+  StockSnapshot
+    { stockSnapshotCode = stockCode stock
+    , stockSnapshotName = stockName stock
+    , stockSnapshotSector = stockSector stock
+    , stockSnapshotTick = stockTick stock
+    , stockSnapshotQuote = stockQuote stock
+    , stockSnapshotMinutes = stockMinutes stock
+    }
+
 data MarketSnapshot = MarketSnapshot
   { snapshotSessionNo :: !Int
   , snapshotClock :: !Int
@@ -76,7 +102,7 @@ data MarketSnapshot = MarketSnapshot
   , snapshotComposite :: !Double
   , snapshotBreadth :: !Breadth
   , snapshotSectors :: ![SectorMean]
-  , snapshotStocks :: ![Stock]
+  , snapshotStocks :: ![StockSnapshot]
   }
   deriving stock (Eq, Show)
 

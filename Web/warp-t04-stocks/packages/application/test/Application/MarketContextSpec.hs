@@ -121,6 +121,19 @@ spec = describe "Market contexts (fake roles)" $ do
       Advanced _ -> expectationFailure "expected the market to be removed"
     readIORef published `shouldReturn` 0
 
+  it "coalesces multi-tick batches into one save before publishing each tick" $ do
+    events <- newIORef ([] :: [String])
+    let archive =
+          emptyArchive
+            { saveBatch = \_ -> modifyIORef' events ("saved" :) >> pure BatchSaved
+            }
+        feed = MarketFeed (\_ event -> modifyIORef' events (eventName event :))
+        simulation = mkMarketSimulationService (SimulationRoles archive feed)
+    st4 <- advancedState =<< advanceMarketBatch simulation 4 (MarketId 1) (initialMarket 3)
+    marketTicks st4 `shouldBe` 4
+    reverse <$> readIORef events
+      `shouldReturn` ["saved", "advanced", "advanced", "advanced", "advanced"]
+
   it "persists an activity change before announcing it" $ do
     events <- newIORef []
     let archive = emptyArchive {saveActivity = \_ activity -> modifyIORef' events (show activity :)}

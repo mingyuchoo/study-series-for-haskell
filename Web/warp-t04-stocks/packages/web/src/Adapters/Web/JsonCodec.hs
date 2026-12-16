@@ -61,6 +61,7 @@ import Domain.Market.Query
   , QueryError (..)
   , SessionSummary (..)
   , StockHistory (..)
+  , StockSnapshot (..)
   )
 import Domain.Market.Record (PulseRecord (..))
 import Domain.Market.Types
@@ -74,7 +75,6 @@ import Domain.Market.Types
   , Quote (..)
   , SectorMean (..)
   , SessionClose (..)
-  , Stock (..)
   , TickDelta (..)
   , Trade (..)
   , TradeFlow (..)
@@ -330,15 +330,15 @@ sseFrame eventName payload =
     <> fromEncoding payload
     <> byteString "\n\n"
 
-stockSummaryEncoding :: Stock -> Encoding
+stockSummaryEncoding :: StockSnapshot -> Encoding
 stockSummaryEncoding s =
   pairs $
-    "code" .= stockCode s
-      <> "name" .= stockName s
-      <> "sector" .= sectorId (stockSector s)
-      <> "tick" .= stockTick s
-      <> E.pair "q" (quoteEncoding (stockQuote s))
-      <> E.pair "minutes" (candlesEncoding (stockMinutes s))
+    "code" .= stockSnapshotCode s
+      <> "name" .= stockSnapshotName s
+      <> "sector" .= sectorId (stockSnapshotSector s)
+      <> "tick" .= stockSnapshotTick s
+      <> E.pair "q" (quoteEncoding (stockSnapshotQuote s))
+      <> E.pair "minutes" (candlesEncoding (stockSnapshotMinutes s))
 
 encodeStreamFrame :: StreamFrame -> Builder
 encodeStreamFrame frame =

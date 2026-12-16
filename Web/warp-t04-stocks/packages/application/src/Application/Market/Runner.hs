@@ -5,11 +5,13 @@ module Application.Market.Runner
   , Schedule (..)
   , TickCost (..)
   , bootRunner
+  , bootRunnerWithInterval
   , microsUntil
   , runnerActivity
   , runnerDeadline
   , stepRunner
   , tickIntervalNs
+  , tickIntervalNsFor
   ) where
 
 import Data.Word (Word64)
@@ -32,6 +34,7 @@ data Runner = Runner
   { runnerMarket :: !MarketState
   , runnerSchedule :: !Schedule
   , runnerCost :: !TickCost
+  , runnerIntervalNs :: !Word64
   }
   deriving stock (Show)
 
@@ -46,17 +49,24 @@ newtype RunnerEffect
   deriving stock (Eq, Show)
 
 tickIntervalNs :: Word64
-tickIntervalNs = fromIntegral tickMs * 1000000
+tickIntervalNs = tickIntervalNsFor tickMs
+
+tickIntervalNsFor :: Int -> Word64
+tickIntervalNsFor intervalMs = fromIntegral (max 1 intervalMs) * 1000000
 
 noCost :: TickCost
 noCost = TickCost {costSpentMs = 0.0, costTicks = 0}
 
 bootRunner :: Word64 -> MarketActivity -> MarketState -> Runner
-bootRunner now activity market =
+bootRunner = bootRunnerWithInterval tickIntervalNs
+
+bootRunnerWithInterval :: Word64 -> Word64 -> MarketActivity -> MarketState -> Runner
+bootRunnerWithInterval intervalNs now activity market =
   Runner
     { runnerMarket = market
-    , runnerSchedule = scheduleFor now activity Idle
+    , runnerSchedule = scheduleFor intervalNs now activity Idle
     , runnerCost = noCost
+    , runnerIntervalNs = intervalNs
     }
 
 runnerActivity :: Runner -> MarketActivity
@@ -75,30 +85,32 @@ stepRunner :: Runner -> RunnerEvent -> (Runner, [RunnerEffect])
 stepRunner runner event =
   case event of
     ActivityApplied now activity ->
-      (runner {runnerSchedule = scheduleFor now activity (runnerSchedule runner)}, [])
+      (runner {runnerSchedule = scheduleFor interval now activity (runnerSchedule runner)}, [])
     TickFailed finishedNs ->
-      (runner {runnerSchedule = reschedule finishedNs (runnerSchedule runner)}, [])
+      (runner {runnerSchedule = reschedule interval finishedNs (runnerSchedule runner)}, [])
     TickCompleted startedNs finishedNs market ->
       settleCost
         market
         (accumulate startedNs finishedNs (runnerCost runner))
         runner
           { runnerMarket = market
-          , runnerSchedule = reschedule finishedNs (runnerSchedule runner)
+          , runnerSchedule = reschedule interval finishedNs (runnerSchedule runner)
           }
-
-scheduleFor :: Word64 -> MarketActivity -> Schedule -> Schedule
-scheduleFor now Running Idle = DueAt (now + tickIntervalNs)
-scheduleFor _ Running scheduled = scheduled
-scheduleFor _ Paused _ = Idle
-
-reschedule :: Word64 -> Schedule -> Schedule
-reschedule _ Idle = Idle
-reschedule now (DueAt previous)
-  | next > now = DueAt next
-  | otherwise = DueAt (now + tickIntervalNs)
   where
-    next = previous + tickIntervalNs
+    interval = runnerIntervalNs runner
+
+scheduleFor :: Word64 -> Word64 -> MarketActivity -> Schedule -> Schedule
+scheduleFor intervalNs now Running Idle = DueAt (now + intervalNs)
+scheduleFor _ _ Running scheduled = scheduled
+scheduleFor _ _ Paused _ = Idle
+
+reschedule :: Word64 -> Word64 -> Schedule -> Schedule
+reschedule _ _ Idle = Idle
+reschedule intervalNs now (DueAt previous)
+  | next > now = DueAt next
+  | otherwise = DueAt (now + intervalNs)
+  where
+    next = previous + intervalNs
 
 accumulate :: Word64 -> Word64 -> TickCost -> TickCost
 accumulate startedNs finishedNs cost =

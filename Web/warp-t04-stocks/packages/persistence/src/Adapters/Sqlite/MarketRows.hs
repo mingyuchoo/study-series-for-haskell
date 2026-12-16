@@ -5,16 +5,25 @@ module Adapters.Sqlite.MarketRows
   , FlowRow (..)
   , MarketDataCorrupt (..)
   , StateRow (..)
-  , activityFlag
+  , StockRow (..)
   , TradeRow (..)
+  , activityFlag
+  , assembleStockSnapshots
+  , assembleStocks
   , checkpointFromRow
   , decodeJsonField
+  , decodeSectors
   , encodeJsonText
   , encodeSectors
   , groupCandles
-  , loadRecentTrades
-  , loadStateRow
-  , loadStocks
+  , loadDailyCandleRowsIn
+  , loadFlowRowsIn
+  , loadMinuteCandleRowsIn
+  , loadRecentTradesIn
+  , loadStateRowIn
+  , loadStockRowsIn
+  , loadStockSnapshotsIn
+  , loadStocksIn
   , marketKey
   , orCorrupt
   , relativeDays
@@ -25,16 +34,19 @@ import Control.Exception (Exception, throwIO)
 
 import Data.Aeson (FromJSON, ToJSON, eitherDecodeStrict, encode)
 import Data.ByteString.Lazy qualified as LBS
+import Data.List (sortBy, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
+import Data.Ord (comparing)
 import Data.Sequence qualified as Seq
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Vector.Unboxed qualified as VU
 
-import Database.SQLite.Simple (Connection, Only (..), query)
 import Database.SQLite.Simple.FromRow (FromRow (..), field)
+import Database.SQLite.Simple.ToField (ToField (..))
 
+import Domain.Market.Query (StockSnapshot (..))
 import Domain.Market.Record (MarketCheckpoint (..), daysAgoAt)
 import Domain.Market.Types
   ( Breadth (..)
@@ -50,6 +62,8 @@ import Domain.Market.Types
   , sectorFromId
   , tapeLimit
   )
+
+import Infrastructure.Database.Connection (ReadSession, queryInSession)
 
 newtype MarketDataCorrupt = MarketDataCorrupt T.Text
   deriving stock (Show)
@@ -101,7 +115,8 @@ instance FromRow StateRow where
       <*> field
 
 data StockRow = StockRow
-  { stockRowCode :: !T.Text
+  { stockRowOrder :: !Int
+  , stockRowCode :: !T.Text
   , stockRowName :: !T.Text
   , stockRowSector :: !T.Text
   , stockRowTick :: !Double
@@ -114,6 +129,7 @@ instance FromRow StockRow where
   fromRow =
     StockRow
       <$> field
+      <*> field
       <*> field
       <*> field
       <*> field
@@ -154,59 +170,97 @@ instance FromRow TradeRow where
   fromRow =
     fmap TradeRow (Trade <$> field <*> field <*> field <*> field <*> field <*> field)
 
-loadStateRow :: Connection -> MarketId -> IO (Maybe StateRow)
-loadStateRow conn marketId =
+loadStateRowIn :: ReadSession -> MarketId -> IO (Maybe StateRow)
+loadStateRowIn session marketId =
   listToMaybe
-    <$> query
-      conn
+    <$> queryInSession
+      session
       "SELECT session_no, clock, ticks, pulse, composite, last_mean, \
       \breadth_up, breadth_down, breadth_flat, sectors, others, trade_id, rng_state, \
       \updates_in_second, running \
       \FROM market_state WHERE market_id = ?"
-      (Only (marketKey marketId))
+      [toField (marketKey marketId)]
 
-loadStocks :: Connection -> MarketId -> Int -> IO [Stock]
-loadStocks conn marketId sessionNo = do
-  let key = marketKey marketId
-  stockRows <-
-    query
-      conn
-      "SELECT s.code, s.name, s.sector, s.tick_size, s.sigma, q.anchor, \
+loadStockRowsIn :: ReadSession -> MarketId -> IO [StockRow]
+loadStockRowsIn session marketId =
+  sortOn stockRowOrder
+    <$> queryInSession
+      session
+      "SELECT s.display_order, s.code, s.name, s.sector, s.tick_size, s.sigma, q.anchor, \
       \q.last, q.open, q.high, q.low, q.prev_close, q.volume, q.turnover, q.dir, q.changed_at \
       \FROM quotes q JOIN stocks s ON s.code = q.stock_code \
-      \WHERE q.market_id = ? ORDER BY s.display_order"
-      (Only key)
-  minuteRows <-
-    query
-      conn
-      "SELECT stock_code, t, o, h, l, c, v, a FROM candles_minute \
-      \WHERE market_id = ? AND session_no = ? ORDER BY stock_code, t"
-      (key, sessionNo)
-  dailyRows <-
-    query
-      conn
-      "SELECT stock_code, day_index, o, h, l, c, v, a FROM candles_daily \
-      \WHERE market_id = ? AND day_index >= ? ORDER BY stock_code, day_index"
-      (key, sessionNo)
-  let minutesByCode = groupCandles minuteRows
-      daysByCode = Map.map (relativeDays sessionNo) (groupCandles dailyRows)
+      \WHERE q.market_id = ?"
+      [toField (marketKey marketId)]
+
+loadMinuteCandleRowsIn :: ReadSession -> MarketId -> Int -> IO [CandleRow]
+loadMinuteCandleRowsIn session marketId sessionNo =
+  queryInSession
+    session
+    "SELECT stock_code, t, o, h, l, c, v, a FROM candles_minute \
+    \WHERE market_id = ? AND session_no = ?"
+    [toField (marketKey marketId), toField sessionNo]
+
+loadDailyCandleRowsIn :: ReadSession -> MarketId -> Int -> IO [CandleRow]
+loadDailyCandleRowsIn session marketId sessionNo =
+  queryInSession
+    session
+    "SELECT stock_code, day_index, o, h, l, c, v, a FROM candles_daily \
+    \WHERE market_id = ? AND day_index >= ? ORDER BY stock_code, day_index"
+    [toField (marketKey marketId), toField sessionNo]
+
+loadFlowRowsIn :: ReadSession -> MarketId -> IO [FlowRow]
+loadFlowRowsIn session marketId =
+  queryInSession
+    session
+    "SELECT stock_code, buy_small, buy_medium, buy_large, buy_block, \
+    \sell_small, sell_medium, sell_large, sell_block \
+    \FROM trade_flows WHERE market_id = ?"
+    [toField (marketKey marketId)]
+
+loadStocksIn :: ReadSession -> MarketId -> Int -> IO [Stock]
+loadStocksIn session marketId sessionNo = do
+  stockRows <- loadStockRowsIn session marketId
+  minuteRows <- loadMinuteCandleRowsIn session marketId sessionNo
+  dailyRows <- loadDailyCandleRowsIn session marketId sessionNo
+  assembleStocks sessionNo stockRows minuteRows dailyRows
+
+loadStockSnapshotsIn :: ReadSession -> MarketId -> Int -> IO [StockSnapshot]
+loadStockSnapshotsIn session marketId sessionNo = do
+  stockRows <- loadStockRowsIn session marketId
+  minuteRows <- loadMinuteCandleRowsIn session marketId sessionNo
+  assembleStockSnapshots stockRows minuteRows
+
+assembleStocks :: Int -> [StockRow] -> [CandleRow] -> [CandleRow] -> IO [Stock]
+assembleStocks sessionNo stockRows minuteRows dailyRows =
   traverse (orCorrupt . stockFromRow minutesByCode daysByCode) stockRows
+  where
+    minutesByCode = groupCandles minuteRows
+    daysByCode = Map.map (relativeDays sessionNo) (groupCandles dailyRows)
+
+assembleStockSnapshots :: [StockRow] -> [CandleRow] -> IO [StockSnapshot]
+assembleStockSnapshots stockRows minuteRows =
+  traverse (orCorrupt . stockSnapshotFromRow (groupCandles minuteRows)) stockRows
 
 relativeDays :: Int -> [Candle] -> [Candle]
 relativeDays sessionNo = map (\c -> c {candleT = daysAgoAt sessionNo (candleT c)})
 
-loadRecentTrades :: Connection -> MarketId -> Int -> T.Text -> IO [Trade]
-loadRecentTrades conn marketId sessionNo code = do
+loadRecentTradesIn :: ReadSession -> MarketId -> Int -> T.Text -> IO [Trade]
+loadRecentTradesIn session marketId sessionNo code = do
   rows <-
-    query
-      conn
-      "SELECT id, stock_code, t, price, size, side FROM trades \
-      \WHERE market_id = ? AND stock_code = ? AND session_no = ? ORDER BY id DESC LIMIT ?"
-      (marketKey marketId, code, sessionNo, tapeLimit)
+    queryInSession
+      session
+      "SELECT id, stock_code, t, price, size, side FROM (\
+      \SELECT id, stock_code, session_no, t, price, size, side FROM trades \
+      \WHERE market_id = ? AND stock_code = ? ORDER BY id DESC LIMIT ?\
+      \) WHERE session_no = ? ORDER BY id DESC"
+      [toField (marketKey marketId), toField code, toField tapeLimit, toField sessionNo]
   pure [t | TradeRow t <- rows]
 
 groupCandles :: [CandleRow] -> Map.Map T.Text [Candle]
-groupCandles rows = Map.fromListWith (flip (<>)) [(code, [c]) | CandleRow code c <- rows]
+groupCandles = Map.map (sortBy (comparing candleT) . reverse) . foldl' insertRow Map.empty
+  where
+    insertRow acc (CandleRow code candle) =
+      Map.alter (Just . maybe [candle] (candle :)) code acc
 
 checkpointFromRow :: StateRow -> Either T.Text MarketCheckpoint
 checkpointFromRow row = do
@@ -247,6 +301,26 @@ stockFromRow minutesByCode daysByCode row = do
       , stockQuote = stockRowQuote row
       , stockMinutes = Seq.fromList (Map.findWithDefault [] code minutesByCode)
       , stockDays = Map.findWithDefault [] code daysByCode
+      }
+  where
+    code = stockRowCode row
+
+stockSnapshotFromRow
+  :: Map.Map T.Text [Candle] -> StockRow -> Either T.Text StockSnapshot
+stockSnapshotFromRow minutesByCode row = do
+  sector <-
+    maybe
+      (Left ("unknown sector " <> stockRowSector row <> " for " <> code))
+      Right
+      (sectorFromId (stockRowSector row))
+  pure
+    StockSnapshot
+      { stockSnapshotCode = code
+      , stockSnapshotName = stockRowName row
+      , stockSnapshotSector = sector
+      , stockSnapshotTick = stockRowTick row
+      , stockSnapshotQuote = stockRowQuote row
+      , stockSnapshotMinutes = Seq.fromList (Map.findWithDefault [] code minutesByCode)
       }
   where
     code = stockRowCode row

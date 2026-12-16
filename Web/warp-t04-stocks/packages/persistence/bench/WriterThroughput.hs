@@ -18,9 +18,11 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 
+import Database.SQLite.Simple (Only (..), execute)
+
 import Domain.Market.Access (MarketOwner (..))
-import Domain.Market.Record (toStoredMarket, toWriteBatch)
-import Domain.Market.Simulation (MarketState, initialMarket, stepMarket)
+import Domain.Market.Record (coalesceWriteBatches, toStoredMarket, toWriteBatch)
+import Domain.Market.Simulation (MarketState, initialMarket, stepMarket, stepMarketBatch)
 import Domain.Market.Types (MarketActivity (..), MarketId)
 import Domain.SharedKernel (UserId (..))
 
@@ -40,8 +42,6 @@ import Infrastructure.Database.MarketShards
   )
 import Infrastructure.Database.ShardedWriter (withShardedWriter)
 
-import Database.SQLite.Simple (Only (..), execute)
-
 import System.Directory
   ( createDirectoryIfMissing
   , getTemporaryDirectory
@@ -56,6 +56,7 @@ data BenchSettings = BenchSettings
   { benchMarkets :: !Int
   , benchSeconds :: !Int
   , benchShards :: !Int
+  , benchBatchTicks :: !Int
   }
 
 main :: IO ()
@@ -79,45 +80,81 @@ main = do
           let st = initialMarket (fromIntegral n)
           marketId <- createMarket archive (OwnedBy userId) (toStoredMarket Running st)
           pure (marketId, st)
-        counter <- newIORef (0 :: Int)
+        batchCounter <- newIORef (0 :: Int)
+        tickCounter <- newIORef (0 :: Int)
         running <- newIORef True
         started <- getMonotonicTime
         finished <- forM markets $ \(marketId, st) -> do
           done <- newEmptyMVar
-          _ <- forkIO (driveMarket archive counter running marketId st >> putMVar done ())
+          _ <-
+            forkIO
+              ( driveMarket
+                  archive
+                  (benchBatchTicks settings)
+                  batchCounter
+                  tickCounter
+                  running
+                  marketId
+                  st
+                  >> putMVar done ()
+              )
           pure done
         threadDelay (benchSeconds settings * 1000000)
         writeIORef running False
         forM_ finished takeMVar
         elapsed <- subtract started <$> getMonotonicTime
-        total <- readIORef counter
+        totalBatches <- readIORef batchCounter
+        totalTicks <- readIORef tickCounter
         putStrLn
           ( unwords
               [ "markets=" <> show (benchMarkets settings)
               , "shards=" <> show (shardCount shards)
+              , "batch_ticks=" <> show (benchBatchTicks settings)
               , "capabilities=" <> show capabilities
-              , "batches=" <> show total
-              , "batches_per_sec=" <> show (round (fromIntegral total / elapsed) :: Int)
+              , "batches=" <> show totalBatches
+              , "batches_per_sec=" <> show (round (fromIntegral totalBatches / elapsed) :: Int)
+              , "ticks_per_sec=" <> show (round (fromIntegral totalTicks / elapsed) :: Int)
               , "market_ticks_per_sec="
-                  <> show (fromIntegral total / elapsed / fromIntegral (benchMarkets settings) :: Double)
+                  <> show
+                    (fromIntegral totalTicks / elapsed / fromIntegral (benchMarkets settings) :: Double)
               ]
           )
   removePathForcibly directory
 
 driveMarket
-  :: MarketArchive -> IORef Int -> IORef Bool -> MarketId -> MarketState -> IO ()
-driveMarket archive counter running marketId = loop
+  :: MarketArchive
+  -> Int
+  -> IORef Int
+  -> IORef Int
+  -> IORef Bool
+  -> MarketId
+  -> MarketState
+  -> IO ()
+driveMarket archive batchTicks batchCounter tickCounter running marketId = loop
   where
     loop st = do
       keepGoing <- readIORef running
       case keepGoing of
         False -> pure ()
-        True -> do
-          let (next, delta) = stepMarket st
-          _ <- evaluate next
-          _ <- saveBatch archive (toWriteBatch marketId next delta)
-          atomicModifyIORef' counter (\c -> (c + 1, ()))
-          loop next
+        True
+          | batchTicks <= 1 -> do
+              let (next, delta) = stepMarket st
+              _ <- evaluate next
+              _ <- saveBatch archive (toWriteBatch marketId next delta)
+              atomicModifyIORef' batchCounter (\c -> (c + 1, ()))
+              atomicModifyIORef' tickCounter (\c -> (c + 1, ()))
+              loop next
+          | otherwise -> do
+              let steps = stepMarketBatch batchTicks st
+                  batches = [toWriteBatch marketId next delta | (next, delta) <- steps]
+              case (coalesceWriteBatches batches, reverse steps) of
+                (Just merged, (finalState, _) : _) -> do
+                  _ <- evaluate finalState
+                  _ <- saveBatch archive merged
+                  atomicModifyIORef' batchCounter (\c -> (c + 1, ()))
+                  atomicModifyIORef' tickCounter (\c -> (c + length steps, ()))
+                  loop finalState
+                _ -> pure ()
 
 loadSettings :: IO BenchSettings
 loadSettings =
@@ -125,5 +162,6 @@ loadSettings =
     <$> setting "BENCH_MARKETS" 200
     <*> setting "BENCH_SECONDS" 10
     <*> setting "BENCH_SHARDS" 1
+    <*> (max 1 <$> setting "BENCH_BATCH_TICKS" 1)
   where
     setting name fallback = fromMaybe fallback . (>>= readMaybe) <$> lookupEnv name

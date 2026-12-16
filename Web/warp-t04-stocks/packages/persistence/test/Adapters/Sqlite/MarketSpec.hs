@@ -46,10 +46,12 @@ import Domain.Market.Query
   , MarketSnapshot (..)
   , SessionSummary (..)
   , StockHistory (..)
+  , stockSnapshotOf
   )
 import Domain.Market.Record
   ( PulseRecord (..)
   , StoredMarket (..)
+  , coalesceWriteBatches
   , toStoredMarket
   , toWriteBatch
   )
@@ -58,6 +60,7 @@ import Domain.Market.Simulation
   , initialMarket
   , listOrderedStocks
   , stepMarket
+  , stepMarketBatch
   )
 import Domain.Market.Types
   ( MarketActivity (..)
@@ -218,6 +221,24 @@ spec = do
         st40 <- persistSteps archive marketId 40 st0
         loadMarket archive marketId `shouldReturn` Just (toStoredMarket Running st40)
 
+    it "reloads identically when ticks are persisted as coalesced batches" $ do
+      withArchive $ \_ archive -> do
+        let st0 = initialMarket 15
+        marketId <- createMarket archive Guest (toStoredMarket Running st0)
+        let persistBatched targetTicks st
+              | marketTicks st >= targetTicks = pure st
+              | otherwise = do
+                  let steps = stepMarketBatch (min 4 (targetTicks - marketTicks st)) st
+                      batches = [toWriteBatch marketId next delta | (next, delta) <- steps]
+                  case (coalesceWriteBatches batches, reverse steps) of
+                    (Just merged, (finalState, _) : _) -> do
+                      saveBatch archive merged `shouldReturn` BatchSaved
+                      persistBatched targetTicks finalState
+                    _ -> pure st
+        st40 <- persistBatched 40 st0
+        marketTicks st40 `shouldBe` 40
+        loadMarket archive marketId `shouldReturn` Just (toStoredMarket Running st40)
+
     it "persists the session close and reopens the next session" $ do
       withArchive $ \store archive -> do
         let st0 = (initialMarket 31) {marketClock = closeSeconds - 2}
@@ -329,7 +350,7 @@ spec = do
         snapshotSessionNo snap `shouldBe` 1
         snapshotActivity snap `shouldBe` Running
         snapshotComposite snap `shouldBe` marketComposite st
-        snapshotStocks snap `shouldBe` listOrderedStocks st
+        snapshotStocks snap `shouldBe` map stockSnapshotOf (listOrderedStocks st)
 
     it "serves stock history and candle ranges from SQLite" $ do
       withQueriedMarket 40 (initialMarket 9) $ \reader marketId st -> do
@@ -432,6 +453,22 @@ spec = do
           withReadConnection db legacyMarketTablesExist `shouldReturn` False
           withFileArchive db shards $ \archive ->
             loadMarket archive marketId `shouldReturn` expected
+
+    it "loads stored markets and stock history accurately with a parallel reader pool" $
+      withTempDirectory "parallel-read" $ \dir -> do
+        let path = dir </> "parallel.db"
+        bracket (initializeDatabase (DatabaseSettings path 4)) closeDatabase $ \db ->
+          bracket (openMarketShards db (ShardSettings path 2 4)) closeMarketShards $ \shards ->
+            withFileArchive db shards $ \archive -> do
+              let st0 = initialMarket 19
+              marketId <- createMarket archive Guest (toStoredMarket Running st0)
+              st40 <- persistSteps archive marketId 40 st0
+              loadMarket archive marketId `shouldReturn` Just (toStoredMarket Running st40)
+              let reader = sqliteMarketReader shards
+              stock <- expectJust "stock" (Map.lookup "LUMO" (marketStocks st40))
+              history <- expectJust "history" =<< readStockHistory reader marketId "LUMO"
+              historyDays history `shouldBe` stockDays stock
+              historyMinutes history `shouldBe` toList (stockMinutes stock)
 
   describe "Footprint" $ do
     it "measures the footprint of a file database" $ do
