@@ -173,7 +173,8 @@ mergeWriteBatch earlier later =
     , batchTickSessionNo = batchTickSessionNo later
     , batchQuotes = Map.elems (Map.union laterQuotes earlierQuotes)
     , batchMinuteCandles =
-        [(code, candle) | ((code, _), candle) <- Map.toList (Map.union laterCandles earlierCandles)]
+        [ (code, candle) | ((code, _), candle) <- Map.toList (Map.union laterCandles earlierCandles)
+        ]
     , batchTrades = batchTrades later <> batchTrades earlier
     , batchBooks = Map.union (batchBooks later) (batchBooks earlier)
     , batchFlows = Map.union (batchFlows later) (batchFlows earlier)

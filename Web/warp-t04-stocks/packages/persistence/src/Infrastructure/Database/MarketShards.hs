@@ -167,7 +167,11 @@ sweepOrphanMarkets mainDb shards = do
   registered <-
     Set.fromList . map fromOnly
       <$> withReadConnection mainDb (`query_` "SELECT id FROM markets")
-  _ <- mapConcurrentlyBounded (max 1 (shardCount shards)) (sweepShard registered) (shardList shards)
+  _ <-
+    mapConcurrentlyBounded
+      (max 1 (shardCount shards))
+      (sweepShard registered)
+      (shardList shards)
   pure ()
   where
     sweepShard :: Set.Set Int -> MarketShard -> IO ()

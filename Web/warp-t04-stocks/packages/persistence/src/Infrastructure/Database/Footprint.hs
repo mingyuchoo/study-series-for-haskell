@@ -10,7 +10,12 @@ import Database.SQLite.Simple (Connection, Only (..), Query, query_)
 
 import Infrastructure.Concurrent (mapConcurrently)
 import Infrastructure.Database.Connection (DbHandle, withReadConnection)
-import Infrastructure.Database.MarketShards (MarketShard (..), MarketShards, shardCount, shardList)
+import Infrastructure.Database.MarketShards
+  ( MarketShard (..)
+  , MarketShards
+  , shardCount
+  , shardList
+  )
 
 import System.Directory (doesFileExist, getFileSize)
 

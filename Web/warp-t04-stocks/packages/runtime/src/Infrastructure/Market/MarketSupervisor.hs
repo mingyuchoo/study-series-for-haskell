@@ -257,7 +257,8 @@ runnerLoop supervisor marketId commands runner = do
       startedNs <- getMonotonicTimeNSec
       let batchTicks = settingsBatchTicks (supervisorSettings supervisor)
       outcome <-
-        trySync (advanceMarketBatch service batchTicks marketId (runnerMarket runner) >>= evaluate)
+        trySync
+          (advanceMarketBatch service batchTicks marketId (runnerMarket runner) >>= evaluate)
       finishedNs <- getMonotonicTimeNSec
       case outcome of
         Left err -> do

@@ -187,7 +187,11 @@ tradesOf session marketId code before limit = do
         session
         "SELECT id, stock_code, t, price, size, side FROM trades \
         \WHERE market_id = ? AND stock_code = ? AND id < ? ORDER BY id DESC LIMIT ?"
-        [toField (marketKey marketId), toField code, toField (fromMaybe maxBound before), toField limit]
+        [ toField (marketKey marketId)
+        , toField code
+        , toField (fromMaybe maxBound before)
+        , toField limit
+        ]
   pure [t | TradeRow t <- rows]
 
 focusOf :: ReadSession -> MarketId -> T.Text -> MaybeT IO FocusView

@@ -101,5 +101,7 @@ shardSettingsFor config =
     { shardMainPath = dbPath config
     , shardRequestedCount = dbMarketShards config
     , shardReaderCount =
-        max 4 (min (dbReaderCount config) ((dbReaderCount config * 2) `div` dbMarketShards config))
+        max
+          4
+          (min (dbReaderCount config) ((dbReaderCount config * 2) `div` dbMarketShards config))
     }

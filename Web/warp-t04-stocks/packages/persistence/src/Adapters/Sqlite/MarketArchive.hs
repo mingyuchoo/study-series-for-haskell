@@ -269,7 +269,8 @@ loadMarketFrom shardDb marketId
       header <- withReadSession shardDb (`loadMarketHeaderIn` marketId)
       traverse (loadStoredMarketParallel shardDb marketId) header
 
-loadMarketHeaderIn :: ReadSession -> MarketId -> IO (Maybe (StateRow, [StockRow], [FlowRow]))
+loadMarketHeaderIn
+  :: ReadSession -> MarketId -> IO (Maybe (StateRow, [StockRow], [FlowRow]))
 loadMarketHeaderIn session marketId = do
   mRow <- loadStateRowIn session marketId
   for mRow $ \row -> do
@@ -287,7 +288,8 @@ loadStoredMarketIn session marketId row = do
   let sessionNo = checkpointSessionNo checkpoint
   stocks <- loadStocksIn session marketId sessionNo
   flowRows <- loadFlowRowsIn session marketId
-  recentTrades <- traverse (loadRecentTradesIn session marketId sessionNo . stockCode) stocks
+  recentTrades <-
+    traverse (loadRecentTradesIn session marketId sessionNo . stockCode) stocks
   pure
     StoredMarket
       { storedCheckpoint = checkpoint
