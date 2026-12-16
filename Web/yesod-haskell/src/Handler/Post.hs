@@ -13,7 +13,8 @@ getPostListR :: HandlerFor App Html
 getPostListR = do
   posts <- runDB getAllPosts
   authors <- runDB $ mapM (\(Entity _ p) -> get (postAuthorId p)) posts
-  let postsWithAuthors = zip posts authors
+  let indexedPosts = zip ([1 ..] :: [Int]) (zip posts authors)
+      postCount = length posts
   defaultLayout $ do
     setTitle "포스트 목록"
     toWidget $(hamletFile "templates/post/list.hamlet")
@@ -22,6 +23,7 @@ getPostNewR :: HandlerFor App Html
 getPostNewR = do
   _ <- requireAuthId
   let mPost = Nothing :: Maybe Post
+      cancelRoute = PostListR
   defaultLayout $ do
     setTitle "새 포스트 작성"
     toWidget $(hamletFile "templates/post/form.hamlet")
@@ -60,6 +62,7 @@ getPostEditR postId = do
       | postAuthorId post /= uid -> permissionDenied "본인의 포스트만 수정할 수 있습니다."
       | otherwise -> do
           let mPost = Just post
+              cancelRoute = PostDetailR postId
           defaultLayout $ do
             setTitle "포스트 수정"
             toWidget $(hamletFile "templates/post/form.hamlet")

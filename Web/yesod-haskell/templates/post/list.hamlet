@@ -1,18 +1,28 @@
-<h1>포스트 목록
+<section .grid-section.grid-section-first>
+  <h1 .section-title>포스트 목록
+  <p .section-subtitle>TOTAL #{postCount}
 
-<a .btn href=@{PostNewR}>새 포스트 작성
+  <div .action-row-center style="margin-bottom: 40px;">
+    <a .btn-primary href=@{PostNewR}>새 포스트 작성
 
-$if null postsWithAuthors
-  <p>아직 작성된 포스트가 없습니다.
-
-$else
-  $forall (Entity postId post, mAuthor) <- postsWithAuthors
-    <article>
-      <h2>
-        <a href=@{PostDetailR postId}>#{postTitle post}
-      <p .meta>
-        $maybe author <- mAuthor
-          #{userName author}
-        $nothing
-          알 수 없는 사용자
-        \ · #{show (postCreatedAt post)}
+  $if null indexedPosts
+    <div .empty-state>
+      <p .empty-state-caption>아직 작성된 포스트가 없습니다.
+  $else
+    <div .post-grid>
+      $forall (idx, (Entity postId post, mAuthor)) <- indexedPosts
+        <a .post-tile href=@{PostDetailR postId}>
+          <div .post-tile-surface>
+            <div .post-tile-index>
+              <span>NO. #{formatIndex idx}
+              <span>#{formatDate (postCreatedAt post)}
+            <p .post-tile-excerpt>#{excerptText 120 (postContent post)}
+            <span .post-tile-read>VIEW
+          <div .post-tile-caption>
+            <h2 .post-tile-title>#{postTitle post}
+            <p .post-tile-meta>
+              $maybe author <- mAuthor
+                #{userName author}
+              $nothing
+                알 수 없는 사용자
+              \ · #{formatDate (postCreatedAt post)}

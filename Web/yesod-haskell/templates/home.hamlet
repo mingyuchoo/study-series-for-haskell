@@ -1,19 +1,52 @@
-<h1>최신 포스트
+<section .editorial-section>
+  <h1 .section-title>최신 포스트
 
-$if null postsWithAuthors
-  <p>아직 작성된 포스트가 없습니다.
-  <a .btn href=@{PostNewR}>첫 포스트 작성하기
+  $maybe (Entity postId post, mAuthor) <- mFeaturedPost
+    <a .editorial-feature href=@{PostDetailR postId}>
+      <div .editorial-plate>
+        <div .editorial-plate-top>
+          <span>NO. 01
+          <span>#{formatDate (postCreatedAt post)}
+        <p .editorial-plate-body>#{excerptText 220 (postContent post)}
+        <div .editorial-plate-bottom>
+          <span>
+            $maybe author <- mAuthor
+              #{userName author}
+            $nothing
+              알 수 없는 사용자
+          <span>FEATURED
+      <div .editorial-caption>
+        <h2 .editorial-title>#{postTitle post}
+        <span .editorial-link>읽기
+  $nothing
+    <div .empty-state>
+      <p .empty-state-caption>아직 작성된 포스트가 없습니다.
+      <a .btn-primary href=@{PostNewR}>첫 포스트 작성하기
 
+$if not (null gridPosts)
+  <section .grid-section>
+    <h2 .section-title>아카이브
+    <div .post-grid>
+      $forall (idx, (Entity postId post, mAuthor)) <- gridPosts
+        <a .post-tile href=@{PostDetailR postId}>
+          <div .post-tile-surface>
+            <div .post-tile-index>
+              <span>NO. #{formatIndex idx}
+              <span>#{formatDate (postCreatedAt post)}
+            <p .post-tile-excerpt>#{excerptText 120 (postContent post)}
+            <span .post-tile-read>VIEW
+          <div .post-tile-caption>
+            <h3 .post-tile-title>#{postTitle post}
+            <p .post-tile-meta>
+              $maybe author <- mAuthor
+                #{userName author}
+              $nothing
+                알 수 없는 사용자
+              \ · #{formatDate (postCreatedAt post)}
+
+    <div .section-footer-cta>
+      <a .btn-primary href=@{PostListR}>전체 포스트 보기
 $else
-  $forall (Entity postId post, mAuthor) <- postsWithAuthors
-    <article>
-      <h2>
-        <a href=@{PostDetailR postId}>#{postTitle post}
-      <p .meta>
-        $maybe author <- mAuthor
-          #{userName author}
-        $nothing
-          알 수 없는 사용자
-        \ · #{show (postCreatedAt post)}
-      <p>#{postContent post}
-  <a .btn href=@{PostListR}>전체 포스트 보기
+  $maybe _ <- mFeaturedPost
+    <div .section-footer-cta>
+      <a .btn-primary href=@{PostListR}>전체 포스트 보기

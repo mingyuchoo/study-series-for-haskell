@@ -1,24 +1,31 @@
-<h1>
-  $maybe _ <- mPost
-    포스트 수정
-  $nothing
-    새 포스트 작성
-
-<form method=post>
-  <div>
-    <label for="title">제목
-    $maybe p <- mPost
-      <input type=text name=title id=title required value=#{postTitle p}>
-    $nothing
-      <input type=text name=title id=title required>
-  <div>
-    <label for="content">내용
-    $maybe p <- mPost
-      <textarea name=content id=content required>#{postContent p}
-    $nothing
-      <textarea name=content id=content required>
-  <button .btn type=submit>
+<section .form-section>
+  <h1 .section-title>
     $maybe _ <- mPost
-      수정 완료
+      포스트 수정
     $nothing
-      포스트 작성
+      새 포스트 작성
+
+  <p .form-required-note>* 필수 입력 항목
+
+  <form method=post>
+    <div .form-group>
+      <label .form-label for="title">제목 *
+      $maybe p <- mPost
+        <input .form-input type=text name=title id=title placeholder="제목을 입력하세요" required value=#{postTitle p}>
+      $nothing
+        <input .form-input type=text name=title id=title placeholder="제목을 입력하세요" required>
+
+    <div .form-group>
+      <label .form-label for="content">내용 *
+      $maybe p <- mPost
+        <textarea .form-textarea name=content id=content placeholder="내용을 입력하세요" required>#{postContent p}
+      $nothing
+        <textarea .form-textarea name=content id=content placeholder="내용을 입력하세요" required>
+
+    <div .form-actions>
+      <button .btn-primary.btn-primary-full type=submit>
+        $maybe _ <- mPost
+          수정 완료
+        $nothing
+          포스트 작성
+      <a .btn-text href=@{cancelRoute}>취소

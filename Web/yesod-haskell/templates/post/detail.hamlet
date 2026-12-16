@@ -1,47 +1,62 @@
-<article>
-  <h1>#{postTitle post}
-  <p .meta>
-    $maybe a <- author
-      #{userName a}
-    $nothing
-      알 수 없는 사용자
-    \ · #{show (postCreatedAt post)}
-    $if postCreatedAt post /= postUpdatedAt post
-      \ (수정됨: #{show (postUpdatedAt post)})
+<div .feature-column>
+  <a .article-back href=@{PostListR}>‹ 포스트 목록
 
-  $maybe uid <- mCurrentUserId
-    $if uid == postAuthorId post
-      <div>
-        <a .btn href=@{PostEditR postId}>수정
-        <form method=post action=@{PostDeleteR postId} style="display:inline">
-          <button .btn.btn-danger type=submit onclick="return confirm('정말 삭제하시겠습니까?')">삭제
+  <article>
+    <header .article-header>
+      <h1 .article-title>#{postTitle post}
+      <p .article-meta>
+        $maybe a <- author
+          #{userName a}
+        $nothing
+          알 수 없는 사용자
+        \ · #{formatDateTime (postCreatedAt post)}
+        $if postCreatedAt post /= postUpdatedAt post
+          \ · 수정 #{formatDateTime (postUpdatedAt post)}
 
-  <div>
-    #{postContent post}
-
-<hr>
-
-<h2>댓글 (#{length commentsWithAuthors})
-
-$maybe _ <- mCurrentUserId
-  <form method=post action=@{CommentCreateR postId}>
-    <textarea name=content placeholder="댓글을 입력하세요..." required>
-    <button .btn type=submit>댓글 작성
-$nothing
-  <p>댓글을 작성하려면 #
-    <a href=@{LoginR}>로그인
-    하세요.
-
-$forall (Entity commentId comment, mCAuthor) <- commentsWithAuthors
-  <div .comment>
-    <p>#{commentContent comment}
-    <p .meta>
-      $maybe ca <- mCAuthor
-        #{userName ca}
-      $nothing
-        알 수 없는 사용자
-      \ · #{show (commentCreatedAt comment)}
       $maybe uid <- mCurrentUserId
-        $if uid == commentAuthorId comment
-          <form method=post action=@{CommentDeleteR commentId} style="display:inline">
-            <button type=submit style="background:none;border:none;color:#cc0000;cursor:pointer;font-size:12px">삭제
+        $if uid == postAuthorId post
+          <div .article-owner-actions>
+            <a .btn-primary href=@{PostEditR postId}>수정
+            <form method=post action=@{PostDeleteR postId}>
+              <button .btn-text.btn-text-underline type=submit onclick="return confirm('정말 삭제하시겠습니까?')">삭제
+
+    <hr .hairline-divider>
+
+    <div .article-body>#{postContent post}
+
+  <section .comments-section>
+    <h2 .section-title>댓글 (#{length commentsWithAuthors})
+
+    $maybe _ <- mCurrentUserId
+      <form method=post action=@{CommentCreateR postId}>
+        <p .form-required-note>* 필수 입력 항목
+        <div .form-group>
+          <label .form-label for="comment-content">댓글 *
+          <textarea .form-textarea.form-textarea-compact name=content id=comment-content placeholder="댓글을 입력하세요" required>
+        <div .form-actions>
+          <button .btn-primary.btn-primary-full type=submit>댓글 작성
+    $nothing
+      <p .comment-login-prompt>
+        댓글을 작성하려면 #
+        <a href=@{LoginR}>로그인
+        하세요.
+
+    $if null commentsWithAuthors
+      <p .comment-empty>아직 작성된 댓글이 없습니다.
+    $else
+      <div .comment-list>
+        $forall (Entity commentId comment, mCAuthor) <- commentsWithAuthors
+          <div .comment-item>
+            <div .comment-header>
+              <div .comment-meta>
+                <span .comment-author>
+                  $maybe ca <- mCAuthor
+                    #{userName ca}
+                  $nothing
+                    알 수 없는 사용자
+                <span .comment-date>· #{formatDateTime (commentCreatedAt comment)}
+              $maybe uid <- mCurrentUserId
+                $if uid == commentAuthorId comment
+                  <form method=post action=@{CommentDeleteR commentId}>
+                    <button .btn-text.btn-text-underline.btn-inline type=submit onclick="return confirm('댓글을 삭제하시겠습니까?')">삭제
+            <p .comment-content>#{commentContent comment}

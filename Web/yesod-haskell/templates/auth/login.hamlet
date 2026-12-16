@@ -1,13 +1,20 @@
-<h1>로그인
+<section .form-section>
+  <h1 .section-title>로그인
 
-<form method=post action=@{LoginR}>
-  <div>
-    <label for="email">이메일
-    <input type=email name=email id=email required>
-  <div>
-    <label for="password">비밀번호
-    <input type=password name=password id=password required>
-  <button .btn type=submit>로그인
+  <p .form-required-note>* 필수 입력 항목
 
-<p>계정이 없으신가요? #
-  <a href=@{RegisterR}>회원가입
+  <form method=post action=@{LoginR}>
+    <div .form-group>
+      <label .form-label for="email">이메일 *
+      <input .form-input type=email name=email id=email placeholder="name@example.com" autocomplete="email" required>
+
+    <div .form-group>
+      <label .form-label for="password">비밀번호 *
+      <input .form-input type=password name=password id=password placeholder="비밀번호를 입력하세요" autocomplete="current-password" required>
+
+    <div .form-actions>
+      <button .btn-primary.btn-primary-full type=submit>로그인
+
+  <p .form-switch>
+    계정이 없으신가요?
+    <a href=@{RegisterR}>회원가입

@@ -13,6 +13,7 @@ import Database.Persist.Sql (ConnectionPool, SqlBackend, SqlPersistT, runSqlPool
 import Model
 import Settings
 import Text.Hamlet (hamletFile)
+import Text.Lucius (luciusFile)
 import Yesod.Core
 import Yesod.Form (FormMessage, defaultFormMessage)
 import Yesod.Persist
@@ -27,9 +28,12 @@ mkYesodData "App" $(parseRoutesFile "config/routes.yesodroutes")
 instance Yesod App where
   defaultLayout :: WidgetFor App () -> HandlerFor App Html
   defaultLayout widget = do
-    pc <- widgetToPageContent widget
+    pc <- widgetToPageContent $ do
+      toWidget $(luciusFile "templates/default-layout.lucius")
+      widget
     muser <- lookupSession "userName"
     mmsg <- getMessage
+    mroute <- getCurrentRoute
     withUrlRenderer $(hamletFile "templates/default-layout.hamlet")
 
   makeSessionBackend :: App -> IO (Maybe SessionBackend)
