@@ -13,7 +13,7 @@ import Application.Market.Roles (MarketArchive (..), MarketReader (..))
 import Control.Concurrent (forkIO, getNumCapabilities, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (bracket, evaluate)
-import Control.Monad (forM, forM_, replicateM_)
+import Control.Monad (forM, forM_, replicateM_, (>=>))
 
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe)
@@ -101,7 +101,7 @@ main = do
                 (benchWorkers settings)
                 (benchSeconds settings)
                 marketIds
-                (\mid -> readSnapshot reader mid >>= evaluate)
+                (readSnapshot reader >=> evaluate)
             histRps <-
               measureThroughput
                 (benchWorkers settings)
@@ -128,7 +128,7 @@ main = do
   removePathForcibly directory
 
 seedTicks :: MarketArchive -> MarketId -> Int -> MarketState -> IO ()
-seedTicks archive marketId total st0 = go total st0
+seedTicks archive marketId = go
   where
     go n st
       | n <= 0 = pure ()

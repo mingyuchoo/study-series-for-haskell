@@ -58,6 +58,9 @@ partitionBalanced buckets items
     (baseCount, remainder) = total `divMod` effective
     go _ _ [] = []
     go base remCount rest =
-      let size = base + if remCount > 0 then 1 else 0
+      let size = base + extra remCount
           (chunk, remaining) = splitAt size rest
        in chunk : go base (max 0 (remCount - 1)) remaining
+    extra n
+      | n > 0 = 1
+      | otherwise = 0

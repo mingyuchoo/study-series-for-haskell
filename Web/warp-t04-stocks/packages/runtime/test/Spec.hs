@@ -101,7 +101,7 @@ inMemoryArchive markets =
     ownedBy owner = fmap fst . Map.lookupMin . Map.filter ((== owner) . entryOwner)
 
 withRuntime :: Bool -> Natural -> (RuntimeEnv -> IO a) -> IO a
-withRuntime autorun capacity = withRuntimeCadence autorun 20 1 capacity
+withRuntime autorun = withRuntimeCadence autorun 20 1
 
 withRuntimeCadence :: Bool -> Int -> Int -> Natural -> (RuntimeEnv -> IO a) -> IO a
 withRuntimeCadence autorun tickIntervalMs batchTicks capacity action = do
