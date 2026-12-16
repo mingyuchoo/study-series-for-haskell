@@ -40,15 +40,15 @@ library
     , persistent          >= 2.14
     , persistent-sqlite   >= 2.13
     , resourcet
-    , shakespeare         >= 2.0
+    , shakespeare         >= 2.2
     , template-haskell
     , text                >= 2.0
     , time
     , warp                >= 3.3
-    , yesod               >= 1.6
-    , yesod-core          >= 1.6
-    , yesod-form          >= 1.7
-    , yesod-persistent    >= 1.6
+    , yesod               >= 1.6.2.3
+    , yesod-core          >= 1.7.0.0
+    , yesod-form          >= 1.7.11
+    , yesod-persistent    >= 1.6.0.9
 
 executable yesod-haskell
   main-is:          Main.hs
@@ -80,7 +80,7 @@ test-suite yesod-haskell-test
       base                >= 4.17 && < 5
     , yesod-haskell
     , hspec               >= 2.0
-    , yesod-test          >= 1.6
+    , yesod-test          >= 1.7.0.3
     , aeson
     , bytestring
     , monad-logger
@@ -88,4 +88,4 @@ test-suite yesod-haskell-test
     , persistent-sqlite
     , text
     , time
-    , yesod-core
+    , yesod-core          >= 1.7.0.0
