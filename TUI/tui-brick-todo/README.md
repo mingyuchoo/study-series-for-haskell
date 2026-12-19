@@ -81,7 +81,7 @@ stack install fourmolu hlint
 Debian/Ubuntu에서 `.deb`와 `.rpm`을 모두 만들려면 다음 도구를 설치합니다.
 
 ```bash
-sudo apt-get install build-essential pkg-config libgmp-dev zlib1g-dev libtinfo-dev dpkg-dev rpm
+sudo apt-get install build-essential pkg-config libgmp-dev zlib1g-dev libncurses-dev dpkg-dev rpm
 ./scripts/release.sh
 ```
 

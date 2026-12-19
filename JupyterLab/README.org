@@ -4,7 +4,7 @@
 For Ubuntu
 - Install libraries
 #+BEGIN_SRC shell
-  sudo apt install -y libtinfo-dev    \
+  sudo apt install -y libncurses-dev  \
                       libzmq3-dev     \
                       libcairo2-dev   \
                       libpango1.0-dev \
