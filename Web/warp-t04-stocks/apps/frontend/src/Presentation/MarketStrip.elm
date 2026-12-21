@@ -7,10 +7,11 @@ import Html exposing (Html, button, div, span, text)
 import Html.Attributes as Attr exposing (attribute, class, disabled, style, title, type_)
 import Html.Events exposing (onClick)
 import Html.Lazy as Lazy
+import Presentation.Translations exposing (Translations)
 
 
-view : Float -> Int -> Int -> Bool -> Bool -> Bool -> Breadth -> List SectorMean -> Html Msg
-view composite sessionNo clock controllable running breadthOpen breadth sectors =
+view : Translations -> Float -> Int -> Int -> Bool -> Bool -> Bool -> Breadth -> List SectorMean -> Html Msg
+view t composite sessionNo clock controllable running breadthOpen breadth sectors =
     let
         changePct =
             ((composite - Stock.indexBase) / Stock.indexBase) * 100
@@ -23,14 +24,14 @@ view composite sessionNo clock controllable running breadthOpen breadth sectors 
                 , attribute "aria-expanded" (boolStr breadthOpen)
                 , attribute "aria-label"
                     (if breadthOpen then
-                        "Hide breadth"
+                        t.hideBreadth
 
                      else
-                        "Show breadth"
+                        t.showBreadth
                     )
                 , onClick ToggleBreadth
                 ]
-                [ span [ class "ms-label" ] [ text "Composite" ]
+                [ span [ class "ms-label" ] [ text t.composite ]
                 , span [ class "ms-level tabular" ] [ text (Format.grouped 2 composite) ]
                 , span [ class ("ms-change tabular " ++ Format.toneClass changePct) ]
                     [ text (Format.signed 2 changePct ++ "%") ]
@@ -46,22 +47,22 @@ view composite sessionNo clock controllable running breadthOpen breadth sectors 
                     []
                 ]
             , span [ class "ms-meta" ]
-                [ span [ class "ms-session tabular", title "Trading session" ]
-                    [ text ("Day " ++ String.fromInt sessionNo) ]
+                [ span [ class "ms-session tabular", title t.tradingSession ]
+                    [ text (t.sessionDay sessionNo) ]
                 , span [ class "ms-clock tabular" ] [ text (Format.timeText True clock) ]
                 ]
-            , runningToggle controllable running
+            , runningToggle t controllable running
             ]
         , if breadthOpen then
-            Lazy.lazy2 viewBreadth breadth sectors
+            Lazy.lazy3 viewBreadth t breadth sectors
 
           else
             text ""
         ]
 
 
-viewBreadth : Breadth -> List SectorMean -> Html Msg
-viewBreadth breadth sectors =
+viewBreadth : Translations -> Breadth -> List SectorMean -> Html Msg
+viewBreadth t breadth sectors =
     let
         maxAbs =
             sectors
@@ -93,18 +94,18 @@ viewBreadth breadth sectors =
                     []
                 ]
             , div [ class "breadth-counts tabular" ]
-                [ span [ class "tone-up" ] [ text (String.fromInt breadth.up ++ " up") ]
+                [ span [ class "tone-up" ] [ text (t.breadthUp breadth.up) ]
                 , span [ class "tone-faint" ]
-                    [ text (String.fromInt breadth.flat ++ " flat · " ++ String.fromInt Stock.totalIssues ++ " issues") ]
-                , span [ class "tone-down" ] [ text (String.fromInt breadth.down ++ " down") ]
+                    [ text (t.breadthFlat breadth.flat Stock.totalIssues) ]
+                , span [ class "tone-down" ] [ text (t.breadthDown breadth.down) ]
                 ]
             ]
-        , div [ class "sector-bars" ] (List.map (viewSectorBar scale) sectors)
+        , div [ class "sector-bars" ] (List.map (viewSectorBar t scale) sectors)
         ]
 
 
-viewSectorBar : Float -> SectorMean -> Html Msg
-viewSectorBar scale sec =
+viewSectorBar : Translations -> Float -> SectorMean -> Html Msg
+viewSectorBar t scale sec =
     let
         share =
             min 1 (abs sec.change / scale)
@@ -124,7 +125,7 @@ viewSectorBar scale sec =
                 0
     in
     div [ class "sector-row" ]
-        [ span [ class "sector-label" ] [ text sec.label ]
+        [ span [ class "sector-label" ] [ text (t.sector sec.id) ]
         , div [ class "diverging-bar" ]
             [ div [ class "diverging-half is-left" ]
                 [ div
@@ -156,8 +157,8 @@ boolStr b =
         "false"
 
 
-runningToggle : Bool -> Bool -> Html Msg
-runningToggle controllable running =
+runningToggle : Translations -> Bool -> Bool -> Html Msg
+runningToggle t controllable running =
     button
         [ type_ "button"
         , class
@@ -168,8 +169,8 @@ runningToggle controllable running =
                 "icon-pill is-accent"
             )
         , disabled (not controllable)
-        , attribute "aria-label" (runningLabel controllable running)
-        , title (runningLabel controllable running)
+        , attribute "aria-label" (runningLabel t controllable running)
+        , title (runningLabel t controllable running)
         , onClick ToggleRunning
         ]
         [ span
@@ -185,13 +186,13 @@ runningToggle controllable running =
         ]
 
 
-runningLabel : Bool -> Bool -> String
-runningLabel controllable running =
+runningLabel : Translations -> Bool -> Bool -> String
+runningLabel t controllable running =
     if not controllable then
-        "Pausing is only available in your own market"
+        t.pauseUnavailable
 
     else if running then
-        "Pause the market"
+        t.pauseMarket
 
     else
-        "Resume the market"
+        t.resumeMarket

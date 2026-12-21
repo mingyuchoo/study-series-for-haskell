@@ -1,3 +1,4 @@
+import { labelsFor } from './labels.js';
 import {
   alpha,
   calm,
@@ -18,9 +19,9 @@ import { attachChart, detachChart, marketStore, notifyChartLegend } from '../mar
 const BODIES = { intraday: 1, '1m': 5, '5m': 7, '15m': 9, '1D': 5 };
 const PAD = { left: 0, right: 54, top: 8, bottom: 18 };
 
-function labelOf(c, period) {
+function labelOf(c, period, labels) {
   if (period === '1D') {
-    return c[0] === 0 ? 'Today' : `${c[0]}d ago`;
+    return c[0] === 0 ? labels.today : labels.daysAgo(c[0]);
   }
   return formatTime(c[0], false);
 }
@@ -214,15 +215,16 @@ class StockChartElement extends HTMLElement {
     const pct = ((c[4] - prevC) / prevC) * 100;
     const p = (v) => formatPrice(v, stock.tick);
 
-    this.readoutTime.textContent = labelOf(c, this.period);
+    const labels = labelsFor(marketStore.language);
+    this.readoutTime.textContent = labelOf(c, this.period, labels);
     this.readoutPrice.textContent = p(c[4]);
     this.readoutPct.textContent = `${formatSigned(pct)}%`;
     this.readoutPct.style.color = toneOf(c[4] - prevC, marketStore.theme);
 
     if (intraday) {
-      this.readoutSub.textContent = `avg ${p(c[6])} · vol ${formatCompact(c[5])}`;
+      this.readoutSub.textContent = `${labels.average} ${p(c[6])} · ${labels.volume} ${formatCompact(c[5])}`;
     } else {
-      this.readoutSub.textContent = `O ${p(c[1])} H ${p(c[2])}\nL ${p(c[3])} V ${formatCompact(c[5])}`;
+      this.readoutSub.textContent = `${labels.open} ${p(c[1])} ${labels.high} ${p(c[2])}\n${labels.low} ${p(c[3])} ${labels.volumeShort} ${formatCompact(c[5])}`;
     }
 
     this.crosshair.classList.add('is-visible');
@@ -439,7 +441,7 @@ class StockChartElement extends HTMLElement {
       ]) {
         cx.textAlign = align;
         const lx = Math.min(PAD.left + plotW, Math.max(PAD.left, X(first + k)));
-        cx.fillText(labelOf(d[first + k], this.period), lx, volTop + volH + 5);
+        cx.fillText(labelOf(d[first + k], this.period, labelsFor(marketStore.language)), lx, volTop + volH + 5);
       }
     }
 

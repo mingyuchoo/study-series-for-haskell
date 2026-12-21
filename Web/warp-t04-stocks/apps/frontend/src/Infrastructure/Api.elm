@@ -11,6 +11,7 @@ module Infrastructure.Api exposing
     )
 
 import Application.Stocks as Stocks exposing (Msg(..))
+import Domain.Failure exposing (Failure(..))
 import Domain.Stock exposing (AuthUser, SavedOrder)
 import Domain.Ticket as Ticket exposing (Side)
 import Http
@@ -172,26 +173,26 @@ andMap =
     Decode.map2 (|>)
 
 
-expectOptionalUser : (Result String (Maybe AuthUser) -> msg) -> Http.Expect msg
+expectOptionalUser : (Result Failure (Maybe AuthUser) -> msg) -> Http.Expect msg
 expectOptionalUser toMsg =
     Http.expectStringResponse toMsg <|
         \response ->
             case response of
                 Http.BadUrl_ url ->
-                    Err ("Invalid URL: " ++ url)
+                    Err (InvalidUrl url)
 
                 Http.Timeout_ ->
-                    Err "Request timed out."
+                    Err RequestTimedOut
 
                 Http.NetworkError_ ->
-                    Err "Network error."
+                    Err NetworkUnavailable
 
                 Http.BadStatus_ meta _ ->
                     if meta.statusCode == 401 then
                         Ok Nothing
 
                     else
-                        Err ("HTTP " ++ String.fromInt meta.statusCode)
+                        Err (UnexpectedStatus meta.statusCode)
 
                 Http.GoodStatus_ _ body ->
                     case Decode.decodeString authUserResponseDecoder body of
@@ -202,27 +203,27 @@ expectOptionalUser toMsg =
                             Ok Nothing
 
 
-expectJsonWithError : (Result String a -> msg) -> Decoder a -> Http.Expect msg
+expectJsonWithError : (Result Failure a -> msg) -> Decoder a -> Http.Expect msg
 expectJsonWithError toMsg decoder =
     Http.expectStringResponse toMsg <|
         \response ->
             case response of
                 Http.BadUrl_ url ->
-                    Err ("Invalid URL: " ++ url)
+                    Err (InvalidUrl url)
 
                 Http.Timeout_ ->
-                    Err "Request timed out."
+                    Err RequestTimedOut
 
                 Http.NetworkError_ ->
-                    Err "Network error."
+                    Err NetworkUnavailable
 
                 Http.BadStatus_ meta body ->
                     case Decode.decodeString (Decode.field "error" Decode.string) body of
                         Ok serverError ->
-                            Err serverError
+                            Err (RejectedByServer serverError)
 
                         Err _ ->
-                            Err ("Request failed (" ++ String.fromInt meta.statusCode ++ ").")
+                            Err (UnexpectedStatus meta.statusCode)
 
                 Http.GoodStatus_ _ body ->
                     case Decode.decodeString decoder body of
@@ -230,10 +231,10 @@ expectJsonWithError toMsg decoder =
                             Ok value
 
                         Err err ->
-                            Err (Decode.errorToString err)
+                            Err (UnreadableResponse (Decode.errorToString err))
 
 
-expectEmpty : (Result String () -> msg) -> Http.Expect msg
+expectEmpty : (Result Failure () -> msg) -> Http.Expect msg
 expectEmpty toMsg =
     Http.expectStringResponse toMsg <|
         \response ->
@@ -242,13 +243,13 @@ expectEmpty toMsg =
                     Ok ()
 
                 Http.BadStatus_ meta _ ->
-                    Err ("HTTP " ++ String.fromInt meta.statusCode)
+                    Err (UnexpectedStatus meta.statusCode)
 
                 Http.Timeout_ ->
-                    Err "Request timed out."
+                    Err RequestTimedOut
 
                 Http.NetworkError_ ->
-                    Err "Network error."
+                    Err NetworkUnavailable
 
                 Http.BadUrl_ url ->
-                    Err ("Invalid URL: " ++ url)
+                    Err (InvalidUrl url)

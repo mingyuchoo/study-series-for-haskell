@@ -25,6 +25,12 @@
         apply();
         media.addEventListener('change', apply);
         window.__applyTheme = apply;
+        var language = null;
+        try { language = localStorage.getItem('language'); } catch (e) {}
+        if (language !== 'en' && language !== 'ko') {
+          language = (navigator.language || '').toLowerCase().indexOf('ko') === 0 ? 'ko' : 'en';
+        }
+        root.lang = language;
       })();
     </script>
     <link rel="stylesheet" href="/styles.css">
@@ -33,6 +39,6 @@
   </head>
   <body>
     <div id="app"></div>
-    <noscript>Enable JavaScript to use the Stocks terminal.</noscript>
+    <noscript>Enable JavaScript to use the Stocks terminal. 주식 터미널을 사용하려면 JavaScript를 활성화하세요.</noscript>
   </body>
 </html>

@@ -1,4 +1,5 @@
 import { registerChartElement } from './canvas/chart-el.js';
+import { labelsFor, normalizeLanguage } from './canvas/labels.js';
 import { registerDepthElement } from './canvas/depth-el.js';
 import { registerRangesElement } from './canvas/ranges-el.js';
 import { registerSparklineElement } from './canvas/sparkline-el.js';
@@ -10,6 +11,7 @@ import {
   focusCanvasStock,
   refreshThemeColors,
   setCanvasChartPeriod,
+  setCanvasLanguage,
 } from './market-stream.js';
 
 registerSparklineElement();
@@ -30,6 +32,16 @@ function applyThemePreference(pref) {
   refreshThemeColors();
 }
 
+function applyLanguagePreference(pref) {
+  const language = normalizeLanguage(pref);
+  document.documentElement.lang = language;
+  document.title = labelsFor(language).documentTitle;
+  try {
+    localStorage.setItem('language', language);
+  } catch (_) {}
+  setCanvasLanguage(language);
+}
+
 function boot() {
   const node = document.getElementById('app');
   if (!node || !window.Elm || !window.Elm.Main) return;
@@ -40,6 +52,7 @@ function boot() {
     flags: {
       viewportWidth: window.innerWidth,
       themePref,
+      languagePref: normalizeLanguage(document.documentElement.lang),
     },
   });
 
@@ -55,6 +68,12 @@ function boot() {
   if (ports.syncCanvasTheme) {
     ports.syncCanvasTheme.subscribe((pref) => {
       applyThemePreference(pref);
+    });
+  }
+
+  if (ports.syncLanguage) {
+    ports.syncLanguage.subscribe((pref) => {
+      applyLanguagePreference(pref);
     });
   }
 

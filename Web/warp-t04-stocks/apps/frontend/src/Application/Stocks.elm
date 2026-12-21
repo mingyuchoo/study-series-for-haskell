@@ -17,8 +17,9 @@ module Application.Stocks exposing
     )
 
 import Dict exposing (Dict)
+import Domain.Failure exposing (Failure(..))
 import Domain.Filter as Filter exposing (WatchlistFilter(..))
-import Domain.Format as Format
+import Domain.Language as Language exposing (Language)
 import Domain.Stock as Stock
     exposing
         ( AuthUser
@@ -42,6 +43,7 @@ import Domain.Ticket as Ticket exposing (Side(..), TicketState)
 type alias Flags =
     { viewportWidth : Int
     , themePref : String
+    , languagePref : String
     }
 
 
@@ -95,7 +97,7 @@ type alias AuthModalState =
     , email : String
     , password : String
     , submitting : Bool
-    , error : Maybe String
+    , error : Maybe Failure
     }
 
 
@@ -104,15 +106,17 @@ type alias ProfileModalState =
     , name : String
     , submitting : Bool
     , confirmDelete : Bool
-    , error : Maybe String
+    , error : Maybe Failure
     }
 
 
 type alias BannerState =
     { visible : Bool
-    , title : String
-    , detail : String
     , side : Side
+    , code : String
+    , quantity : Int
+    , limitPrice : Float
+    , tick : Float
     , seq : Int
     }
 
@@ -123,6 +127,7 @@ type alias Model =
     , connected : Bool
     , viewportWidth : Int
     , themeMode : ThemeMode
+    , language : Language
     , clock : Int
     , ticks : Int
     , running : Bool
@@ -182,9 +187,10 @@ type Msg
     | SetTicketQuantity Int
     | SetTicketReview Bool
     | SubmitOrder
-    | OrderSubmitted (Result String SavedOrder)
+    | OrderSubmitted (Result Failure SavedOrder)
     | DismissBanner Int
     | CycleTheme
+    | ToggleLanguage
     | OpenAuthModal AuthFormMode
     | CloseAuthModal
     | SetAuthMode AuthFormMode
@@ -192,30 +198,31 @@ type Msg
     | SetAuthEmail String
     | SetAuthPassword String
     | SubmitAuth
-    | AuthCompleted (Result String AuthUser)
-    | CurrentUserLoaded (Result String (Maybe AuthUser))
+    | AuthCompleted (Result Failure AuthUser)
+    | CurrentUserLoaded (Result Failure (Maybe AuthUser))
     | LogoutClicked
-    | LogoutCompleted (Result String ())
+    | LogoutCompleted (Result Failure ())
     | ToggleOrdersModal
     | CloseOrdersModal
-    | OrdersLoaded (Result String (List SavedOrder))
+    | OrdersLoaded (Result Failure (List SavedOrder))
     | OpenProfileModal
     | CloseProfileModal
     | SetProfileName String
     | SubmitProfileUpdate
-    | ProfileUpdated (Result String String)
+    | ProfileUpdated (Result Failure String)
     | RequestDeleteAccount
     | CancelDeleteAccount
     | ConfirmDeleteAccount
-    | AccountDeleted (Result String ())
+    | AccountDeleted (Result Failure ())
     | EscapePressed
-    | CommandFinished (Result String ())
+    | CommandFinished (Result Failure ())
 
 
 type Effect
     = ConnectMarketStream String
     | SendPauseCommand Bool
     | SyncCanvasTheme ThemeMode
+    | SyncLanguage Language
     | SyncCanvasFocus String
     | SyncCanvasPeriod ChartPeriod
     | FetchCurrentUser
@@ -248,12 +255,16 @@ initial flags =
         theme =
             parseThemeMode flags.themePref
 
+        language =
+            Language.parseLanguage flags.languagePref
+
         model =
             { marketControllable = False
             , sessionNo = 1
             , connected = False
             , viewportWidth = flags.viewportWidth
             , themeMode = theme
+            , language = language
             , clock = 36720
             , ticks = 0
             , running = True
@@ -280,7 +291,7 @@ initial flags =
             , flow = Stock.emptyFlow
             , telemetry = { ms = 0, updates = 0, fps = 60 }
             , ticket = Ticket.initialTicket
-            , banner = { visible = False, title = "", detail = "", side = Buy, seq = 0 }
+            , banner = { visible = False, side = Buy, code = "", quantity = 0, limitPrice = 0, tick = 0.01, seq = 0 }
             , authUser = Nothing
             , authModal =
                 { open = False
@@ -306,6 +317,7 @@ initial flags =
     ( model
     , [ ConnectMarketStream "ORBX"
       , SyncCanvasTheme theme
+      , SyncLanguage language
       , FetchCurrentUser
       , FetchOrders
       ]
@@ -710,26 +722,17 @@ update msg model =
 
                 nextSeq =
                     model.banner.seq + 1
-
-                title =
-                    Ticket.sideVerb side ++ " order placed"
-
-                detail =
-                    Format.grouped 0 (toFloat saved.quantity)
-                        ++ " "
-                        ++ saved.code
-                        ++ " at "
-                        ++ Format.price tick saved.limitPrice
-                        ++ " · saved to SQLite"
             in
             ( { model
                 | ticket = { t | open = False, reviewing = False, submitting = False, error = Nothing }
                 , orders = saved :: model.orders
                 , banner =
                     { visible = True
-                    , title = title
-                    , detail = detail
                     , side = side
+                    , code = saved.code
+                    , quantity = saved.quantity
+                    , limitPrice = saved.limitPrice
+                    , tick = tick
                     , seq = nextSeq
                     }
               }
@@ -761,6 +764,15 @@ update msg model =
             in
             ( { model | themeMode = nextTheme }
             , [ SyncCanvasTheme nextTheme ]
+            )
+
+        ToggleLanguage ->
+            let
+                nextLanguage =
+                    Language.toggleLanguage model.language
+            in
+            ( { model | language = nextLanguage }
+            , [ SyncLanguage nextLanguage ]
             )
 
         OpenAuthModal mode ->
@@ -925,7 +937,7 @@ update msg model =
                 ( model, [] )
 
             else if String.isEmpty trimmed then
-                ( { model | profileModal = { p | error = Just "Name cannot be empty." } }, [] )
+                ( { model | profileModal = { p | error = Just DisplayNameMissing } }, [] )
 
             else
                 case model.authUser of

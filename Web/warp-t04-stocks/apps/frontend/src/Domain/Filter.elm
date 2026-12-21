@@ -2,7 +2,6 @@ module Domain.Filter exposing
     ( WatchlistFilter(..)
     , countGainersLosers
     , filterAndOrderStocks
-    , filterLabel
     )
 
 import Domain.Stock as Stock exposing (Stock)
@@ -13,22 +12,6 @@ type WatchlistFilter
     | FilterGainers
     | FilterLosers
     | FilterActive
-
-
-filterLabel : WatchlistFilter -> String
-filterLabel f =
-    case f of
-        FilterAll ->
-            "All"
-
-        FilterGainers ->
-            "Gainers"
-
-        FilterLosers ->
-            "Losers"
-
-        FilterActive ->
-            "Active"
 
 
 countGainersLosers : List Stock -> { up : Int, down : Int }

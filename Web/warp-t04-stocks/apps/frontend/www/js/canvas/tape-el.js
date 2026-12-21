@@ -1,3 +1,4 @@
+import { labelsFor } from './labels.js';
 import { BLOCK, formatCompact, formatPrice, formatTime } from './math.js';
 import { markAnimating, markDirty, registerCanvas, unregisterCanvas } from './scheduler.js';
 import { attachTape, detachTape, marketStore } from '../market-stream.js';
@@ -162,7 +163,7 @@ class StockTapeElement extends HTMLElement {
 
       if (isBlock) {
         cx.font = '600 10px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
-        cx.fillText('BLOCK', width - 70, y);
+        cx.fillText(labelsFor(marketStore.language).block, width - 70, y);
       }
     }
 

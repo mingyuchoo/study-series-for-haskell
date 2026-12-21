@@ -190,6 +190,8 @@ input:focus-visible {
   font-size: 13px;
   font-weight: 500;
   color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .header-back-btn:hover {
@@ -205,6 +207,8 @@ input:focus-visible {
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--raised);
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 12px;
   font-weight: 500;
   color: var(--text);
@@ -1970,6 +1974,24 @@ input:focus-visible {
   }
   .hide-xs {
     display: none;
+  }
+  .page-header {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .page-header-left,
+  .page-header-right,
+  .auth-bar {
+    gap: 4px;
+  }
+  .header-chip {
+    padding: 0 6px;
+  }
+  .header-chip .icon-receipt {
+    display: none;
+  }
+  .page-header-title {
+    padding: 0;
   }
   .quote-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

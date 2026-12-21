@@ -17,21 +17,24 @@ import Domain.Ticket exposing (Side(..))
 import Html exposing (Html, button, div, node, span, text)
 import Html.Attributes exposing (attribute, class, style, type_)
 import Html.Events exposing (onClick)
+import Presentation.Translations as Translations exposing (Translations)
 
 
 view : Model -> Stock -> Bool -> Bool -> Html Msg
 view model stock wide split =
     let
+        t =
+            Translations.forLanguage model.language
+
         footer =
             div [ class "detail-footer tabular" ]
                 [ text
-                    ("simulated · "
-                        ++ Format.fixed 2 model.telemetry.ms
-                        ++ " ms/tick · "
-                        ++ String.fromInt model.telemetry.updates
-                        ++ " quotes/s · "
-                        ++ String.fromInt model.telemetry.fps
-                        ++ " FPS"
+                    (t.detailFooter
+                        (t.telemetry
+                            (Format.fixed 2 model.telemetry.ms)
+                            model.telemetry.updates
+                            model.telemetry.fps
+                        )
                     )
                 ]
     in
@@ -40,22 +43,23 @@ view model stock wide split =
             [ if wide && split then
                 div [ class "detail-split" ]
                     [ div [ class "detail-primary" ]
-                        [ viewQuote stock model.clock model.running model.moreStatsOpen model.dayBounds True
-                        , viewChartBlock stock model.chartPeriod model.chartLegend model.running 340
-                        , viewRangesBlock stock
+                        [ viewQuote t stock model.clock model.running model.moreStatsOpen model.dayBounds True
+                        , viewChartBlock t stock model.chartPeriod model.chartLegend model.running 340
+                        , viewRangesBlock t stock
                         ]
                     , div [ class "detail-secondary" ]
-                        [ viewOrderBookBlock stock model.book model.bookDepth model.bookScaleMax
-                        , viewTapeBlock stock model.tradeSummary
-                        , viewDepthBlock model.book
-                        , viewFlowBlock model.flow
+                        [ viewOrderBookBlock t stock model.book model.bookDepth model.bookScaleMax
+                        , viewTapeBlock t stock model.tradeSummary
+                        , viewDepthBlock t model.book
+                        , viewFlowBlock t model.flow
                         ]
                     ]
 
               else
                 div [ class "detail-single" ]
-                    [ viewQuote stock model.clock model.running model.moreStatsOpen model.dayBounds wide
-                    , viewChartBlock stock
+                    [ viewQuote t stock model.clock model.running model.moreStatsOpen model.dayBounds wide
+                    , viewChartBlock t
+                        stock
                         model.chartPeriod
                         model.chartLegend
                         model.running
@@ -65,11 +69,11 @@ view model stock wide split =
                          else
                             216
                         )
-                    , viewOrderBookBlock stock model.book model.bookDepth model.bookScaleMax
-                    , viewTapeBlock stock model.tradeSummary
-                    , viewDepthBlock model.book
-                    , viewFlowBlock model.flow
-                    , viewRangesBlock stock
+                    , viewOrderBookBlock t stock model.book model.bookDepth model.bookScaleMax
+                    , viewTapeBlock t stock model.tradeSummary
+                    , viewDepthBlock t model.book
+                    , viewFlowBlock t model.flow
+                    , viewRangesBlock t stock
                     ]
             , footer
             ]
@@ -77,12 +81,12 @@ view model stock wide split =
             text ""
 
           else
-            viewMobileTradeBar stock
+            viewMobileTradeBar t stock
         ]
 
 
-viewQuote : Stock -> Int -> Bool -> Bool -> Maybe DayBounds -> Bool -> Html Msg
-viewQuote stock clock running moreStats mBounds showTradeButtons =
+viewQuote : Translations -> Stock -> Int -> Bool -> Bool -> Maybe DayBounds -> Bool -> Html Msg
+viewQuote t stock clock running moreStats mBounds showTradeButtons =
     let
         q =
             stock.quote
@@ -135,7 +139,7 @@ viewQuote stock clock running moreStats mBounds showTradeButtons =
               else
                 text ""
             , span [ class "quote-name" ] [ text stock.name ]
-            , span [ class "quote-sector" ] [ text (Stock.sectorLabel stock.sector) ]
+            , span [ class "quote-sector" ] [ text (t.sector stock.sector) ]
             , span
                 [ class
                     (if running then
@@ -178,7 +182,7 @@ viewQuote stock clock running moreStats mBounds showTradeButtons =
                 [ span [ class ("quote-pct tabular " ++ tone) ]
                     [ text (Format.signed 2 changePct ++ "%") ]
                 , span [ class ("quote-today tabular " ++ tone) ]
-                    [ text (Format.signed decimals change ++ " today") ]
+                    [ text (t.changeToday (Format.signed decimals change)) ]
                 ]
             , if showTradeButtons then
                 div [ class "quote-trade-buttons" ]
@@ -187,31 +191,31 @@ viewQuote stock clock running moreStats mBounds showTradeButtons =
                         , class "btn btn-secondary btn-trade"
                         , onClick (OpenTicket Sell)
                         ]
-                        [ text "Sell" ]
+                        [ text (t.sideVerb Sell) ]
                     , button
                         [ type_ "button"
                         , class "btn btn-primary btn-trade"
                         , onClick (OpenTicket Buy)
                         ]
-                        [ text "Buy" ]
+                        [ text (t.sideVerb Buy) ]
                     ]
 
               else
                 text ""
             ]
-        , viewDayRange stock
+        , viewDayRange t stock
         , div [ class "quote-stats-wrap" ]
             [ div [ class "quote-stats-grid" ]
-                ([ statItem "Open" (Format.price stock.tick q.open)
-                 , statItem "Prev close" (Format.price stock.tick q.prevClose)
-                 , statItem "Avg price" (Format.price stock.tick avgPrice)
-                 , statItem "Amplitude" (Format.fixed 2 amplitude ++ "%")
+                ([ statItem t.statOpen (Format.price stock.tick q.open)
+                 , statItem t.statPrevClose (Format.price stock.tick q.prevClose)
+                 , statItem t.statAvgPrice (Format.price stock.tick avgPrice)
+                 , statItem t.statAmplitude (Format.fixed 2 amplitude ++ "%")
                  ]
                     ++ (if moreStats then
-                            [ statItem "Volume" (Format.compact (toFloat q.volume))
-                            , statItem "Turnover" (Format.compact q.turnover)
-                            , statItem "120d high" hi120Text
-                            , statItem "120d low" lo120Text
+                            [ statItem t.statVolume (Format.compact (toFloat q.volume))
+                            , statItem t.statTurnover (Format.compact q.turnover)
+                            , statItem t.statHigh120 hi120Text
+                            , statItem t.statLow120 lo120Text
                             ]
 
                         else
@@ -223,10 +227,10 @@ viewQuote stock clock running moreStats mBounds showTradeButtons =
                 , class "more-stats-btn"
                 , attribute "aria-label"
                     (if moreStats then
-                        "Fewer figures"
+                        t.fewerFigures
 
                      else
-                        "More figures"
+                        t.moreFigures
                     )
                 , onClick ToggleMoreStats
                 ]
@@ -245,8 +249,8 @@ viewQuote stock clock running moreStats mBounds showTradeButtons =
         ]
 
 
-viewDayRange : Stock -> Html Msg
-viewDayRange stock =
+viewDayRange : Translations -> Stock -> Html Msg
+viewDayRange t stock =
     let
         q =
             stock.quote
@@ -290,7 +294,7 @@ viewDayRange stock =
                 "is-muted"
     in
     div [ class "day-range" ]
-        [ span [ class "day-range-label tabular" ] [ text ("L " ++ Format.price stock.tick q.low) ]
+        [ span [ class "day-range-label tabular" ] [ text (t.dayLow (Format.price stock.tick q.low)) ]
         , div [ class "day-range-track" ]
             [ div [ class "day-range-rail" ] []
             , div
@@ -310,7 +314,7 @@ viewDayRange stock =
                 ]
                 []
             ]
-        , span [ class "day-range-label tabular" ] [ text ("H " ++ Format.price stock.tick q.high) ]
+        , span [ class "day-range-label tabular" ] [ text (t.dayHigh (Format.price stock.tick q.high)) ]
         ]
 
 
@@ -322,8 +326,8 @@ statItem labelText valText =
         ]
 
 
-viewChartBlock : Stock -> ChartPeriod -> Maybe ChartLegend -> Bool -> Int -> Html Msg
-viewChartBlock stock period mLegend running heightPx =
+viewChartBlock : Translations -> Stock -> ChartPeriod -> Maybe ChartLegend -> Bool -> Int -> Html Msg
+viewChartBlock t stock period mLegend running heightPx =
     let
         q =
             stock.quote
@@ -355,12 +359,12 @@ viewChartBlock stock period mLegend running heightPx =
     div [ class "section-block" ]
         [ div [ class "chart-toolbar" ]
             [ div [ class "segmented segmented-sm", attribute "role" "tablist" ]
-                (List.map (periodTab period) Stock.allPeriods)
+                (List.map (periodTab t period) Stock.allPeriods)
             , div [ class "chart-legend" ]
                 (if period == Intraday then
-                    [ legendChip (Format.toneClass (legendPrice - q.prevClose)) "Price" (Format.price stock.tick legendPrice)
-                    , legendChip "tone-warn" "Avg" (Format.price stock.tick legendAvg)
-                    , legendChip "tone-faint" "Vol" (Format.compact (toFloat legendVol))
+                    [ legendChip (Format.toneClass (legendPrice - q.prevClose)) t.legendPrice (Format.price stock.tick legendPrice)
+                    , legendChip "tone-warn" t.legendAvg (Format.price stock.tick legendAvg)
+                    , legendChip "tone-faint" t.legendVol (Format.compact (toFloat legendVol))
                     ]
 
                  else
@@ -387,8 +391,8 @@ viewChartBlock stock period mLegend running heightPx =
         ]
 
 
-periodTab : ChartPeriod -> ChartPeriod -> Html Msg
-periodTab current target =
+periodTab : Translations -> ChartPeriod -> ChartPeriod -> Html Msg
+periodTab t current target =
     button
         [ type_ "button"
         , class
@@ -408,7 +412,7 @@ periodTab current target =
             )
         , onClick (SelectChartPeriod target)
         ]
-        [ text (Stock.periodLabel target) ]
+        [ text (t.period target) ]
 
 
 legendChip : String -> String -> String -> Html Msg
@@ -420,8 +424,8 @@ legendChip colorClass labelText valText =
         ]
 
 
-viewOrderBookBlock : Stock -> OrderBook -> Int -> Float -> Html Msg
-viewOrderBookBlock stock book depth scaleMax =
+viewOrderBookBlock : Translations -> Stock -> OrderBook -> Int -> Float -> Html Msg
+viewOrderBookBlock t stock book depth scaleMax =
     let
         askSlice =
             List.take depth book.asks
@@ -466,16 +470,16 @@ viewOrderBookBlock stock book depth scaleMax =
     in
     div [ class "section-block" ]
         [ div [ class "block-head" ]
-            [ span [ class "block-title" ] [ text "Order book" ]
+            [ span [ class "block-title" ] [ text t.orderBook ]
             , button
                 [ type_ "button"
                 , class "depth-toggle-btn tabular"
                 , attribute "aria-label"
                     (if depth == 5 then
-                        "Show ten levels"
+                        t.showTenLevels
 
                      else
-                        "Show five levels"
+                        t.showFiveLevels
                     )
                 , onClick ToggleBookDepth
                 ]
@@ -497,17 +501,17 @@ viewOrderBookBlock stock book depth scaleMax =
                     []
                 ]
             , div [ class "book-balance-labels tabular" ]
-                [ span [ class "tone-up" ] [ text ("BID " ++ String.fromInt (round (bidShare * 100)) ++ "%") ]
-                , span [ class "tone-faint" ] [ text ("spread " ++ Format.price stock.tick spread) ]
-                , span [ class "tone-down" ] [ text (String.fromInt (round ((1 - bidShare) * 100)) ++ "% ASK") ]
+                [ span [ class "tone-up" ] [ text (t.bidShare (round (bidShare * 100))) ]
+                , span [ class "tone-faint" ] [ text (t.spread (Format.price stock.tick spread)) ]
+                , span [ class "tone-down" ] [ text (t.askShare (round ((1 - bidShare) * 100))) ]
                 ]
             ]
         , div [ class "book-table" ]
             [ div [ class "book-cols-head tabular" ]
-                [ span [ class "col-lvl" ] [ text "LVL" ]
-                , span [ class "col-price" ] [ text "PRICE" ]
-                , span [ class "col-size" ] [ text "SIZE" ]
-                , span [ class "col-total" ] [ text "TOTAL" ]
+                [ span [ class "col-lvl" ] [ text t.colLevel ]
+                , span [ class "col-price" ] [ text t.colPrice ]
+                , span [ class "col-size" ] [ text t.colSize ]
+                , span [ class "col-total" ] [ text t.colTotal ]
                 ]
             , div [ class "book-side" ] (List.map (viewLevelRow stock "ask" scaleMax) askRows)
             , div [ class "book-divider" ] []
@@ -550,22 +554,22 @@ viewLevelRow stock side scaleMax ( n, lvl, total ) =
         ]
 
 
-viewTapeBlock : Stock -> TradeSummary -> Html Msg
-viewTapeBlock stock summary =
+viewTapeBlock : Translations -> Stock -> TradeSummary -> Html Msg
+viewTapeBlock t stock summary =
     div [ class "section-block" ]
         [ div [ class "block-head" ]
-            [ span [ class "block-title" ] [ text "Time & sales" ]
-            , span [ class "block-note tabular" ] [ text "blocks ≥ 8000" ]
+            [ span [ class "block-title" ] [ text t.timeAndSales ]
+            , span [ class "block-note tabular" ] [ text t.blocksNote ]
             ]
         , div [ class "legend-row" ]
-            [ legendChip "tone-up" "At ask" (Format.compact (toFloat summary.buys))
-            , legendChip "tone-down" "At bid" (Format.compact (toFloat summary.sells))
-            , legendChip "tone-accent" "Blocks" (String.fromInt summary.blocks)
+            [ legendChip "tone-up" t.atAsk (Format.compact (toFloat summary.buys))
+            , legendChip "tone-down" t.atBid (Format.compact (toFloat summary.sells))
+            , legendChip "tone-accent" t.blocks (String.fromInt summary.blocks)
             ]
         , div [ class "tape-cols-head tabular" ]
-            [ span [ class "tape-col-time" ] [ text "TIME" ]
-            , span [ class "tape-col-price" ] [ text "PRICE" ]
-            , span [ class "tape-col-size" ] [ text "SIZE" ]
+            [ span [ class "tape-col-time" ] [ text t.colTime ]
+            , span [ class "tape-col-price" ] [ text t.colPrice ]
+            , span [ class "tape-col-size" ] [ text t.colSize ]
             ]
         , node "stock-tape"
             [ class "tape-host"
@@ -575,8 +579,8 @@ viewTapeBlock stock summary =
         ]
 
 
-viewDepthBlock : OrderBook -> Html Msg
-viewDepthBlock book =
+viewDepthBlock : Translations -> OrderBook -> Html Msg
+viewDepthBlock t book =
     let
         totals =
             Stock.bookImbalance book
@@ -596,20 +600,20 @@ viewDepthBlock book =
     in
     div [ class "section-block" ]
         [ div [ class "block-head" ]
-            [ span [ class "block-title" ] [ text "Depth" ]
-            , span [ class "block-note tabular" ] [ text "±12 ticks · cumulative" ]
+            [ span [ class "block-title" ] [ text t.depth ]
+            , span [ class "block-note tabular" ] [ text t.depthNote ]
             ]
         , node "stock-depth" [ class "depth-host" ] []
         , div [ class "legend-row" ]
-            [ legendChip "tone-up" "Bids" (Format.compact (toFloat totals.bids))
-            , legendChip "tone-down" "Asks" (Format.compact (toFloat totals.asks))
-            , legendChip "tone-muted" "Imbalance" imbStr
+            [ legendChip "tone-up" t.bids (Format.compact (toFloat totals.bids))
+            , legendChip "tone-down" t.asks (Format.compact (toFloat totals.asks))
+            , legendChip "tone-muted" t.imbalance imbStr
             ]
         ]
 
 
-viewFlowBlock : TradeFlow -> Html Msg
-viewFlowBlock flow =
+viewFlowBlock : Translations -> TradeFlow -> Html Msg
+viewFlowBlock t flow =
     let
         maxVal =
             (flow.buy ++ flow.sell)
@@ -625,10 +629,10 @@ viewFlowBlock flow =
             Stock.netLargeFlow flow
 
         bucketDefs =
-            [ ( "Small", "≤ 500" )
-            , ( "Medium", "≤ 2K" )
-            , ( "Large", "≤ 8K" )
-            , ( "Block", "8K +" )
+            [ ( t.bucketSmall, "≤ 500" )
+            , ( t.bucketMedium, "≤ 2K" )
+            , ( t.bucketLarge, "≤ 8K" )
+            , ( t.bucketBlock, "8K +" )
             ]
 
         rows =
@@ -640,8 +644,8 @@ viewFlowBlock flow =
     in
     div [ class "section-block" ]
         [ div [ class "block-head" ]
-            [ span [ class "block-title" ] [ text "Trade flow" ]
-            , span [ class "block-note tabular" ] [ text "sold ← · → bought" ]
+            [ span [ class "block-title" ] [ text t.tradeFlow ]
+            , span [ class "block-note tabular" ] [ text t.flowNote ]
             ]
         , div [ class "flow-summary tabular" ]
             [ span [ class "flow-net" ]
@@ -667,15 +671,15 @@ viewFlowBlock flow =
                     )
                 ]
                 [ text
-                    (" net · "
-                        ++ (if large >= 0 then
-                                "+"
+                    (t.largeOrderFlow
+                        ((if large >= 0 then
+                            "+"
 
-                            else
-                                ""
-                           )
-                        ++ Format.compact (toFloat large)
-                        ++ " large orders"
+                          else
+                            ""
+                         )
+                            ++ Format.compact (toFloat large)
+                        )
                     )
                 ]
             ]
@@ -722,12 +726,12 @@ viewFlowRow labelText noteText buyVal sellVal maxVal =
         ]
 
 
-viewRangesBlock : Stock -> Html Msg
-viewRangesBlock stock =
+viewRangesBlock : Translations -> Stock -> Html Msg
+viewRangesBlock t stock =
     div [ class "section-block" ]
         [ div [ class "block-head" ]
-            [ span [ class "block-title" ] [ text "Ranges" ]
-            , span [ class "block-note tabular" ] [ text "low → high · each second" ]
+            [ span [ class "block-title" ] [ text t.ranges ]
+            , span [ class "block-note tabular" ] [ text t.rangesNote ]
             ]
         , node "stock-ranges"
             [ class "ranges-host"
@@ -737,8 +741,8 @@ viewRangesBlock stock =
         ]
 
 
-viewMobileTradeBar : Stock -> Html Msg
-viewMobileTradeBar stock =
+viewMobileTradeBar : Translations -> Stock -> Html Msg
+viewMobileTradeBar t stock =
     let
         pct =
             Stock.quotePercent stock.quote
@@ -754,11 +758,11 @@ viewMobileTradeBar stock =
             , class "btn btn-secondary btn-flex"
             , onClick (OpenTicket Sell)
             ]
-            [ text "Sell" ]
+            [ text (t.sideVerb Sell) ]
         , button
             [ type_ "button"
             , class "btn btn-primary btn-flex"
             , onClick (OpenTicket Buy)
             ]
-            [ text "Buy" ]
+            [ text (t.sideVerb Buy) ]
         ]

@@ -58,6 +58,25 @@ test.describe('Stocks responsive E2E', () => {
       await expect(page.locator('.watchlist-pane')).toBeVisible();
     }
 
+    const languageBtn = page.locator('button[data-language]');
+    await expect(languageBtn).toHaveAttribute('data-language', 'en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await languageBtn.click();
+    await expect(languageBtn).toHaveAttribute('data-language', 'ko');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+    await expect(page).toHaveTitle('주식');
+    await expect(page.getByRole('tab', { name: '거래 상위' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '로그인' })).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('button[data-language]')).toHaveAttribute('data-language', 'ko');
+    await expect(page.getByRole('tab', { name: '거래 상위' })).toBeVisible();
+
+    await page.locator('button[data-language]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page).toHaveTitle('Stocks');
+    await expect(page.getByRole('tab', { name: 'Active' })).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 });

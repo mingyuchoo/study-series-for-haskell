@@ -13,6 +13,7 @@ A real-time simulated stock market terminal inspired by the `nsh.dev/gallery` **
   - Persisted simulated orders (`POST /api/orders`, `GET /api/orders`) linked to authenticated users (or guest session).
   - Sign up, sign in, log out (`PBKDF2-HMAC-SHA256` + `HttpOnly; SameSite=Lax` cookie sessions), profile rename & account deletion, while preserving full `/api/users` CRUD compatibility.
 - **Theme Support**: System preference (`prefers-color-scheme`) with zero-FOUC initialization plus manual `Auto → Light → Dark` cycling synchronized to both CSS tokens and all Canvas elements.
+- **Language Support**: Korean / English toggle in the header (`EN` ⇄ `KO`). The initial language follows the saved choice in `localStorage`, then the browser language; the choice is synchronized to Elm views, `<html lang>`, the document title, and all Canvas labels. Translations live in `Presentation/Translations/` (`Catalog.elm`, `English.elm`, `Korean.elm`).
 
 ## Architecture
 

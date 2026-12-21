@@ -10,8 +10,9 @@ module Domain.Ticket exposing
     , nudgeLimit
     , quantities
     , sideId
-    , sideVerb
     )
+
+import Domain.Failure exposing (Failure)
 
 
 type Side
@@ -27,16 +28,6 @@ sideId side =
 
         Sell ->
             "sell"
-
-
-sideVerb : Side -> String
-sideVerb side =
-    case side of
-        Buy ->
-            "Buy"
-
-        Sell ->
-            "Sell"
 
 
 buyingPower : Float
@@ -56,7 +47,7 @@ type alias TicketState =
     , quantity : Int
     , reviewing : Bool
     , submitting : Bool
-    , error : Maybe String
+    , error : Maybe Failure
     }
 
 

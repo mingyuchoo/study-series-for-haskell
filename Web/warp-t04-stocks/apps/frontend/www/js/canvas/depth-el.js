@@ -1,3 +1,4 @@
+import { labelsFor } from './labels.js';
 import { alpha, calm, formatPrice, hatch, LEVELS } from './math.js';
 import { markDirty, registerCanvas, unregisterCanvas } from './scheduler.js';
 import { attachDepth, detachDepth, marketStore } from '../market-stream.js';
@@ -150,7 +151,7 @@ class StockDepthElement extends HTMLElement {
     cx.fillText(formatPrice(hi, tick), width, padTop + h + 5);
     cx.textAlign = 'center';
     cx.fillStyle = theme.text;
-    cx.fillText(`mid ${formatPrice(mid, tick)}`, width / 2, padTop + h + 5);
+    cx.fillText(`${labelsFor(marketStore.language).mid} ${formatPrice(mid, tick)}`, width / 2, padTop + h + 5);
 
     return false;
   }

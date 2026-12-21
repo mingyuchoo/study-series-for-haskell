@@ -1,13 +1,15 @@
 module Presentation.AppView exposing (view)
 
 import Application.Stocks as Stocks exposing (AuthFormMode(..), Model, Msg(..))
-import Domain.Stock as Stock exposing (ThemeMode(..))
+import Domain.Language as Language
+import Domain.Stock exposing (ThemeMode(..))
 import Html exposing (Html, button, div, header, main_, span, text)
 import Html.Attributes exposing (attribute, class, title, type_)
 import Html.Events exposing (onClick)
 import Presentation.Detail as Detail
 import Presentation.MarketStrip as MarketStrip
 import Presentation.Modals as Modals
+import Presentation.Translations as Translations exposing (Translations)
 import Presentation.Watchlist as Watchlist
 
 
@@ -25,9 +27,12 @@ view model =
 
         mStock =
             Stocks.currentStock model
+
+        t =
+            Translations.forLanguage model.language
     in
     div [ class "app-shell" ]
-        [ viewTopBar model showMobileDetail
+        [ viewTopBar t model showMobileDetail
         , main_ [ class "app-workspace" ]
             [ if wide then
                 div [ class "desktop-split" ]
@@ -38,7 +43,7 @@ view model =
                                 Detail.view model stock True split
 
                             Nothing ->
-                                div [ class "watchlist-empty" ] [ text "Connecting to market stream..." ]
+                                div [ class "watchlist-empty" ] [ text t.connecting ]
                         ]
                     ]
 
@@ -53,21 +58,21 @@ view model =
               else
                 Watchlist.view model False
             ]
-        , Modals.viewBanner model.banner
+        , Modals.viewBanner t model.banner
         , case mStock of
             Just stock ->
-                Modals.viewTicketModal stock model.ticket wide
+                Modals.viewTicketModal t stock model.ticket wide
 
             Nothing ->
                 text ""
-        , Modals.viewAuthModal model.authModal
-        , Modals.viewProfileModal model.authUser model.profileModal
-        , Modals.viewOrdersModal model
+        , Modals.viewAuthModal t model.authModal
+        , Modals.viewProfileModal t model.authUser model.profileModal
+        , Modals.viewOrdersModal t model
         ]
 
 
-viewTopBar : Model -> Bool -> Html Msg
-viewTopBar model showMobileDetail =
+viewTopBar : Translations -> Model -> Bool -> Html Msg
+viewTopBar t model showMobileDetail =
     let
         themeIcon =
             case model.themeMode of
@@ -89,7 +94,7 @@ viewTopBar model showMobileDetail =
                     , onClick CloseMobileDetail
                     ]
                     [ span [ class "icon icon-back" ] []
-                    , span [] [ text "Back" ]
+                    , span [] [ text t.back ]
                     ]
 
               else
@@ -100,42 +105,55 @@ viewTopBar model showMobileDetail =
                         model.selectedCode
 
                      else
-                        "Stocks"
+                        t.appTitle
                     )
                 ]
             ]
         , div [ class "page-header-right" ]
             [ if showMobileDetail then
-                MarketStrip.runningToggle model.marketControllable model.running
+                MarketStrip.runningToggle t model.marketControllable model.running
 
               else
                 text ""
             , button
                 [ type_ "button"
                 , class "header-chip tabular"
-                , attribute "aria-label" "Saved orders"
+                , attribute "aria-label" t.savedOrders
                 , onClick ToggleOrdersModal
                 ]
                 [ span [ class "icon icon-receipt" ] []
-                , span [] [ text ("Orders (" ++ String.fromInt (List.length model.orders) ++ ")") ]
+                , span [] [ text (t.ordersCount (List.length model.orders)) ]
                 ]
             , button
                 [ type_ "button"
                 , class "header-chip"
-                , title ("Theme: " ++ Stock.themeLabel model.themeMode)
-                , attribute "aria-label" ("Switch theme (" ++ Stock.themeLabel model.themeMode ++ ")")
+                , title (t.themeTitle model.themeMode)
+                , attribute "aria-label" (t.switchTheme model.themeMode)
                 , onClick CycleTheme
                 ]
                 [ span [ class ("icon " ++ themeIcon) ] []
-                , span [ class "hide-xs" ] [ text (Stock.themeLabel model.themeMode) ]
+                , span [ class "hide-xs" ] [ text (t.themeName model.themeMode) ]
                 ]
+            , if showMobileDetail then
+                text ""
+
+              else
+                button
+                    [ type_ "button"
+                    , class "header-chip tabular"
+                    , title t.switchLanguage
+                    , attribute "aria-label" t.switchLanguage
+                    , attribute "data-language" (Language.languageId model.language)
+                    , onClick ToggleLanguage
+                    ]
+                    [ text t.languageCode ]
             , case model.authUser of
                 Just user ->
                     div [ class "auth-bar" ]
                         [ button
                             [ type_ "button"
                             , class "auth-user-pill"
-                            , attribute "aria-label" "Account settings"
+                            , attribute "aria-label" t.accountSettings
                             , onClick OpenProfileModal
                             ]
                             [ span [ class "icon icon-user" ] []
@@ -146,7 +164,7 @@ viewTopBar model showMobileDetail =
                             , class "header-chip"
                             , onClick LogoutClicked
                             ]
-                            [ text "Log out" ]
+                            [ text t.logOut ]
                         ]
 
                 Nothing ->
@@ -156,13 +174,13 @@ viewTopBar model showMobileDetail =
                             , class "header-chip"
                             , onClick (OpenAuthModal ModeSignIn)
                             ]
-                            [ text "Sign in" ]
+                            [ text t.signIn ]
                         , button
                             [ type_ "button"
                             , class "header-chip is-accent"
                             , onClick (OpenAuthModal ModeSignUp)
                             ]
-                            [ text "Sign up" ]
+                            [ text t.signUp ]
                         ]
             ]
         ]

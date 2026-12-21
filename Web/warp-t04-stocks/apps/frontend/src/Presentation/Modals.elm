@@ -8,6 +8,7 @@ import Html exposing (Html, button, div, form, input, label, span, text)
 import Html.Attributes exposing (attribute, class, disabled, placeholder, style, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit, stopPropagationOn)
 import Json.Decode as Decode
+import Presentation.Translations exposing (Translations)
 
 
 stopClick : Html.Attribute Msg
@@ -15,8 +16,8 @@ stopClick =
     stopPropagationOn "click" (Decode.succeed ( CommandFinished (Ok ()), True ))
 
 
-viewBanner : BannerState -> Html Msg
-viewBanner banner =
+viewBanner : Translations -> BannerState -> Html Msg
+viewBanner t banner =
     div
         [ class
             (if banner.visible then
@@ -39,22 +40,26 @@ viewBanner banner =
             ]
             [ span [ class "icon icon-check" ] [] ]
         , div [ class "toast-body" ]
-            [ div [ class "toast-title" ] [ text banner.title ]
-            , div [ class "toast-detail tabular" ] [ text banner.detail ]
+            [ div [ class "toast-title" ] [ text (t.orderPlaced banner.side) ]
+            , div [ class "toast-detail tabular" ]
+                [ text
+                    (t.orderPlacedDetail
+                        (Format.grouped 0 (toFloat banner.quantity))
+                        banner.code
+                        (Format.price banner.tick banner.limitPrice)
+                    )
+                ]
             ]
         ]
 
 
-viewTicketModal : Stock -> TicketState -> Bool -> Html Msg
-viewTicketModal stock ticket wide =
+viewTicketModal : Translations -> Stock -> TicketState -> Bool -> Html Msg
+viewTicketModal t stock ticket wide =
     if not ticket.open then
         text ""
 
     else
         let
-            verb =
-                Ticket.sideVerb ticket.side
-
             cost =
                 Ticket.estimatedCost ticket
 
@@ -101,28 +106,28 @@ viewTicketModal stock ticket wide =
                 , stopClick
                 ]
                 [ div [ class "ticket-head" ]
-                    [ span [ class "ticket-title" ] [ text (verb ++ " " ++ stock.code) ]
-                    , span [ class "ticket-sub tabular" ] [ text "simulated · saved in SQLite" ]
+                    [ span [ class "ticket-title" ] [ text (t.ticketTitle ticket.side stock.code) ]
+                    , span [ class "ticket-sub tabular" ] [ text t.ticketNote ]
                     ]
                 , div [ class "segmented" ]
-                    [ sideTab ticket.side Buy "Buy"
-                    , sideTab ticket.side Sell "Sell"
+                    [ sideTab ticket.side Buy (t.sideVerb Buy)
+                    , sideTab ticket.side Sell (t.sideVerb Sell)
                     ]
                 , div [ class "ticket-group" ]
                     [ div [ class "ticket-group-head" ]
-                        [ span [ class "ticket-label" ] [ text "Limit price" ]
+                        [ span [ class "ticket-label" ] [ text t.limitPrice ]
                         , button
                             [ type_ "button"
                             , class "ticket-link tabular"
                             , onClick UseLastPrice
                             ]
-                            [ text ("use last " ++ Format.price stock.tick stock.quote.last) ]
+                            [ text (t.useLastPrice (Format.price stock.tick stock.quote.last)) ]
                         ]
                     , div [ class "stepper-row" ]
                         [ button
                             [ type_ "button"
                             , class "stepper-btn"
-                            , attribute "aria-label" "Lower the price"
+                            , attribute "aria-label" t.lowerPrice
                             , onClick (NudgeTicketLimit -1)
                             ]
                             [ span [ class "icon icon-minus" ] [] ]
@@ -131,7 +136,7 @@ viewTicketModal stock ticket wide =
                         , button
                             [ type_ "button"
                             , class "stepper-btn"
-                            , attribute "aria-label" "Raise the price"
+                            , attribute "aria-label" t.raisePrice
                             , onClick (NudgeTicketLimit 1)
                             ]
                             [ span [ class "icon icon-plus" ] [] ]
@@ -139,9 +144,9 @@ viewTicketModal stock ticket wide =
                     ]
                 , div [ class "ticket-group" ]
                     [ div [ class "ticket-group-head" ]
-                        [ span [ class "ticket-label" ] [ text "Quantity" ]
+                        [ span [ class "ticket-label" ] [ text t.quantity ]
                         , span [ class "ticket-sub tabular" ]
-                            [ text (Format.grouped 0 (toFloat ticket.quantity) ++ " sh") ]
+                            [ text (t.shares (Format.grouped 0 (toFloat ticket.quantity))) ]
                         ]
                     , div [ class "qty-chips" ]
                         (List.map (qtyChip ticket.quantity) Ticket.quantities)
@@ -149,16 +154,7 @@ viewTicketModal stock ticket wide =
                 , div [ class "ticket-estimate" ]
                     [ div [ class "ticket-group-head" ]
                         [ span [ class "ticket-label" ]
-                            [ text
-                                ("Estimated "
-                                    ++ (if ticket.side == Buy then
-                                            "cost"
-
-                                        else
-                                            "proceeds"
-                                       )
-                                )
-                            ]
+                            [ text (t.estimatedAmount ticket.side) ]
                         , span [ class "ticket-cost tabular" ] [ text (Format.grouped 2 cost) ]
                         ]
                     , div [ class "power-track" ]
@@ -170,16 +166,15 @@ viewTicketModal stock ticket wide =
                         ]
                     , div [ class "ticket-sub tabular" ]
                         [ text
-                            (Format.fixed 1 powerPct
-                                ++ "% of "
-                                ++ Format.grouped 0 Ticket.buyingPower
-                                ++ " buying power"
+                            (t.buyingPowerUsage
+                                (Format.fixed 1 powerPct)
+                                (Format.grouped 0 Ticket.buyingPower)
                             )
                         ]
                     ]
                 , case ticket.error of
                     Just err ->
-                        div [ class "form-error" ] [ text err ]
+                        div [ class "form-error" ] [ text (t.failure err) ]
 
                     Nothing ->
                         text ""
@@ -203,13 +198,13 @@ viewTicketModal stock ticket wide =
                                         "review-title tone-down"
                                     )
                                 ]
-                                [ text (verb ++ " " ++ Format.grouped 0 (toFloat ticket.quantity) ++ " " ++ stock.code) ]
-                            , span [ class "review-tag tabular" ] [ text "LIMIT · DAY" ]
+                                [ text (t.reviewTitle ticket.side (Format.grouped 0 (toFloat ticket.quantity)) stock.code) ]
+                            , span [ class "review-tag tabular" ] [ text t.reviewTag ]
                             ]
                         , div [ class "review-lines" ]
-                            [ reviewLine "Limit" (Format.price stock.tick ticket.limitPrice) False
-                            , reviewLine "Fees (est.)" (Format.grouped 2 fee) False
-                            , reviewLine "Total" (Format.grouped 2 total) True
+                            [ reviewLine t.reviewLimit (Format.price stock.tick ticket.limitPrice) False
+                            , reviewLine t.reviewFees (Format.grouped 2 fee) False
+                            , reviewLine t.reviewTotal (Format.grouped 2 total) True
                             ]
                         , div [ class "review-actions" ]
                             [ button
@@ -218,7 +213,7 @@ viewTicketModal stock ticket wide =
                                 , disabled ticket.submitting
                                 , onClick (SetTicketReview False)
                                 ]
-                                [ text "Edit" ]
+                                [ text t.edit ]
                             , button
                                 [ type_ "button"
                                 , class "btn btn-primary btn-grow"
@@ -227,10 +222,10 @@ viewTicketModal stock ticket wide =
                                 ]
                                 [ text
                                     (if ticket.submitting then
-                                        "Placing..."
+                                        t.placing
 
                                      else
-                                        "Place " ++ String.toLower verb ++ " order"
+                                        t.placeOrder ticket.side
                                     )
                                 ]
                             ]
@@ -242,7 +237,7 @@ viewTicketModal stock ticket wide =
                         , class "btn btn-primary btn-full"
                         , onClick (SetTicketReview True)
                         ]
-                        [ text ("Review " ++ String.toLower verb) ]
+                        [ text (t.reviewOrder ticket.side) ]
                 ]
             ]
 
@@ -304,8 +299,8 @@ reviewLine lbl val isStrong =
         ]
 
 
-viewAuthModal : AuthModalState -> Html Msg
-viewAuthModal auth =
+viewAuthModal : Translations -> AuthModalState -> Html Msg
+viewAuthModal t auth =
     if not auth.open then
         text ""
 
@@ -324,16 +319,16 @@ viewAuthModal auth =
                     [ span [ class "ticket-title" ]
                         [ text
                             (if isSignUp then
-                                "Create account"
+                                t.createAccount
 
                              else
-                                "Sign in"
+                                t.signIn
                             )
                         ]
                     , button
                         [ type_ "button"
                         , class "icon-pill"
-                        , attribute "aria-label" "Close"
+                        , attribute "aria-label" t.close
                         , onClick CloseAuthModal
                         ]
                         [ span [ class "icon icon-close" ] [] ]
@@ -350,7 +345,7 @@ viewAuthModal auth =
                             )
                         , onClick (SetAuthMode ModeSignIn)
                         ]
-                        [ text "Sign in" ]
+                        [ text t.signIn ]
                     , button
                         [ type_ "button"
                         , class
@@ -362,15 +357,15 @@ viewAuthModal auth =
                             )
                         , onClick (SetAuthMode ModeSignUp)
                         ]
-                        [ text "Sign up" ]
+                        [ text t.signUp ]
                     ]
                 , if isSignUp then
                     div [ class "form-field" ]
-                        [ label [ class "ticket-label" ] [ text "Full name" ]
+                        [ label [ class "ticket-label" ] [ text t.fullName ]
                         , input
                             [ type_ "text"
                             , class "text-input"
-                            , placeholder "Alex Kim"
+                            , placeholder t.fullNamePlaceholder
                             , value auth.name
                             , onInput SetAuthName
                             ]
@@ -380,7 +375,7 @@ viewAuthModal auth =
                   else
                     text ""
                 , div [ class "form-field" ]
-                    [ label [ class "ticket-label" ] [ text "Email" ]
+                    [ label [ class "ticket-label" ] [ text t.email ]
                     , input
                         [ type_ "email"
                         , class "text-input"
@@ -391,11 +386,11 @@ viewAuthModal auth =
                         []
                     ]
                 , div [ class "form-field" ]
-                    [ label [ class "ticket-label" ] [ text "Password" ]
+                    [ label [ class "ticket-label" ] [ text t.password ]
                     , input
                         [ type_ "password"
                         , class "text-input"
-                        , placeholder "At least 6 characters"
+                        , placeholder t.passwordPlaceholder
                         , value auth.password
                         , onInput SetAuthPassword
                         ]
@@ -403,7 +398,7 @@ viewAuthModal auth =
                     ]
                 , case auth.error of
                     Just err ->
-                        div [ class "form-error" ] [ text err ]
+                        div [ class "form-error" ] [ text (t.failure err) ]
 
                     Nothing ->
                         text ""
@@ -414,21 +409,21 @@ viewAuthModal auth =
                     ]
                     [ text
                         (if auth.submitting then
-                            "Submitting..."
+                            t.submitting
 
                          else if isSignUp then
-                            "Create account"
+                            t.createAccount
 
                          else
-                            "Sign in"
+                            t.signIn
                         )
                     ]
                 ]
             ]
 
 
-viewOrdersModal : Model -> Html Msg
-viewOrdersModal model =
+viewOrdersModal : Translations -> Model -> Html Msg
+viewOrdersModal t model =
     if not model.ordersOpen then
         text ""
 
@@ -437,7 +432,7 @@ viewOrdersModal model =
             [ div [ class "modal-card orders-card", stopClick ]
                 [ div [ class "ticket-head" ]
                     [ div []
-                        [ div [ class "ticket-title" ] [ text "Saved orders" ]
+                        [ div [ class "ticket-title" ] [ text t.savedOrders ]
                         , div [ class "ticket-sub" ]
                             [ text
                                 (case model.authUser of
@@ -445,32 +440,32 @@ viewOrdersModal model =
                                         u.name ++ " (" ++ u.email ++ ") · SQLite"
 
                                     Nothing ->
-                                        "Guest session · SQLite"
+                                        t.guestSession ++ " · SQLite"
                                 )
                             ]
                         ]
                     , button
                         [ type_ "button"
                         , class "icon-pill"
-                        , attribute "aria-label" "Close orders"
+                        , attribute "aria-label" t.closeOrders
                         , onClick CloseOrdersModal
                         ]
                         [ span [ class "icon icon-close" ] [] ]
                     ]
                 , if model.ordersLoading then
-                    div [ class "watchlist-empty" ] [ text "Loading saved orders..." ]
+                    div [ class "watchlist-empty" ] [ text t.loadingOrders ]
 
                   else if List.isEmpty model.orders then
-                    div [ class "watchlist-empty" ] [ text "No simulated orders saved yet." ]
+                    div [ class "watchlist-empty" ] [ text t.noOrders ]
 
                   else
-                    div [ class "orders-list" ] (List.map viewOrderRow model.orders)
+                    div [ class "orders-list" ] (List.map (viewOrderRow t) model.orders)
                 ]
             ]
 
 
-viewOrderRow : SavedOrder -> Html Msg
-viewOrderRow ord =
+viewOrderRow : Translations -> SavedOrder -> Html Msg
+viewOrderRow t ord =
     let
         isBuy =
             ord.side == "buy"
@@ -484,21 +479,21 @@ viewOrderRow ord =
     in
     div [ class "saved-order-row tabular" ]
         [ div [ class "saved-order-top" ]
-            [ span [ class sideClass ] [ text (String.toUpper ord.side) ]
+            [ span [ class sideClass ] [ text (t.orderSideTag ord.side) ]
             , span [ class "saved-order-code" ] [ text ord.code ]
             , span [ class "saved-order-qty" ]
                 [ text (Format.grouped 0 (toFloat ord.quantity) ++ " @ " ++ Format.fixed 2 ord.limitPrice) ]
             , span [ class "saved-order-total" ] [ text (Format.grouped 2 ord.totalAmount) ]
             ]
         , div [ class "saved-order-meta" ]
-            [ span [ class "tone-faint" ] [ text ("Fee " ++ Format.grouped 2 ord.fee ++ " · " ++ ord.status) ]
+            [ span [ class "tone-faint" ] [ text (t.feeAndStatus (Format.grouped 2 ord.fee) ord.status) ]
             , span [ class "tone-faint" ] [ text (String.left 19 (String.replace "T" " " ord.createdAt)) ]
             ]
         ]
 
 
-viewProfileModal : Maybe AuthUser -> ProfileModalState -> Html Msg
-viewProfileModal mUser profile =
+viewProfileModal : Translations -> Maybe AuthUser -> ProfileModalState -> Html Msg
+viewProfileModal t mUser profile =
     case ( mUser, profile.open ) of
         ( Just user, True ) ->
             div [ class "modal-backdrop", onClick CloseProfileModal ]
@@ -509,19 +504,19 @@ viewProfileModal mUser profile =
                     ]
                     [ div [ class "ticket-head" ]
                         [ div []
-                            [ div [ class "ticket-title" ] [ text "Account" ]
+                            [ div [ class "ticket-title" ] [ text t.account ]
                             , div [ class "ticket-sub" ] [ text user.email ]
                             ]
                         , button
                             [ type_ "button"
                             , class "icon-pill"
-                            , attribute "aria-label" "Close account"
+                            , attribute "aria-label" t.closeAccount
                             , onClick CloseProfileModal
                             ]
                             [ span [ class "icon icon-close" ] [] ]
                         ]
                     , div [ class "form-field" ]
-                        [ label [ class "ticket-label" ] [ text "Display name" ]
+                        [ label [ class "ticket-label" ] [ text t.displayName ]
                         , input
                             [ type_ "text"
                             , class "text-input"
@@ -532,7 +527,7 @@ viewProfileModal mUser profile =
                         ]
                     , case profile.error of
                         Just err ->
-                            div [ class "form-error" ] [ text err ]
+                            div [ class "form-error" ] [ text (t.failure err) ]
 
                         Nothing ->
                             text ""
@@ -543,17 +538,17 @@ viewProfileModal mUser profile =
                         ]
                         [ text
                             (if profile.submitting then
-                                "Saving..."
+                                t.saving
 
                              else
-                                "Save changes"
+                                t.saveChanges
                             )
                         ]
                     , div [ class "profile-danger-zone" ]
                         [ if profile.confirmDelete then
                             div [ class "review-box is-down" ]
-                                [ div [ class "review-title tone-down" ] [ text "Delete account permanently?" ]
-                                , div [ class "ticket-sub" ] [ text "Your credentials and active session will be removed." ]
+                                [ div [ class "review-title tone-down" ] [ text t.deleteConfirmTitle ]
+                                , div [ class "ticket-sub" ] [ text t.deleteConfirmDetail ]
                                 , div [ class "review-actions" ]
                                     [ button
                                         [ type_ "button"
@@ -561,14 +556,14 @@ viewProfileModal mUser profile =
                                         , disabled profile.submitting
                                         , onClick CancelDeleteAccount
                                         ]
-                                        [ text "Cancel" ]
+                                        [ text t.cancel ]
                                     , button
                                         [ type_ "button"
                                         , class "btn btn-danger btn-grow"
                                         , disabled profile.submitting
                                         , onClick ConfirmDeleteAccount
                                         ]
-                                        [ text "Delete permanently" ]
+                                        [ text t.deletePermanently ]
                                     ]
                                 ]
 
@@ -579,7 +574,7 @@ viewProfileModal mUser profile =
                                 , disabled profile.submitting
                                 , onClick RequestDeleteAccount
                                 ]
-                                [ text "Delete account" ]
+                                [ text t.deleteAccount ]
                         ]
                     ]
                 ]

@@ -12,6 +12,7 @@ port module Infrastructure.Ports exposing
     , syncCanvasFocus
     , syncCanvasPeriod
     , syncCanvasTheme
+    , syncLanguage
     )
 
 import Json.Decode as Decode
@@ -21,6 +22,9 @@ port connectMarketStream : String -> Cmd msg
 
 
 port syncCanvasTheme : String -> Cmd msg
+
+
+port syncLanguage : String -> Cmd msg
 
 
 port syncCanvasFocus : String -> Cmd msg

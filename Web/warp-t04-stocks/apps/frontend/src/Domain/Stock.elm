@@ -26,12 +26,9 @@ module Domain.Stock exposing
     , netTotalFlow
     , nextThemeMode
     , periodId
-    , periodLabel
     , quoteChange
     , quotePercent
-    , sectorLabel
     , themeId
-    , themeLabel
     , totalIssues
     )
 
@@ -80,25 +77,6 @@ periodId period =
             "1D"
 
 
-periodLabel : ChartPeriod -> String
-periodLabel period =
-    case period of
-        Intraday ->
-            "Intraday"
-
-        Minute1 ->
-            "1m"
-
-        Minute5 ->
-            "5m"
-
-        Minute15 ->
-            "15m"
-
-        Daily1D ->
-            "1D"
-
-
 type ThemeMode
     = ThemeSystem
     | ThemeLight
@@ -116,19 +94,6 @@ themeId mode =
 
         ThemeDark ->
             "dark"
-
-
-themeLabel : ThemeMode -> String
-themeLabel mode =
-    case mode of
-        ThemeSystem ->
-            "Auto"
-
-        ThemeLight ->
-            "Light"
-
-        ThemeDark ->
-            "Dark"
 
 
 nextThemeMode : ThemeMode -> ThemeMode
@@ -272,31 +237,6 @@ quoteChange q =
 quotePercent : Quote -> Float
 quotePercent q =
     Format.percent q.last q.prevClose
-
-
-sectorLabel : String -> String
-sectorLabel sid =
-    case sid of
-        "tech" ->
-            "Technology"
-
-        "health" ->
-            "Health"
-
-        "finance" ->
-            "Finance"
-
-        "consumer" ->
-            "Consumer"
-
-        "industry" ->
-            "Industrials"
-
-        "energy" ->
-            "Energy"
-
-        _ ->
-            sid
 
 
 cumulativeTotals : List BookLevel -> List Int

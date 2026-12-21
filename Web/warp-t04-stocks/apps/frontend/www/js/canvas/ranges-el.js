@@ -1,3 +1,4 @@
+import { labelsFor } from './labels.js';
 import { formatPrice } from './math.js';
 import { markDirty, registerCanvas, unregisterCanvas } from './scheduler.js';
 import { attachRanges, detachRanges, marketStore } from '../market-stream.js';
@@ -76,6 +77,7 @@ class StockRangesElement extends HTMLElement {
     const { width, height } = this.ensureSize();
     const cx = this.cx;
     const theme = marketStore.theme;
+    const labels = labelsFor(marketStore.language);
     const q = stock.q;
     const days = stock.days;
 
@@ -114,7 +116,7 @@ class StockRangesElement extends HTMLElement {
 
       cx.fillStyle = theme.muted;
       cx.textAlign = 'left';
-      cx.fillText(`${row.n}d`, 0, y);
+      cx.fillText(labels.horizon(row.n), 0, y);
 
       cx.strokeStyle = theme.border;
       cx.lineWidth = 3;
@@ -161,7 +163,7 @@ class StockRangesElement extends HTMLElement {
     cx.fillStyle = theme.accent;
     cx.textAlign = 'center';
     const labelX = Math.max(left + 30, Math.min(width - 40, X(q.last)));
-    cx.fillText(`last ${formatPrice(q.last, stock.tick)}`, labelX, bottom + 8);
+    cx.fillText(`${labels.last} ${formatPrice(q.last, stock.tick)}`, labelX, bottom + 8);
 
     return false;
   }

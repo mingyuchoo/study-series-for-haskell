@@ -11,6 +11,7 @@ import Html.Events exposing (onClick)
 import Html.Keyed as Keyed
 import Html.Lazy as Lazy
 import Presentation.MarketStrip as MarketStrip
+import Presentation.Translations as Translations exposing (Translations)
 
 
 view : Model -> Bool -> Html Msg
@@ -21,9 +22,12 @@ view model wide =
 
         rows =
             List.filterMap (\c -> Dict.get c model.stocks) model.visibleOrder
+
+        t =
+            Translations.forLanguage model.language
     in
     div [ class "watchlist-pane" ]
-        [ MarketStrip.view
+        [ MarketStrip.view t
             model.composite
             model.sessionNo
             model.clock
@@ -33,10 +37,10 @@ view model wide =
             model.breadth
             model.sectors
         , div [ class "filter-bar" ]
-            [ viewSegmentedFilter model.filter totalCount model.gainersCount model.losersCount ]
+            [ viewSegmentedFilter t model.filter totalCount model.gainersCount model.losersCount ]
         , div [ class "watchlist-scroll" ]
             [ if List.isEmpty rows then
-                div [ class "watchlist-empty" ] [ text "Nothing here right now" ]
+                div [ class "watchlist-empty" ] [ text t.nothingHere ]
 
               else
                 Keyed.node "div"
@@ -55,26 +59,25 @@ view model wide =
                     )
             , div [ class "watchlist-footer tabular" ]
                 [ text
-                    ("Simulated, fictional companies · tick 50 ms · "
-                        ++ Format.fixed 2 model.telemetry.ms
-                        ++ " ms/tick · "
-                        ++ String.fromInt model.telemetry.updates
-                        ++ " quotes/s · "
-                        ++ String.fromInt model.telemetry.fps
-                        ++ " FPS"
+                    (t.watchlistFooter
+                        (t.telemetry
+                            (Format.fixed 2 model.telemetry.ms)
+                            model.telemetry.updates
+                            model.telemetry.fps
+                        )
                     )
                 ]
             ]
         ]
 
 
-viewSegmentedFilter : WatchlistFilter -> Int -> Int -> Int -> Html Msg
-viewSegmentedFilter activeFilter totalCount upCount downCount =
+viewSegmentedFilter : Translations -> WatchlistFilter -> Int -> Int -> Int -> Html Msg
+viewSegmentedFilter t activeFilter totalCount upCount downCount =
     div [ class "segmented segmented-sm", attribute "role" "tablist" ]
-        [ filterButton activeFilter FilterAll ("All " ++ String.fromInt totalCount)
-        , filterButton activeFilter FilterGainers ("Gainers " ++ String.fromInt upCount)
-        , filterButton activeFilter FilterLosers ("Losers " ++ String.fromInt downCount)
-        , filterButton activeFilter FilterActive "Active"
+        [ filterButton activeFilter FilterAll (t.filterAll totalCount)
+        , filterButton activeFilter FilterGainers (t.filterGainers upCount)
+        , filterButton activeFilter FilterLosers (t.filterLosers downCount)
+        , filterButton activeFilter FilterActive t.filterActive
         ]
 
 

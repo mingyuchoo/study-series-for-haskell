@@ -1,3 +1,4 @@
+import { normalizeLanguage } from './canvas/labels.js';
 import { BLOCK, readThemeColors } from './canvas/math.js';
 import { ensureTick, getFps, markAllDirty, markDirty, setFrameFlushCallback } from './canvas/scheduler.js';
 
@@ -21,6 +22,7 @@ export const marketStore = {
   trades: [],
   flow: { buy: [0, 0, 0, 0], sell: [0, 0, 0, 0] },
   theme: readThemeColors(),
+  language: 'en',
   historyLoaded: new Set(),
   dayBoundsByCode: new Map(),
 };
@@ -86,6 +88,11 @@ export function detachRanges(el) {
 
 export function refreshThemeColors() {
   marketStore.theme = readThemeColors();
+  markAllDirty();
+}
+
+export function setCanvasLanguage(language) {
+  marketStore.language = normalizeLanguage(language);
   markAllDirty();
 }
 

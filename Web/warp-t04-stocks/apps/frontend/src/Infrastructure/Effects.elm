@@ -7,6 +7,7 @@ module Infrastructure.Effects exposing
     )
 
 import Application.Stocks as Stocks exposing (Effect(..), MarketFramePayload, MarketInitPayload, Msg)
+import Domain.Language as Language
 import Domain.Stock as Stock
     exposing
         ( BookLevel
@@ -36,6 +37,9 @@ perform effect =
 
         SyncCanvasTheme themeMode ->
             Ports.syncCanvasTheme (Stock.themeId themeMode)
+
+        SyncLanguage language ->
+            Ports.syncLanguage (Language.languageId language)
 
         SyncCanvasFocus code ->
             Ports.syncCanvasFocus code

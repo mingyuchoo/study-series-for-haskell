@@ -1,7 +1,9 @@
 module StocksAppTest exposing (suite)
 
 import Application.Stocks as Stocks exposing (AuthFormMode(..), Effect(..), Msg(..))
+import Domain.Failure exposing (Failure(..))
 import Domain.Filter exposing (WatchlistFilter(..))
+import Domain.Language exposing (Language(..))
 import Domain.Stock as Stock exposing (ChartPeriod(..), ThemeMode(..))
 import Domain.Ticket exposing (Side(..))
 import Expect
@@ -10,7 +12,7 @@ import Test exposing (Test, describe, test)
 
 bootModel : Stocks.Model
 bootModel =
-    Stocks.initial { viewportWidth = 1440, themePref = "system" }
+    Stocks.initial { viewportWidth = 1440, themePref = "system", languagePref = "en" }
         |> Tuple.first
 
 
@@ -39,14 +41,55 @@ marketOwnedBy owner =
 suite : Test
 suite =
     describe "Application.Stocks update"
-        [ test "initial emits stream connect, theme sync, user fetch, and orders fetch" <|
+        [ test "initial emits stream connect, theme sync, language sync, user fetch, and orders fetch" <|
             \_ ->
                 let
                     ( model, effects ) =
-                        Stocks.initial { viewportWidth = 1440, themePref = "dark" }
+                        Stocks.initial { viewportWidth = 1440, themePref = "dark", languagePref = "ko" }
                 in
-                ( model.themeMode, List.length effects )
-                    |> Expect.equal ( ThemeDark, 4 )
+                ( model.themeMode, model.language, effects )
+                    |> Expect.equal
+                        ( ThemeDark
+                        , Korean
+                        , [ ConnectMarketStream "ORBX"
+                          , SyncCanvasTheme ThemeDark
+                          , SyncLanguage Korean
+                          , FetchCurrentUser
+                          , FetchOrders
+                          ]
+                        )
+        , test "toggles language English -> Korean -> English and syncs each change" <|
+            \_ ->
+                let
+                    ( m1, e1 ) =
+                        Stocks.update ToggleLanguage bootModel
+
+                    ( m2, e2 ) =
+                        Stocks.update ToggleLanguage m1
+                in
+                ( ( bootModel.language, m1.language, m2.language ), e1, e2 )
+                    |> Expect.equal
+                        ( ( English, Korean, English )
+                        , [ SyncLanguage Korean ]
+                        , [ SyncLanguage English ]
+                        )
+        , test "rejects an empty display name with a typed failure" <|
+            \_ ->
+                let
+                    ( authed, _ ) =
+                        Stocks.update (AuthCompleted (Ok { id = 7, name = "Ada", email = "ada@example.com" })) bootModel
+
+                    ( opened, _ ) =
+                        Stocks.update OpenProfileModal authed
+
+                    ( blanked, _ ) =
+                        Stocks.update (SetProfileName "   ") opened
+
+                    ( rejected, effects ) =
+                        Stocks.update SubmitProfileUpdate blanked
+                in
+                ( rejected.profileModal.error, effects )
+                    |> Expect.equal ( Just DisplayNameMissing, [] )
         , test "cycles theme System -> Light -> Dark -> System" <|
             \_ ->
                 let
@@ -147,7 +190,7 @@ suite =
             \_ ->
                 let
                     narrow =
-                        Stocks.initial { viewportWidth = 390, themePref = "system" } |> Tuple.first
+                        Stocks.initial { viewportWidth = 390, themePref = "system", languagePref = "en" } |> Tuple.first
 
                     ( m1, _ ) =
                         Stocks.update (SelectFilter FilterGainers) narrow
