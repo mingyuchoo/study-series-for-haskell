@@ -62,7 +62,7 @@ main = do
       withTerminal binary left right config Nothing $ \terminal -> void (key terminal mode) >> quit terminal
     savedSettings binary externalLeft externalRight (base </> "saved-config") editor editFile
     tabRendering binary base right config
-  putStrLn "PTY keybindings passed: legacy config, navigation, viewer, search, file operations, saved editor/language/theme, all eight themes, modal quit, themed tab rendering"
+  putStrLn "PTY keybindings passed: legacy config, navigation, viewer, search, file operations, saved editor/language/theme, all themes, modal quit, themed tab rendering"
 
 navigation :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
 navigation binary left right config = withTerminal binary left right config Nothing $ \terminal -> do
@@ -138,9 +138,9 @@ languageModes binary left right config = forM_ modes $ \(mode, english) ->
 
 themes :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
 themes binary left right config = withTerminal binary left right config Nothing $ \terminal -> do
-  forM_ (zip [1 :: Int ..] ["Light", "Dark", "Monokai", "Solarized Light", "Solarized Dark", "Tomorrow Night Blue", "Gruvbox Dark", "Gruvbox Light"]) $ \(number, theme) -> do
+  forM_ (zip [1 :: Int ..] ["Light", "Dark", "Monokai", "Solarized Light", "Solarized Dark", "Tomorrow Night Blue", "Gruvbox Dark", "Gruvbox Light", "Campbell", "Dracula", "GNOME", "High Contrast", "Horizon", "Nord", "Tango", "VS Code", "Xterm"]) $ \(number, theme) -> do
     expect terminal "\ESCOR" "테마 선택"
-    expect terminal (show number) ("미리보기: " ++ theme)
+    expect terminal (selectTheme number) ("미리보기: " ++ theme)
     expect terminal "\r" theme
   void (key terminal "Ndraft")
   expect terminal "\ESCOR" "테마 선택"
@@ -176,6 +176,10 @@ savedSettings binary left right config editor editFile = do
     assert ("editor: null" `isInfixOf` reset) "Editor reset was not saved"
     quit terminal
 
+-- Number keys cover only the first nine themes, so move down from the top.
+selectTheme :: Int -> String
+selectTheme number = "\ESC<" ++ replicate (number - 1) '\SO'
+
 tabRendering :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
 tabRendering binary base right config = do
   let left = base </> "tab-left"
@@ -185,9 +189,9 @@ tabRendering binary base right config = do
     output <- key terminal "\SOv"
     assert (encode "stack build" `Bytes.isInfixOf` output) "Viewer did not show the Makefile"
     assert (not (Bytes.elem 9 output)) "Viewer emitted a raw terminal tab"
-    forM_ [1 .. 8 :: Int] $ \number -> do
+    forM_ [1 .. 17 :: Int] $ \number -> do
       void (key terminal "\ESCOR")
-      void (key terminal (show number))
+      void (key terminal (selectTheme number))
       redraw <- key terminal "\r"
       assert (not (Bytes.elem 9 redraw)) "Theme redraw emitted a raw terminal tab"
     quit terminal

@@ -48,7 +48,7 @@ themePickerEvent event state = case event of
   KeyPress KEnd [] -> selectTheme (selectAt (-1))
   KeyPress (KChar '<') [MMeta] -> selectTheme (selectAt 0)
   KeyPress (KChar '>') [MMeta] -> selectTheme (selectAt (-1))
-  KeyPress (KChar digit) [] | digit >= '1' && digit <= '8' -> selectTheme (selectAt (fromEnum digit - fromEnum '1'))
+  KeyPress (KChar digit) [] | digit >= '1' && digit <= '9' -> selectTheme (selectAt (fromEnum digit - fromEnum '1'))
   _ -> continue state
   where
     selectTheme change = continue (state { stThemePicker = change <$> stThemePicker state })

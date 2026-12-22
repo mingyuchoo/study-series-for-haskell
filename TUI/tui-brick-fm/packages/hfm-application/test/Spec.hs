@@ -353,17 +353,25 @@ spec = do
         calls `shouldBe` []) [Browse, Search, Prompt Mkdir "x", EditorPrompt "nvim", ConfirmDelete, ViewFile "p" "t" 0]
 
   describe "Theme picker without file or process requests" $ do
-    it "offers all eight themes and commits only when Enter is pressed" $ do
+    it "offers every theme and commits only when Enter is pressed" $ do
       mapM_ (\theme -> do
         let ((opened, _), openCalls) = run memory (KeyPress (KFun 3) []) initial
-            ((preview, _), previewCalls) = run memory (KeyPress (KChar (toEnum (fromEnum '1' + fromEnum theme))) []) opened
+            ((first, _), _) = run memory (KeyPress KHome []) opened
+            preview = iterate (fst . fst . run memory (KeyPress KDown [])) first !! fromEnum theme
             ((applied, _), applyCalls) = run memory (KeyPress KEnter []) preview
         fmap (Vec.toList . selectionItems) (stThemePicker opened) `shouldBe` Just themes
         stTheme preview `shouldBe` Dark
         fmap snd (stThemePicker preview >>= selectedElement) `shouldBe` Just theme
         stTheme applied `shouldBe` theme
         stThemePicker applied `shouldBe` Nothing
-        openCalls ++ previewCalls ++ applyCalls `shouldBe` []) themes
+        openCalls ++ applyCalls `shouldBe` []) themes
+
+    it "previews the first nine themes with number keys" $ do
+      let ((opened, _), _) = run memory (KeyPress (KFun 3) []) initial
+      mapM_ (\(digit, theme) -> do
+        let ((preview, _), calls) = run memory (KeyPress (KChar digit) []) opened
+        fmap snd (stThemePicker preview >>= selectedElement) `shouldBe` Just theme
+        calls `shouldBe` []) (zip ['1' .. '9'] themes)
 
     it "cancels preview with Esc, C-g, or F3 while preserving the active operation" $ do
       mapM_ (\key -> do
@@ -384,14 +392,14 @@ spec = do
             ((opened, _), _) = run memory (KeyPress (KFun 3) []) st
             ((preview, _), _) = run memory (KeyPress KEnd []) opened
             ((done, _), calls) = run memory (KeyPress KEnter []) preview
-        stTheme done `shouldBe` GruvboxLight
+        stTheme done `shouldBe` Xterm
         stMode done `shouldBe` mode
         stInputCursor done `shouldBe` 2
         panelEntries (stLeft done) `shouldBe` panelEntries (stLeft st)
         panelSearch (activePanel done) `shouldBe` panelSearch (activePanel st)
         calls `shouldBe` []) [Browse, Search, Prompt Copy "a", Prompt Move "b", Prompt Mkdir "c", EditorPrompt "nvim", ConfirmDelete, ViewFile "p" "text" 1]
 
-    it "keeps theme navigation within the eight choices and supports Emacs keys" $ do
+    it "keeps theme navigation within the available choices and supports Emacs keys" $ do
       let ((opened, _), _) = run memory (KeyPress (KFun 3) []) initial
           ((first, _), _) = run memory (KeyPress KHome []) opened
           ((clamped, _), _) = run memory (KeyPress (KChar 'p') [MCtrl]) first
@@ -400,7 +408,7 @@ spec = do
           ((clampedLast, _), _) = run memory (KeyPress (KChar 'n') [MCtrl]) lastChoice
       fmap snd (stThemePicker clamped >>= selectedElement) `shouldBe` Just Light
       fmap snd (stThemePicker next >>= selectedElement) `shouldBe` Just Dark
-      fmap snd (stThemePicker clampedLast >>= selectedElement) `shouldBe` Just GruvboxLight
+      fmap snd (stThemePicker clampedLast >>= selectedElement) `shouldBe` Just Xterm
 
     it "allows language changes and the global quit prefix inside the picker" $ do
       let ((opened, _), _) = run memory (KeyPress (KFun 3) []) initial

@@ -103,6 +103,23 @@ spec = do
           rows !! (footerStart - 2) `shouldSatisfy` T.isInfixOf "LINE-59")
           [toggleLanguage st, toggleLanguage (toggleLanguage st)]) [(40, 12), (60, 10), (80, 24)]
 
+  describe "숨김 파일 전환 키 안내" $ do
+    it "좁은 터미널에서도 현재 상태와 함께 두 언어로 표시한다" $ do
+      let st = initialState "/tmp" [] "/tmp" [] defaultConfig (40, 12)
+          rendered = T.unlines . viewerRows
+      rendered st `shouldSatisfy` T.isInfixOf "숨김 파일(M-o): 숨김"
+      rendered (st { stShowHidden = True }) `shouldSatisfy` T.isInfixOf "숨김 파일(M-o): 보임"
+      rendered (toggleLanguage st) `shouldSatisfy` T.isInfixOf "Hidden files (M-o): Hidden"
+
+    it "키가 동작하지 않는 모드와 테마 선택 중에는 상태만 표시한다" $ do
+      let st = initialState "/tmp" [] "/tmp" [] defaultConfig (160, 40)
+          inactive = st { stThemePicker = Just (selection themes) }
+            : [st { stMode = mode } | mode <- [Search, Prompt Mkdir "", EditorPrompt "", ConfirmDelete]]
+      mapM_ (\state -> do
+        let rendered = T.unlines (viewerRows state)
+        rendered `shouldSatisfy` T.isInfixOf "숨김 파일: 숨김"
+        rendered `shouldNotSatisfy` T.isInfixOf "M-o") inactive
+
   describe "Semantic status presentation" $ do
     it "renders editor configuration and save failures in both languages" $ do
       let st = (initialState "/tmp" [] "/tmp" [] defaultConfig (160, 24))
@@ -224,7 +241,10 @@ spec = do
           rgbColor = V.rgbColor
           backgrounds = [rgbColor 255 255 255, rgbColor 30 30 30, rgbColor 39 40 34,
                          rgbColor 253 246 227, rgbColor 0 43 54, rgbColor 0 36 81,
-                         rgbColor 40 40 40, rgbColor 251 241 199]
+                         rgbColor 40 40 40, rgbColor 251 241 199,
+                         rgbColor 12 12 12, rgbColor 40 42 54, rgbColor 28 28 31,
+                         rgbColor 0 0 0, rgbColor 28 30 38, rgbColor 46 52 64,
+                         rgbColor 46 52 54, rgbColor 30 30 30, rgbColor 0 0 0]
       length backgrounds `shouldBe` length themes
       mapM_ (\(theme, background) -> do
         let attributes = themeAttributes theme
@@ -243,12 +263,12 @@ spec = do
         rendered `shouldSatisfy` T.isInfixOf (case language of
           Korean  -> "테마 선택"
           English -> "Select theme")
-        rendered `shouldSatisfy` T.isInfixOf "1-8"
+        rendered `shouldSatisfy` T.isInfixOf "1-9"
         effectiveTheme st `shouldBe` Monokai
         effectiveTheme (st { stThemePicker = Nothing }) `shouldBe` Dark) [Korean, English]
 
     it "renders a scrollable picker safely on small terminals" $ do
       mapM_ (\size -> do
         let st = (initialState "/tmp" [] "/tmp" [] defaultConfig size)
-                   { stThemePicker = Just (selectAt 7 (selection themes)) }
+                   { stThemePicker = Just (selectAt (-1) (selection themes)) }
         length (viewerRows st) `shouldBe` snd size) [(40, 12), (30, 8), (20, 4)]

@@ -57,7 +57,7 @@ Linux와 macOS에서는 `./scripts/run.sh run`을 사용할 수 있습니다. �
 ## 설정과 외부 도구
 
 - **언어**는 `F2`로 한국어와 영어를 전환합니다. 기본값은 한국어입니다.
-- **테마**는 `F3` 키로 메뉴를 열고, 방향키나 `1`~`8`로 미리 본 뒤 `RET`로 적용합니다. 기본값은 Dark입니다.
+- **테마**는 `F3` 키로 메뉴를 열고, 방향키나 `1`~`9`(앞의 9개 테마)로 미리 본 뒤 `RET`로 적용합니다. 기본값은 Dark입니다.
 - **편집기**는 탐색 화면에서 `F4`를 눌러 실행 파일 이름 또는 전체 경로를 입력하고 `RET`로 저장합니다. 저장된 편집기, `VISUAL`, `EDITOR`, 운영체제 기본값 순으로 선택합니다. 기본값은 Windows에서 `notepad.exe`, Linux와 macOS에서 `vi`입니다. 설정값에는 실행 파일만 입력합니다. 빈 값으로 저장하면 환경 변수와 기본값의 선택 순서를 따릅니다.
 - **셸 명령**은 `!`로 입력창을 열고 `RET`로 실행합니다. Windows에서는 PowerShell, Linux와 macOS에서는 시스템 셸을 사용합니다. 명령 종료 후 Enter를 누르면 양쪽 패널을 새로고침하고 탐색 화면으로 돌아갑니다.
 
@@ -69,7 +69,7 @@ language: ko
 theme: dark
 ```
 
-`editor`에는 `null`도 사용할 수 있습니다. 언어 값은 `ko`, `en`이고, 테마 값은 `light`, `dark`, `monokai`, `solarizedlight`, `solarizeddark`, `tomorrownightblue`, `gruvboxdark`, `gruvboxlight`입니다. 기존 `keybindings.yaml`의 `vim`이나 `vi` 값도 Emacs 키로 해석됩니다.
+`editor`에는 `null`도 사용할 수 있습니다. 언어 값은 `ko`, `en`이고, 테마 값은 `light`, `dark`, `monokai`, `solarizedlight`, `solarizeddark`, `tomorrownightblue`, `gruvboxdark`, `gruvboxlight`, `campbell`, `dracula`, `gnome`, `highcontrast`, `horizon`, `nord`, `tango`, `vscode`, `xterm`입니다. 기존 `keybindings.yaml`의 `vim`이나 `vi` 값도 Emacs 키로 해석됩니다.
 
 ## 개발과 테스트
 

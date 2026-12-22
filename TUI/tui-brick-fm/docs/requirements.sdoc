@@ -126,7 +126,7 @@ F2로 한국어와 영어를 전환한다. 메뉴, 안내와 상태 메시지가
 UID: HFM-REQ-THEME
 TITLE: 테마 미리보기와 적용
 STATEMENT: >>>
-F3 키로 테마 선택을 열고 방향키 또는 1부터 8까지의 숫자 키로 선택을 미리 본다. 메뉴는 Light, Dark, Monokai, Solarized Light, Solarized Dark, Tomorrow Night Blue, Gruvbox Dark, Gruvbox Light를 이 순서로 제공한다. RET로 테마를 확정하고 Esc, C-g 또는 F3으로 미리보기를 취소할 수 있다. 테마 선택은 기존 작업의 모드와 입력을 유지한다. 기본 테마는 Dark다.
+F3 키로 테마 선택을 열고 방향키 또는 앞의 9개 테마에 대응하는 1부터 9까지의 숫자 키로 선택을 미리 본다. 메뉴는 Light, Dark, Monokai, Solarized Light, Solarized Dark, Tomorrow Night Blue, Gruvbox Dark, Gruvbox Light, Campbell, Dracula, GNOME, High Contrast, Horizon, Nord, Tango, VS Code, Xterm을 이 순서로 제공한다. RET로 테마를 확정하고 Esc, C-g 또는 F3으로 미리보기를 취소할 수 있다. 테마 선택은 기존 작업의 모드와 입력을 유지한다. 기본 테마는 Dark다.
 <<<
 
 [REQUIREMENT]

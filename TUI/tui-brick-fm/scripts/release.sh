@@ -85,7 +85,9 @@ build_release() {
 
   cd "$ROOT_DIR"
   mkdir -p "$BUILD_BIN_DIR"
-  stack build --copy-bins --local-bin-path "$BUILD_BIN_DIR"
+  # stack warns when the --local-bin-path directory is not on PATH, so add it
+  # for this command only.
+  PATH="$BUILD_BIN_DIR:$PATH" stack build --copy-bins --local-bin-path "$BUILD_BIN_DIR"
   BUILD_DONE=1
 }
 
@@ -127,7 +129,8 @@ build_deb() {
   write_post_install_script "$post_install_script"
 
   mkdir -p "$RELEASE_DIR"
-  fpm --force \
+  rm -f -- "$package_path"
+  fpm \
     -s dir \
     -t deb \
     -n "$PACKAGE_NAME" \
@@ -164,7 +167,8 @@ build_rpm() {
   write_post_install_script "$post_install_script"
 
   mkdir -p "$RELEASE_DIR"
-  fpm --force \
+  rm -f -- "$package_path"
+  fpm \
     -s dir \
     -t rpm \
     -n "$PACKAGE_NAME" \

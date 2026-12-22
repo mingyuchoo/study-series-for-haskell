@@ -35,7 +35,7 @@ drawUI state =
 renderThemePicker :: AppState -> Selection Theme -> Widget Name
 renderThemePicker st choices = centerLayer $
   hLimit (max 1 (min 54 (fst (stTerminalSize st) - 2))) $
-  vLimit (max 1 (min 14 (snd (stTerminalSize st) - 2))) $
+  vLimit (max 1 (min (length (selectionItems choices) + 5) (snd (stTerminalSize st) - 2))) $
   withAttr (attrName "active") $
   borderWithLabel (safeTxt (translate (stLanguage st) "테마 선택")) $
   vBox
@@ -47,7 +47,7 @@ renderThemePicker st choices = centerLayer $
     entries = maybe base (`listMoveTo` base) (selectionIndex choices)
     base = list ThemeList (Vec.imap (,) (selectionItems choices)) 1
     drawTheme selected (i, theme) = withAttr (attrName selectedAttr) $
-      safeTxt (T.pack (show (i + 1)) <> " " <> marker <> themeName theme)
+      safeTxt (T.justifyRight 2 ' ' (T.pack (show (i + 1))) <> " " <> marker <> themeName theme)
       where
         selectedAttr
           | selected = "selected"
@@ -57,7 +57,7 @@ renderThemePicker st choices = centerLayer $
           | otherwise = "  "
     help
       | stKeySequence st == ControlXPrefix = translate (stLanguage st) "C-x: C-c 종료  k 닫기  C-g 명령 취소"
-      | otherwise = translate (stLanguage st) "↑/↓ C-p/n 이동  1-8 선택  RET 적용  Esc/C-g 취소"
+      | otherwise = translate (stLanguage st) "↑/↓ C-p/n 이동  1-9 선택  RET 적용  Esc/C-g 취소"
 
 renderManager :: AppState -> Widget Name
 renderManager st = vBox
@@ -150,7 +150,11 @@ renderStatusBar st = withAttr (attrName "status") $ padLeftRight 1 $ safeTxt $
       hidden
         | stShowHidden st = translate (stLanguage st) "보임"
         | otherwise = translate (stLanguage st) "숨김"
-  in T.pack (show position) <> "/" <> T.pack (show count) <> translate (stLanguage st) "  숨김 파일: " <> hidden <> "  |  " <> renderStatus (stLanguage st) (stStatus st) <> "  |  " <> themeName (stTheme st)
+      -- Show the shortcut only where it works.
+      hiddenLabel = case (stMode st, stThemePicker st) of
+        (Browse, Nothing) -> "  숨김 파일(M-o): "
+        _                 -> "  숨김 파일: "
+  in T.pack (show position) <> "/" <> T.pack (show count) <> translate (stLanguage st) hiddenLabel <> hidden <> "  |  " <> renderStatus (stLanguage st) (stStatus st) <> "  |  " <> themeName (stTheme st)
 
 renderViewer :: AppState -> FilePath -> T.Text -> Int -> Widget Name
 renderViewer st path content offset =
