@@ -151,9 +151,11 @@ handleInput :: Monad m => FileSystem m -> Processes m
 
 `Domain.PathPolicy`는 상대·절대 경로 입력 해석, 생성·이름 변경의 단일 이름 검증, 대상이 디렉터리일 때 원본 이름을 붙이는 규칙과 경로 포함 관계를 계산합니다. 실제 존재 여부, 심볼릭 링크와 canonical path는 infrastructure가 확인합니다. 덮어쓰기 방지와 자기 내부 복사·이동 방지, 재귀 작업은 OS 어댑터 책임입니다. 검사와 변경 사이의 동시 파일 시스템 변경에 대한 원자적 트랜잭션을 제공하지는 않습니다.
 
+`Infrastructure.SafeFile`은 다른 사용자가 쓰거나 준비한 디렉터리에서도 지켜야 할 규칙을 담당합니다. Linux와 macOS에서 삭제는 디렉터리 서술자를 기준으로 내려가므로 도중에 디렉터리가 링크로 바뀌어도 밖의 파일을 지우지 않습니다. 파일 복사는 대상을 배타적으로 생성하고, 복사 중인 디렉터리는 소유자만 접근할 수 있습니다. 복사본은 원본 권한을 따르되 setuid·setgid 비트는 제외합니다. 미리보기는 일반 파일만 읽습니다. 이동의 덮어쓰기 방지는 사전 검사에만 의존합니다.
+
 `Infrastructure.Ports`는 `IOException`을 `FileError`로 변환합니다. 내부 계층은 OS 예외에 의존하지 않습니다. `Main`은 설정을 읽어 `AppConfig`를 구성하고 IO 구현을 주입합니다. 설정 어댑터는 임시 파일을 완성한 뒤 교체하며 읽기·파싱 오류를 숨기지 않습니다.
 
-`Status`와 `FileError`의 표시 문구는 `Tui.I18n`이 번역합니다. 경로와 OS 오류 상세는 보존합니다. Brick 리스트는 domain의 `Selection`에서 렌더링할 때 생성합니다. 내부 상태에는 Brick 위젯을 보관하지 않습니다. `Tui.Layout`이 문자 셀 너비와 안내 행 수를 측정하고 application은 숫자 크기만 사용합니다.
+`Status`와 `FileError`의 표시 문구는 `Tui.I18n`이 번역합니다. 경로와 OS 오류 상세는 보존하되, 화면에 그릴 때 `Tui.Text`의 `safeTxt`가 제어 문자와 양방향 제어 문자를 눈에 보이는 기호로 바꿉니다. Vty는 이스케이프 시퀀스를 거르지 않으므로 외부에서 온 텍스트에 Brick의 `txt`를 직접 쓰지 않습니다. Brick 리스트는 domain의 `Selection`에서 렌더링할 때 생성합니다. 내부 상태에는 Brick 위젯을 보관하지 않습니다. `Tui.Layout`이 문자 셀 너비와 안내 행 수를 측정하고 application은 숫자 크기만 사용합니다.
 
 ## 검증과 확장
 

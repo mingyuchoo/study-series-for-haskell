@@ -7,16 +7,15 @@ module Hfm.Infrastructure.Ports
 
 import Control.Exception (IOException, try)
 
-import Data.ByteString qualified as BS
 import Data.Text qualified
 
 import Hfm.Application.Effects.Ports
 import Hfm.Application.Error
 import Hfm.Infrastructure.FileSystem qualified as FS
 import Hfm.Infrastructure.Process qualified as Process
+import Hfm.Infrastructure.SafeFile (readRegularFile)
 
 import System.Directory qualified as Directory
-import System.IO (IOMode (ReadMode), withBinaryFile)
 import System.IO.Error (isDoesNotExistError, isPermissionError)
 
 formatFileError :: IOException -> FileError
@@ -33,7 +32,7 @@ ioFileSystem = FileSystem
   { readEntries = \hidden path -> capture (FS.readEntries hidden path)
   , canonicalizePath = capture . Directory.canonicalizePath
   , doesDirectoryExist = capture . Directory.doesDirectoryExist
-  , readPreview = \path -> capture (withBinaryFile path ReadMode (`BS.hGet` 65536))
+  , readPreview = capture . readRegularFile 65536
   , copyEntry = \source target -> capture (FS.copyEntry source target)
   , moveEntry = \source target -> capture (FS.moveEntry source target)
   , deleteEntry = capture . FS.deleteEntry

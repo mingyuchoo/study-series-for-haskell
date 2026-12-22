@@ -24,6 +24,7 @@ import Hfm.Domain.Selection (selectAt, selection)
 import Hfm.Domain.Theme (themeName, themes)
 import Hfm.Tui.I18n (renderStatus, translate)
 import Hfm.Tui.Layout
+import Hfm.Tui.Text (expandTabs, sanitize)
 import Hfm.Tui.Theme (effectiveTheme, themeAttributes)
 import Hfm.Tui.UI (drawUI)
 
@@ -124,6 +125,27 @@ spec = do
     it "never translates a path that happens to equal a status label" $ do
       renderStatus English (CurrentDirectory "준비") `shouldBe` "준비"
       renderStatus English (CurrentDirectory "/tmp/한글.txt") `shouldBe` "/tmp/한글.txt"
+
+  describe "Untrusted text" $ do
+    it "never sends control or bidirectional override characters to the terminal" $ do
+      let hostile = "a\ESC]0;title\BEL\n\r\DEL\x9B\&31m\x202E\&txt.exe"
+          entries = [Entry (T.unpack hostile) RegularFile 1]
+          path = "/tmp/" <> T.unpack hostile
+          base = initialState path entries path entries defaultConfig (160, 24)
+          unsafe char = char < ' ' || (char >= '\DEL' && char < '\xA0') || char == '\x202E'
+          modes = [Browse, Search, ConfirmDelete, EditorPrompt hostile, ViewFile path hostile 0]
+            <> map (`Prompt` hostile) [Copy, Move, Rename, Mkdir, Command]
+          statuses = [Ready, CurrentDirectory path, Failed (FileFailure hostile)]
+      mapM_ (\(mode, status) -> do
+        let rows = viewerRows base { stMode = mode, stStatus = status }
+        length rows `shouldBe` 24
+        T.concat rows `shouldSatisfy` not . T.any unsafe) [(mode, status) | mode <- modes, status <- statuses]
+      T.concat (viewerRows base { stMode = ConfirmDelete }) `shouldSatisfy` T.isInfixOf "a␛]0;title␇␊␍␡"
+
+    it "keeps ordinary Unicode and hides only the carriage return of CRLF lines" $ do
+      sanitize "한글 é 👩\x200D\&💻.txt" `shouldBe` "한글 é 👩\x200D\&💻.txt"
+      expandTabs "a\tb\r" `shouldBe` "a       b"
+      expandTabs "a\rb" `shouldBe` "a␍b"
 
   describe "파일 보기 하단 렌더링" $ do
     it "좁은 터미널에서도 하단 안내의 종료 키까지 표시한다" $ do

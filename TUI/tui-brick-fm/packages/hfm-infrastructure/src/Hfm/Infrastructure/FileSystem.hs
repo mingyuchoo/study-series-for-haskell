@@ -17,27 +17,20 @@ import Control.Monad (forM, unless, when)
 
 import Hfm.Domain.Entry
 import Hfm.Domain.PathPolicy (destinationPath, isWithin, requestedPath)
+import Hfm.Infrastructure.SafeFile (copyDirectoryWith, copyRegularFile, removeTree)
 
 import System.Directory
   ( canonicalizePath
-  , copyFile
   , createDirectory
   , doesDirectoryExist
   , listDirectory
-  , removeDirectory
-  , removeFile
   , renamePath
   )
 import System.FilePath (equalFilePath, isAbsolute, normalise, takeDirectory, (</>))
 import System.IO.Error (isDoesNotExistError)
 #if defined(mingw32_HOST_OS)
 import Data.Bits ((.&.))
-import System.Directory
-  ( createDirectoryLink
-  , createFileLink
-  , getSymbolicLinkTarget
-  , removeDirectoryLink
-  )
+import System.Directory (createDirectoryLink, createFileLink, getSymbolicLinkTarget)
 import System.Win32.File
   ( WIN32_FILE_ATTRIBUTE_DATA (..)
   , fILE_ATTRIBUTE_DIRECTORY
@@ -116,21 +109,23 @@ ensureVacant source target = do
         ioError (userError "디렉터리를 자기 내부로 복사하거나 이동할 수 없습니다")
 
 copyEntry :: FilePath -> FilePath -> IO ()
-copyEntry source target = do
-  ensureVacant source target
-  copyTree source target `onException` cleanup target
+copyEntry source target = ensureVacant source target >> copyTree source target
 
 copyTree :: FilePath -> FilePath -> IO ()
 copyTree source target = do
   (kind, _) <- entryInfo source
   case kind of
     SymbolicLink -> copyLink source target
-    Directory -> do
-      createDirectory target
+    Directory -> copyDirectoryWith source target $
+      -- Clean up only here, once this copy owns the target. If creating it
+      -- failed, whatever is there belongs to someone else.
+      copyChildren `onException` deleteEntry target
+    RegularFile -> copyRegularFile source target
+    _ -> ioError (userError "특수 파일은 복사할 수 없습니다")
+  where
+    copyChildren = do
       names <- listDirectory source
       mapM_ (\name -> copyTree (source </> name) (target </> name)) names
-    RegularFile -> copyFile source target
-    _ -> ioError (userError "특수 파일은 복사할 수 없습니다")
 
 copyLink :: FilePath -> FilePath -> IO ()
 #if defined(mingw32_HOST_OS)
@@ -147,31 +142,11 @@ isDirectoryLink path = (/= 0) . (.&. fILE_ATTRIBUTE_DIRECTORY) <$> getFileAttrib
 copyLink source target = readSymbolicLink source >>= (`createSymbolicLink` target)
 #endif
 
-cleanup :: FilePath -> IO ()
-cleanup path = do
-  exists <- pathExists path
-  when exists (deleteEntry path)
-
 moveEntry :: FilePath -> FilePath -> IO ()
 moveEntry source target = ensureVacant source target >> renamePath source target
 
 deleteEntry :: FilePath -> IO ()
-deleteEntry path = do
-  (kind, _) <- entryInfo path
-  case kind of
-    Directory -> do
-      names <- listDirectory path
-      mapM_ (deleteEntry . (path </>)) names
-      removeDirectory path
-    _ -> do
-#if defined(mingw32_HOST_OS)
-      directoryLink <- isDirectoryLink path
-      case directoryLink of
-        True  -> removeDirectoryLink path
-        False -> removeFile path
-#else
-      removeFile path
-#endif
+deleteEntry = removeTree
 
 makeDirectory :: FilePath -> IO ()
 makeDirectory path = do

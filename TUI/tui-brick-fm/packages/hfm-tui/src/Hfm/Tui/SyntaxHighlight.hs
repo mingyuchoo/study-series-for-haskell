@@ -54,11 +54,11 @@ renderPlainText textLines =
         [ withAttr
             (attrName "syntax.lineNumber")
             (str $ printf "%3d | " n)
-        , txt (renderLine line)
+        , txt (renderLine (expandTabs line))
         ]
     renderLine line
       | T.null line = " "
-      | otherwise = expandTabs line
+      | otherwise = line
 
 renderTokenLine :: Int -> SourceLine -> Widget Name
 renderTokenLine lineNum tokens =

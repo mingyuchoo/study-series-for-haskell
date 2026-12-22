@@ -20,6 +20,7 @@ library
       Hfm.Infrastructure.Ports
       Hfm.Infrastructure.Process
   other-modules:
+      Hfm.Infrastructure.SafeFile
       Paths_hfm_infrastructure
   autogen-modules:
       Paths_hfm_infrastructure

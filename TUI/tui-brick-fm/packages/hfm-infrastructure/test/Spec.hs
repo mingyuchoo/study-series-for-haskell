@@ -1,3 +1,5 @@
+{-# LANGUAGE CPP #-}
+
 module Main
   ( main
   ) where
@@ -18,7 +20,7 @@ import Hfm.Infrastructure.Config
   , saveSettingsTo
   )
 import Hfm.Infrastructure.FileSystem
-import Hfm.Infrastructure.Ports (ioProcesses)
+import Hfm.Infrastructure.Ports (ioFileSystem, ioProcesses)
 import Hfm.Infrastructure.Process qualified as Process
 
 import System.Directory
@@ -41,6 +43,14 @@ import System.Exit (ExitCode (..), exitWith)
 import System.FilePath ((</>))
 import System.Info (os)
 import System.IO (hClose, openTempFile)
+#if !defined(mingw32_HOST_OS)
+import Data.Bits ((.&.))
+
+import System.Posix.Files (createNamedPipe, fileMode, getSymbolicLinkStatus, setFileMode)
+import System.Posix.IO (OpenMode (ReadWrite), closeFd, defaultFileFlags, openFd)
+import System.Posix.Types (FileMode)
+import System.Timeout (timeout)
+#endif
 
 import Test.Hspec
 
@@ -73,6 +83,67 @@ withFixture action = do
 
 spec :: Spec
 spec = do
+#if !defined(mingw32_HOST_OS)
+  describe "File safety on shared systems" $ do
+    let modeOf :: FilePath -> IO FileMode
+        modeOf path = (.&. 0o7777) . fileMode <$> getSymbolicLinkStatus path
+
+    it "keeps a private directory private when copying it" $ withFixture $ \dir -> do
+      let source = dir </> "source"
+          target = dir </> "target"
+      createDirectory source
+      createDirectory (source </> "nested")
+      writeFile (source </> "nested" </> "key") "secret"
+      setFileMode (source </> "nested" </> "key") 0o640
+      setFileMode (source </> "nested") 0o500
+      setFileMode source 0o700
+      copyEntry source target
+      readFile (target </> "nested" </> "key") `shouldReturn` "secret"
+      modeOf target `shouldReturn` 0o700
+      modeOf (target </> "nested") `shouldReturn` 0o500
+      modeOf (target </> "nested" </> "key") `shouldReturn` 0o640
+      mapM_ (`setFileMode` 0o700) [source </> "nested", target </> "nested"]
+
+    it "does not carry set-user-ID and set-group-ID bits into a copy" $ withFixture $ \dir -> do
+      let source = dir </> "source"
+          target = dir </> "target"
+      writeFile source "program"
+      setFileMode source 0o6755
+      copyEntry source target
+      modeOf target `shouldReturn` 0o755
+
+    it "refuses to preview a link to a pipe instead of blocking" $ withFixture $ \dir -> do
+      let fifo = dir </> "pipe"
+          link = dir </> "notes.txt"
+      createNamedPipe fifo 0o600
+      createFileLink "pipe" link
+      bracket (openFd fifo ReadWrite defaultFileFlags) closeFd $ \_ -> do
+        result <- timeout 2000000 (Ports.readPreview ioFileSystem link)
+        result `shouldSatisfy` maybe False (either (const True) (const False))
+
+    it "removes an incomplete copy but previews and copies ordinary files" $ withFixture $ \dir -> do
+      let source = dir </> "source"
+          target = dir </> "target"
+      createDirectory source
+      writeFile (source </> "a.txt") "contents"
+      createNamedPipe (source </> "pipe") 0o600
+      copyEntry source target `shouldThrow` anyIOException
+      pathExists target `shouldReturn` False
+      Ports.readPreview ioFileSystem (source </> "a.txt") `shouldReturn` Right "contents"
+
+#endif
+  describe "Links inside deleted directories" $
+    it "removes nested links without touching their targets" $ withFixture $ \dir -> do
+      let outside = dir </> "outside"
+          folder = dir </> "folder"
+      createDirectory outside
+      writeFile (outside </> "keep.txt") "keep"
+      createDirectoryIfMissing True (folder </> "nested 한글")
+      createDirectoryLink outside (folder </> "nested 한글" </> "link")
+      deleteEntry folder
+      pathExists folder `shouldReturn` False
+      readFile (outside </> "keep.txt") `shouldReturn` "keep"
+
   describe "Persisted editor, language and theme" $ do
     it "uses the configured directory and preserves the legacy keybinding file" $ withFixture $ \dir ->
       withEnvironment "XDG_CONFIG_HOME" (Just dir) $ do
