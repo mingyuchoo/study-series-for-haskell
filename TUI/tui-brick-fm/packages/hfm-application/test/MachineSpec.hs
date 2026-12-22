@@ -203,6 +203,7 @@ spec = do
     it "retains inputs and stops after any first mutation or process failure" $ do
       let cases = [(enter, initial { stMode = Prompt Rename "new" }),
                    (enter, initial { stMode = Prompt Mkdir "new" }),
+                   (enter, initial { stMode = Prompt Mkfile "new" }),
                    (enter, initial { stMode = Prompt Command "exit 0" }),
                    (KeyPress (KChar 'y') [], initial { stMode = ConfirmDelete }),
                    (KeyPress (KChar 'e') [], initial)]
@@ -244,6 +245,31 @@ spec = do
                 _ -> expectationFailure "Expected second refresh before committing either panel"
             _ -> expectationFailure "Expected refresh after successful mutation"
         _ -> expectationFailure "Expected directory creation"
+
+    it "selects a created entry only in the active panel and only when it is visible" $ do
+      let old = Entry "file.txt" RegularFile 4
+          created = Entry "new" RegularFile 0
+          original = initialState "same" [old] "same" [old] defaultConfig (80, 24)
+          names state = (entryName . snd <$> selectedElement (panelEntries (stLeft state)),
+                         entryName . snd <$> selectedElement (panelEntries (stRight state)))
+          finishWith :: [Entry] -> AppState -> (AppState -> Expectation) -> Expectation
+          finishWith entries state check = case planInput enter state of
+            Await (MakeFile _) phase      -> refreshed entries (resume phase (Right ())) check
+            Await (MakeDirectory _) phase -> refreshed entries (resume phase (Right ())) check
+            _                             -> expectationFailure "Expected a creation request"
+          refreshed :: [Entry] -> Program (AppState, Lifecycle) -> (AppState -> Expectation) -> Expectation
+          refreshed entries program check = case program of
+            Await (ReadEntries _ _) left -> case resume left (Right entries) of
+              Await (ReadEntries _ _) right -> expectState (resume right (Right entries)) check
+              _ -> expectationFailure "Expected the right listing"
+            _ -> expectationFailure "Expected the left listing"
+          visible = [created, old]
+          hidden = [Entry "another" RegularFile 1, old]
+      mapM_ (\operation -> do
+        let state = original { stMode = Prompt operation "new" }
+        finishWith visible state $ \done -> names done `shouldBe` (Just "new", Just "file.txt")
+        finishWith visible state { stActive = RightSide } $ \done -> names done `shouldBe` (Just "file.txt", Just "new")
+        finishWith hidden state $ \done -> names done `shouldBe` (Just "file.txt", Just "file.txt")) [Mkdir, Mkfile]
 
   describe "Key sequence lifecycle" $ do
     it "preserves pending prefixes across resize and language transactions" $ do

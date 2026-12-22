@@ -85,7 +85,8 @@ browseEvent event state = case event of
     _                                         -> openEditor state
   KeyPress (KChar '!') [] -> startCommand
   KeyPress (KChar '!') [MMeta] -> startCommand
-  KeyPress (KChar '+') [] -> continue (state { stMode = Prompt Mkdir "", stInputCursor = 0 })
+  KeyPress (KChar 'N') [] -> continue (state { stMode = Prompt Mkdir "", stInputCursor = 0 })
+  KeyPress (KChar 'n') [] -> continue (state { stMode = Prompt Mkfile "", stInputCursor = 0 })
   KeyPress (KChar 'D') [] | isJust (selectedPath state) -> continue (state { stMode = ConfirmDelete })
   KeyPress (KChar '^') [] -> goToParent state
   _ -> continue state

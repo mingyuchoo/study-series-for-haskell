@@ -6,6 +6,7 @@
 module Hfm.Infrastructure.SafeFile
   ( copyDirectoryWith
   , copyRegularFile
+  , createEmptyFile
   , readRegularFile
   , removeTree
   ) where
@@ -26,8 +27,14 @@ import System.Directory
 import System.FilePath ((</>))
 import System.IO (IOMode (ReadMode), withBinaryFile)
 import System.Win32.File
-  ( fILE_ATTRIBUTE_DIRECTORY
+  ( cREATE_NEW
+  , closeHandle
+  , createFile
+  , fILE_ATTRIBUTE_DIRECTORY
+  , fILE_ATTRIBUTE_NORMAL
   , fILE_ATTRIBUTE_REPARSE_POINT
+  , fILE_SHARE_NONE
+  , gENERIC_WRITE
   , getFileAttributes
   )
 #else
@@ -81,6 +88,10 @@ copyDirectoryWith :: FilePath -> FilePath -> IO () -> IO ()
 -- | Copy a regular file to a path that must not exist yet.
 copyRegularFile :: FilePath -> FilePath -> IO ()
 
+-- | Create an empty file. Creation is exclusive, so a file that appears after
+-- the caller checked the path is never truncated.
+createEmptyFile :: FilePath -> IO ()
+
 -- | Read at most the given number of bytes, refusing devices and pipes, which
 -- could block forever.
 readRegularFile :: Int -> FilePath -> IO BS.ByteString
@@ -94,6 +105,9 @@ copyDirectoryWith _ target fill = do
   fill
 
 copyRegularFile = copyFile
+
+createEmptyFile path =
+  createFile path gENERIC_WRITE fILE_SHARE_NONE Nothing cREATE_NEW fILE_ATTRIBUTE_NORMAL Nothing >>= closeHandle
 
 readRegularFile limit path = withBinaryFile path ReadMode (`BS.hGet` limit)
 
@@ -139,6 +153,9 @@ copyRegularFile source target =
       -- The copy belongs to the current user, so set-user-ID and set-group-ID
       -- bits from someone else's file must not carry over.
       (applyMode fd (mode .&. 0o777) >> binaryHandle fd) `onException` closeFd fd
+
+createEmptyFile path =
+  openFd path WriteOnly defaultFileFlags { exclusive = True, creat = Just 0o666, cloexec = True } >>= closeFd
 
 readRegularFile limit path =
   bracket (openRegularFile False path) (hClose . snd) ((`BS.hGet` limit) . snd)

@@ -18,6 +18,7 @@ data FileSystem m = FileSystem
   , moveEntry          :: FilePath -> FilePath -> m (Either FileError ())
   , deleteEntry        :: FilePath -> m (Either FileError ())
   , makeDirectory      :: FilePath -> m (Either FileError ())
+  , makeFile           :: FilePath -> m (Either FileError ())
   }
 
 data Processes m = Processes

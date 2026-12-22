@@ -9,7 +9,7 @@ module Hfm.Application.Internal.Files
 
 import Data.Text qualified as T
 
-import Hfm.Application.Internal.PanelRefresh (finish)
+import Hfm.Application.Internal.PanelRefresh (finish, finishSelecting)
 import Hfm.Application.Program
 import Hfm.Application.State
 import Hfm.Application.Status
@@ -33,10 +33,11 @@ startPrompt operation state = case selectedEntry state of
 runFileOperation :: Operation -> T.Text -> AppState -> Program (AppState, Lifecycle)
 runFileOperation Command _ state = continue state
 runFileOperation operation raw state
-  | not (validDestination input) || (operation `elem` [Mkdir, Rename] && not (validDirectoryName input)) =
+  | not (validDestination input) || (operation `elem` [Mkdir, Mkfile, Rename] && not (validEntryName input)) =
       continue (state { stStatus = InvalidDestination })
   | otherwise = case operation of
-      Mkdir -> mutate state DirectoryCreated (MakeDirectory (requestedPath cwd input))
+      Mkdir -> create DirectoryCreated MakeDirectory
+      Mkfile -> create FileCreated MakeFile
       Copy -> transfer CopyTransfer
       Move -> transfer MoveTransfer
       Rename -> case selectedPath state of
@@ -45,6 +46,8 @@ runFileOperation operation raw state
   where
     input = T.unpack (T.strip raw)
     cwd = panelPath (activePanel state)
+    create status effect = Await (effect (requestedPath cwd input))
+      (Working state (ChangingFiles (CompletingMutation status (Just input))))
     transfer kind = case selectedPath state of
       Nothing -> continue state
       Just source ->
@@ -58,7 +61,7 @@ deleteSelected state = case selectedPath state of
   Just path -> mutate state Deleted (DeleteEntry path)
 
 mutate :: AppState -> Status -> Request () -> Program (AppState, Lifecycle)
-mutate state status effect = Await effect (Working state (ChangingFiles (CompletingMutation status)))
+mutate state status effect = Await effect (Working state (ChangingFiles (CompletingMutation status Nothing)))
 
 resumeFiles :: AppState -> FileStep response -> response -> Program (AppState, Lifecycle)
 resumeFiles state (InspectingDestination (TransferContext kind (SourceEntry source) (RequestedDestination requested))) isDirectory =
@@ -66,4 +69,4 @@ resumeFiles state (InspectingDestination (TransferContext kind (SourceEntry sour
   in case kind of
     CopyTransfer -> mutate state Copied (CopyEntry source target)
     MoveTransfer -> mutate state Moved (MoveEntry source target)
-resumeFiles state (CompletingMutation status) () = finish status state
+resumeFiles state (CompletingMutation status created) () = maybe finish finishSelecting created status state

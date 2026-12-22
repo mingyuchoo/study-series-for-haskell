@@ -71,12 +71,12 @@ spec = do
       destinationPath (left </> "file.txt") right True `shouldBe` right </> "file.txt"
       destinationPath (left </> "file.txt") (right </> "new.txt") False `shouldBe` right </> "new.txt"
 
-    it "requires a single relative name for mkdir, while allowing transfer paths" $ do
+    it "requires a single relative name for new entries, while allowing transfer paths" $ do
       let absolute = case os of
             "mingw32" -> "C:\\absolute"
             _         -> "/absolute"
-      map validDirectoryName ["", ".", "..", absolute, "nested/folder"] `shouldBe` replicate 5 False
-      validDirectoryName "새 폴더" `shouldBe` True
+      map validEntryName ["", ".", "..", absolute, "nested/folder"] `shouldBe` replicate 5 False
+      validEntryName "새 폴더" `shouldBe` True
       validDestination "../other/file" `shouldBe` True
 
     it "checks canonical containment by path boundaries, including root" $ do

@@ -52,6 +52,7 @@ data Request a where ReadEntries :: Bool -> FilePath -> Request [Entry]
                      MoveEntry :: FilePath -> FilePath -> Request ()
                      DeleteEntry :: FilePath -> Request ()
                      MakeDirectory :: FilePath -> Request ()
+                     MakeFile :: FilePath -> Request ()
                      EditFile :: Maybe FilePath -> FilePath -> FilePath -> Request Int
                      RunCommand :: FilePath -> T.Text -> Request Int
                      SaveSettings :: Settings -> Request ()
@@ -69,14 +70,14 @@ data NavigationStep response where ResolvingDirectory :: Maybe FilePath -> Navig
                                    LoadingPreview :: FilePath -> NavigationStep BS.ByteString
 
 data FileStep response where InspectingDestination :: TransferContext -> FileStep Bool
-                             CompletingMutation :: Status -> FileStep ()
+                             CompletingMutation :: Status -> Maybe FilePath -> FileStep ()
 
 data RefreshStep response where RefreshingLeftPanel :: RefreshStep [Entry]
                                 RefreshingRightPanel :: [Entry] -> RefreshStep [Entry]
 
 data TaskStep response where Navigating :: NavigationStep response -> TaskStep response
                              ChangingFiles :: FileStep response -> TaskStep response
-                             Refreshing :: Bool -> RefreshStep response -> TaskStep response
+                             Refreshing :: Bool -> Maybe FilePath -> RefreshStep response -> TaskStep response
                              CompletingProcess :: ProcessKind -> TaskStep Int
                              PersistingSettings :: AppState -> TaskStep ()
 

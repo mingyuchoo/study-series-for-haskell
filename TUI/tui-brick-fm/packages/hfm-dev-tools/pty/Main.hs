@@ -58,7 +58,7 @@ main = do
     externalPrograms binary externalLeft externalRight config editor editFile
     languageModes binary left right config
     themes binary left right config
-    forM_ ["\DC3", "+draft", "\SO\&D", "\SOv", "\ESCOS"] $ \mode ->
+    forM_ ["\DC3", "Ndraft", "\SO\&D", "\SOv", "\ESCOS"] $ \mode ->
       withTerminal binary left right config Nothing $ \terminal -> void (key terminal mode) >> quit terminal
     savedSettings binary externalLeft externalRight (base </> "saved-config") editor editFile
     tabRendering binary base right config
@@ -87,8 +87,13 @@ navigation binary left right config = withTerminal binary left right config Noth
   void (key terminal ((right </> "renamed.txt") ++ "\r"))
   assertFile (right </> "renamed.txt") True
   assertFile (left </> "file-00.txt") False
-  void (key terminal "\BEL\CANo+new-folder\r")
+  void (key terminal "\BEL\CANoNnew-folder\r")
   assertDirectory (right </> "new-folder") True
+  expect terminal "nnew-file.txt\r" "파일을 만들었습니다"
+  assertContents (right </> "new-file.txt") ""
+  -- The new file is selected, so D acts on it without any navigation.
+  void (key terminal "Dy")
+  assertFile (right </> "new-file.txt") False
   void (key terminal "\CANo\DC3file-01\SO\rD\BEL")
   assertFile (left </> "file-01.txt") True
   void (key terminal "Dy")
@@ -109,7 +114,7 @@ externalPrograms binary left right config editor editFile = withTerminal binary 
   assertContents (left </> "input.txt") "interactive-input"
   expect terminal "!exit 7\r" "Enter"
   expect terminal "\r" "명령 종료 코드: 7"
-  void (key terminal "+old-folder\r\DC3old-folder\SO\re\SOH\VTnew-folder\r")
+  void (key terminal "Nold-folder\r\DC3old-folder\SO\re\SOH\VTnew-folder\r")
   assertDirectory (left </> "new-folder") True
   assertDirectory (left </> "old-folder") False
   void (key terminal "\BEL\DC3new-folder\SO\rDy")
@@ -126,9 +131,10 @@ languageModes binary left right config = forM_ modes $ \(mode, english) ->
     void (key terminal "\BEL")
     quit terminal
     assertDirectory (left </> "draft") False
+    assertFile (left </> "draft") False
     assertFile (left </> "file-02.txt") True
   where
-    modes = [("", "File manager"), ("\DC3file-", "Search:"), ("+draft", "New folder:"), ("\SO\&C", "Copy to:"), ("\SO\&R", "Move/rename to:"), ("\SO\&D", "Confirm delete:"), ("\SOv", "View:"), ("\CAN", "C-x:")]
+    modes = [("", "File manager"), ("\DC3file-", "Search:"), ("Ndraft", "New folder:"), ("ndraft", "New file:"), ("\SO\&C", "Copy to:"), ("\SO\&R", "Move/rename to:"), ("\SO\&D", "Confirm delete:"), ("\SOv", "View:"), ("\CAN", "C-x:")]
 
 themes :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
 themes binary left right config = withTerminal binary left right config Nothing $ \terminal -> do
@@ -136,7 +142,7 @@ themes binary left right config = withTerminal binary left right config Nothing 
     expect terminal "\ESCOR" "테마 선택"
     expect terminal (show number) ("미리보기: " ++ theme)
     expect terminal "\r" theme
-  void (key terminal "+draft")
+  void (key terminal "Ndraft")
   expect terminal "\ESCOR" "테마 선택"
   expect terminal "3" "Monokai"
   expect terminal "\ESC" "draft"

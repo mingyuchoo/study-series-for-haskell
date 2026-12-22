@@ -27,5 +27,5 @@ resume (Working updated (PersistingSettings previous)) result = resumeSettings p
 resume (Working state _) (Left err) = continue (state { stStatus = Failed err })
 resume (Working state (Navigating step)) (Right value) = resumeNavigation state step value
 resume (Working state (ChangingFiles step)) (Right value) = resumeFiles state step value
-resume (Working state (Refreshing showHidden step)) (Right value) = resumeRefresh state showHidden step value
+resume (Working state (Refreshing showHidden preferred step)) (Right value) = resumeRefresh state showHidden preferred step value
 resume (Working state (CompletingProcess kind)) (Right exitCode) = resumeProcess state kind exitCode

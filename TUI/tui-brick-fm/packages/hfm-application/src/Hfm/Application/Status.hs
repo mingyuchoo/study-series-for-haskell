@@ -11,6 +11,7 @@ data Status = Ready
             | BinaryPreviewUnsupported
             | InvalidDestination
             | DirectoryCreated
+            | FileCreated
             | Copied
             | Moved
             | Deleted

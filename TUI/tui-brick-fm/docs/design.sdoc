@@ -110,7 +110,7 @@ RELATIONS:
 UID: HFM-DES-MUTATION
 TITLE: 파일 작업의 대상 결정과 실행
 STATEMENT: >>>
-Internal.Files는 입력을 검증한다. 복사와 이동은 TransferContext에 작업 종류, SourceEntry, RequestedDestination을 보관하고 DirectoryExists를 요청한다. 응답을 받으면 Domain.PathPolicy로 최종 경로를 계산한 뒤 CopyEntry 또는 MoveEntry를 요청한다. 이름 변경은 같은 디렉터리의 MoveEntry로, 생성과 확정된 삭제는 각각 MakeDirectory와 DeleteEntry로 실행한다. 변경 성공 응답 후에만 PanelRefresh.finish로 진입한다.
+Internal.Files는 입력을 검증한다. 복사와 이동은 TransferContext에 작업 종류, SourceEntry, RequestedDestination을 보관하고 DirectoryExists를 요청한다. 응답을 받으면 Domain.PathPolicy로 최종 경로를 계산한 뒤 CopyEntry 또는 MoveEntry를 요청한다. 이름 변경은 같은 디렉터리의 MoveEntry로, 디렉터리 생성, 파일 생성과 확정된 삭제는 각각 MakeDirectory, MakeFile, DeleteEntry로 실행한다. 생성 단계는 새 이름을 보관했다가 갱신 단계에 선택 후보로 넘긴다. 변경 성공 응답 후에만 PanelRefresh의 갱신으로 진입한다.
 <<<
 RELATIONS:
 - TYPE: Parent

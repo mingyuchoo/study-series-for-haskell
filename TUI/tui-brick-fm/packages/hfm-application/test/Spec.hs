@@ -60,6 +60,7 @@ memory = FileSystem
   , moveEntry = \source target -> record ("move " ++ source ++ " " ++ target) ()
   , deleteEntry = \path -> record ("delete " ++ path) ()
   , makeDirectory = \path -> record ("mkdir " ++ path) ()
+  , makeFile = \path -> record ("mkfile " ++ path) ()
   }
 
 memoryProcesses :: Processes (State [String])
@@ -287,11 +288,29 @@ spec = do
       stMode done `shouldBe` stMode st
       stStatus done `shouldBe` Failed PermissionDenied
 
-    it "rejects invalid mkdir paths without effects" $ do
-      mapM_ (\path -> do
-        let ((done, _), calls) = run memory (KeyPress KEnter []) (initial { stMode = Prompt Mkdir path })
+    it "creates an empty file from the n prompt, then refreshes both panels" $ do
+      let ((prompt, _), before) = run memory (KeyPress (KChar 'n') []) initial
+          ((typed, _), _) = run memory (KeyPress (KChar 'a') []) prompt
+          ((done, _), after) = run memory (KeyPress KEnter []) typed
+      before `shouldBe` []
+      stMode prompt `shouldBe` Prompt Mkfile ""
+      after `shouldBe` ["mkfile " ++ testPath ("left" </> "a"), "list " ++ testPath "left", "list " ++ testPath "right"]
+      stMode done `shouldBe` Browse
+      stStatus done `shouldBe` FileCreated
+
+    it "opens the folder prompt with N and leaves + unbound" $ do
+      let ((prompt, _), calls) = run memory (KeyPress (KChar 'N') []) initial
+          ((unchanged, _), _) = run memory (KeyPress (KChar '+') []) initial
+      stMode prompt `shouldBe` Prompt Mkdir ""
+      calls `shouldBe` []
+      stMode unchanged `shouldBe` Browse
+
+    it "rejects invalid names for new entries without effects" $ do
+      mapM_ (\(operation, path) -> do
+        let ((done, _), calls) = run memory (KeyPress KEnter []) (initial { stMode = Prompt operation path })
         calls `shouldBe` []
-        stStatus done `shouldBe` InvalidDestination) ["", ".", "..", T.pack (testPath "absolute"), "nested/folder"]
+        stStatus done `shouldBe` InvalidDestination)
+        [(operation, path) | operation <- [Mkdir, Mkfile], path <- ["", ".", "..", T.pack (testPath "absolute"), "nested/entry"]]
 
     it "requires explicit deletion confirmation and supports cancellation" $ do
       let ((pending, _), calls) = run memory (KeyPress (KChar 'D') []) initial

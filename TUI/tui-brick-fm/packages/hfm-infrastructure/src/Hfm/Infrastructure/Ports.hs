@@ -37,6 +37,7 @@ ioFileSystem = FileSystem
   , moveEntry = \source target -> capture (FS.moveEntry source target)
   , deleteEntry = capture . FS.deleteEntry
   , makeDirectory = capture . FS.makeDirectory
+  , makeFile = capture . FS.makeFile
   }
 
 ioProcesses :: Processes IO

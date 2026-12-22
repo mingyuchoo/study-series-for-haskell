@@ -64,7 +64,7 @@ spec = do
           base = initialState "/tmp" entries "/tmp" entries defaultConfig (160, 24)
           cases = [(Browse, "File manager"), (Search, "Search: "),
                    (Prompt Copy "한글/대상", "Copy to: "), (Prompt Move "한글/대상", "Move/rename to: "),
-                   (Prompt Mkdir "한글/대상", "New folder: "), (Prompt Rename "새 이름", "New name: "),
+                   (Prompt Mkdir "한글/대상", "New folder: "), (Prompt Mkfile "한글.txt", "New file: "), (Prompt Rename "새 이름", "New name: "),
                    (Prompt Command "echo 한글", "Command: "), (EditorPrompt "한글/editor.exe", "Editor: "), (ConfirmDelete, "Confirm delete: "),
                    (ViewFile "/tmp/한글.txt" "한글 내용" 0, "View: ")]
       mapM_ (\(mode, label) -> do
@@ -117,6 +117,8 @@ spec = do
     it "renders outcomes and typed errors in the selected language" $ do
       renderStatus Korean Copied `shouldBe` "복사했습니다"
       renderStatus English Copied `shouldBe` "Copied"
+      renderStatus Korean FileCreated `shouldBe` "파일을 만들었습니다"
+      renderStatus English FileCreated `shouldBe` "File created"
       renderStatus Korean (Failed Missing) `shouldBe` "오류: 파일이 존재하지 않습니다"
       renderStatus English (Failed PermissionDenied) `shouldBe` "Error: Permission denied"
       renderStatus English (CommandFinished 7) `shouldBe` "Command exit code: 7"
@@ -134,7 +136,7 @@ spec = do
           base = initialState path entries path entries defaultConfig (160, 24)
           unsafe char = char < ' ' || (char >= '\DEL' && char < '\xA0') || char == '\x202E'
           modes = [Browse, Search, ConfirmDelete, EditorPrompt hostile, ViewFile path hostile 0]
-            <> map (`Prompt` hostile) [Copy, Move, Rename, Mkdir, Command]
+            <> map (`Prompt` hostile) [Copy, Move, Rename, Mkdir, Mkfile, Command]
           statuses = [Ready, CurrentDirectory path, Failed (FileFailure hostile)]
       mapM_ (\(mode, status) -> do
         let rows = viewerRows base { stMode = mode, stStatus = status }

@@ -33,6 +33,7 @@ renderStatus language status = case status of
   BinaryPreviewUnsupported -> translate language "바이너리 파일은 미리 볼 수 없습니다"
   InvalidDestination -> translate language "유효한 대상 경로를 입력하세요"
   DirectoryCreated -> translate language "디렉터리를 만들었습니다"
+  FileCreated -> translate language "파일을 만들었습니다"
   Copied -> translate language "복사했습니다"
   Moved -> translate language "이동했습니다"
   Deleted -> translate language "삭제했습니다"
@@ -59,7 +60,7 @@ translations =
   , ("C-a/e 처음/끝  C-b/f 문자  M-b/f 단어  C-k/M-d 삭제", "C-a/e Start/End  C-b/f Char  M-b/f Word  C-k/M-d Delete")
   , ("y 삭제  n/C-g 취소", "y Delete  n/C-g Cancel")
   , ("C-p/n 이동  C-v/M-v 페이지  M-</> 처음/끝  C-x o 패널  C-x C-c 종료", "C-p/n Move  C-v/M-v Page  M-</> Start/End  C-x o Panel  C-x C-c Quit")
-  , ("C-s 검색  RET 열기  v 보기  e 편집  C 복사  R 이동  r 이름  + 폴더  D 삭제  ! 명령", "C-s Search  RET Open  v View  e Edit  C Copy  R Move  r Rename  + Folder  D Delete  ! Command")
+  , ("C-s 검색  RET 열기  v 보기  e 편집  C 복사  R 이동  r 이름  n/N 파일/폴더  D 삭제  ! 명령", "C-s Search  RET Open  v View  e Edit  C Copy  R Move  r Rename  n/N File/Folder  D Delete  ! Command")
   , ("검색: ", "Search: ")
   , ("  (RET 적용, C-g 취소)", "  (RET Apply, C-g Cancel)")
   , ("복사 대상: ", "Copy to: ")
@@ -67,6 +68,7 @@ translations =
   , ("새 이름: ", "New name: ")
   , ("명령어: ", "Command: ")
   , ("새 폴더: ", "New folder: ")
+  , ("새 파일: ", "New file: ")
   , ("  (RET 실행, C-g 취소)", "  (RET Run, C-g Cancel)")
   , ("  (RET 생성, C-g 취소)", "  (RET Create, C-g Cancel)")
   , ("삭제 확인: ", "Confirm delete: ")
@@ -100,6 +102,7 @@ translations =
   , ("바이너리 파일은 미리 볼 수 없습니다", "Cannot preview binary files")
   , ("유효한 대상 경로를 입력하세요", "Enter a valid destination path")
   , ("디렉터리를 만들었습니다", "Directory created")
+  , ("파일을 만들었습니다", "File created")
   , ("복사했습니다", "Copied")
   , ("이동했습니다", "Moved")
   , ("삭제했습니다", "Deleted")

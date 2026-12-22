@@ -29,6 +29,7 @@ runProgram files processes save (Await effect phase) = do
     execute (MoveEntry source target)  = moveEntry files source target
     execute (DeleteEntry path)         = deleteEntry files path
     execute (MakeDirectory path)       = makeDirectory files path
+    execute (MakeFile path)            = makeFile files path
     execute (EditFile editor cwd path) = editFile processes editor cwd path
     execute (RunCommand cwd command)   = runCommand processes cwd command
     execute (SaveSettings settings)    = save settings

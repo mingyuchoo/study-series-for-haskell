@@ -31,6 +31,7 @@ handleEvent files processes save (VtyEvent input) = do
         , moveEntry = \source target -> liftIO (moveEntry files source target)
         , deleteEntry = liftIO . deleteEntry files
         , makeDirectory = liftIO . makeDirectory files
+        , makeFile = liftIO . makeFile files
         }
       eventProcesses = Processes
         { editFile = \editor cwd path -> suspendAndResume' (editFile processes editor cwd path)

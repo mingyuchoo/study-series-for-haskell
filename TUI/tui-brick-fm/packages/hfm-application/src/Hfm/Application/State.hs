@@ -52,7 +52,7 @@ data Side = LeftSide | RightSide
   deriving (Eq, Show)
 data KeySequence = DirectInput | ControlXPrefix
   deriving (Eq, Show)
-data Operation = Copy | Move | Rename | Mkdir | Command
+data Operation = Copy | Move | Rename | Mkdir | Mkfile | Command
   deriving (Eq, Show)
 data Mode = Browse
           | Search
@@ -163,8 +163,9 @@ refreshPanel :: [Entry] -> Maybe FilePath -> Panel -> Panel
 refreshPanel entries preferred panel =
   let oldName = entryName . snd <$> selectedElement (panelEntries panel)
       names = visibleEntries (panelSearch panel) entries
-      wanted = preferred <|> oldName
-      index = wanted >>= \name -> findIndex ((== name) . entryName) names
+      position name = findIndex ((== name) . entryName) names
+      -- A preferred entry may be hidden or filtered out; keep the old selection then.
+      index = (preferred >>= position) <|> (oldName >>= position)
       newList = selection names
   in panel { panelEntries = maybe newList (`selectAt` newList) index, panelAll = entries }
 

@@ -7,6 +7,7 @@ module Hfm.Infrastructure.FileSystem
   , deleteEntry
   , destinationFor
   , makeDirectory
+  , makeFile
   , moveEntry
   , pathExists
   , readEntries
@@ -17,7 +18,12 @@ import Control.Monad (forM, unless, when)
 
 import Hfm.Domain.Entry
 import Hfm.Domain.PathPolicy (destinationPath, isWithin, requestedPath)
-import Hfm.Infrastructure.SafeFile (copyDirectoryWith, copyRegularFile, removeTree)
+import Hfm.Infrastructure.SafeFile
+  ( copyDirectoryWith
+  , copyRegularFile
+  , createEmptyFile
+  , removeTree
+  )
 
 import System.Directory
   ( canonicalizePath
@@ -149,7 +155,12 @@ deleteEntry :: FilePath -> IO ()
 deleteEntry = removeTree
 
 makeDirectory :: FilePath -> IO ()
-makeDirectory path = do
+makeDirectory path = ensureUnoccupied path >> createDirectory path
+
+makeFile :: FilePath -> IO ()
+makeFile path = ensureUnoccupied path >> createEmptyFile path
+
+ensureUnoccupied :: FilePath -> IO ()
+ensureUnoccupied path = do
   occupied <- pathExists path
   when occupied $ ioError (userError "대상 경로가 이미 존재합니다")
-  createDirectory path

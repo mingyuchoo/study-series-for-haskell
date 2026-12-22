@@ -3,7 +3,7 @@ module Hfm.Domain.PathPolicy
   , isWithin
   , requestedPath
   , validDestination
-  , validDirectoryName
+  , validEntryName
   ) where
 
 import System.FilePath
@@ -18,8 +18,8 @@ import System.FilePath
 validDestination :: FilePath -> Bool
 validDestination input = not (null input) && input /= "." && input /= ".."
 
-validDirectoryName :: FilePath -> Bool
-validDirectoryName input = validDestination input && not (isAbsolute input) && takeFileName input == input
+validEntryName :: FilePath -> Bool
+validEntryName input = validDestination input && not (isAbsolute input) && takeFileName input == input
 
 requestedPath :: FilePath -> FilePath -> FilePath
 requestedPath cwd input

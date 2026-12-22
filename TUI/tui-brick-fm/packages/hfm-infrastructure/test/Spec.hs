@@ -112,6 +112,19 @@ spec = do
       copyEntry source target
       modeOf target `shouldReturn` 0o755
 
+    it "creates an empty file without occupying links or existing contents" $ withFixture $ \dir -> do
+      let path = dir </> "새 파일.txt"
+          link = dir </> "dangling"
+      Ports.makeFile ioFileSystem path `shouldReturn` Right ()
+      readFile path `shouldReturn` ""
+      (.&. 0o111) <$> modeOf path `shouldReturn` 0
+      writeFile path "kept"
+      Ports.makeFile ioFileSystem path >>= (`shouldSatisfy` either (const True) (const False))
+      readFile path `shouldReturn` "kept"
+      createFileLink "missing" link
+      Ports.makeFile ioFileSystem link >>= (`shouldSatisfy` either (const True) (const False))
+      doesFileExist (dir </> "missing") `shouldReturn` False
+
     it "refuses to preview a link to a pipe instead of blocking" $ withFixture $ \dir -> do
       let fifo = dir </> "pipe"
           link = dir </> "notes.txt"
