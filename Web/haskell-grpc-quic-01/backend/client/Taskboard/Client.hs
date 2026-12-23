@@ -34,6 +34,7 @@ import Network.HTTP3.Client qualified as H3
 import Network.QUIC.Client qualified as Quic
 import Network.QUIC.Internal qualified as Quic
 import Network.Run.TCP (runTCPClient)
+import Network.Socket (SocketOption (NoDelay), setSocketOption)
 import Network.TLS qualified as Tls
 import System.FilePath ((</>))
 import Taskboard.Interface.Grpc qualified as Grpc
@@ -67,6 +68,8 @@ newtype Channel = Channel {request :: forall a. H.Request -> (H.Response -> IO a
 withChannel :: Transport -> ClientTls -> Int -> (Channel -> IO a) -> IO a
 withChannel transport tls port body = case transport of
     H2 -> runTCPClient "127.0.0.1" (show port) $ \socket -> do
+        -- 없으면 HEADERS 뒤의 작은 DATA가 서버의 지연 ACK를 기다려 호출마다 40ms쯤 늦어집니다.
+        setSocketOption socket NoDelay 1
         context <- Tls.contextNew socket tcpParams
         Tls.handshake context
         withHttp2Config context socket $ \config ->
@@ -122,15 +125,18 @@ serverStream :: (Message request, Message response) => Channel -> ByteString -> 
 serverStream Channel{request} method message onMessage =
     request (H.requestBuilder "POST" path headers (byteString (Grpc.frame (encodeMessage message)))) $ \response -> do
         let responseHeaders = fields (H.responseHeaders response)
-            loop buffer = do
+            -- 다음 프레임이 다 모일 때까지 조각을 잇지 않아, 큰 메시지도 다시 복사하지 않습니다.
+            loop needed size chunks = do
                 chunk <- H.getResponseBodyChunk response
-                if B.null chunk
-                    then pure ()
-                    else do
-                        let (frames, rest) = Grpc.unframe (buffer <> chunk)
+                let total = size + B.length chunk
+                if
+                    | B.null chunk -> pure ()
+                    | total < needed -> loop needed total (chunk : chunks)
+                    | otherwise -> do
+                        let (frames, rest) = Grpc.unframe (B.concat (reverse (chunk : chunks)))
                         mapM_ (deliver . (.body)) frames
-                        loop rest
-        loop ""
+                        loop (Grpc.frameSize rest) (B.length rest) [rest]
+        loop 0 0 []
         trailers <- maybe [] fields <$> H.getResponseTrailers response
         case Grpc.statusFromHeaders (trailers <> responseHeaders) of
             Just (Grpc.Status Grpc.Ok _) -> pure ()

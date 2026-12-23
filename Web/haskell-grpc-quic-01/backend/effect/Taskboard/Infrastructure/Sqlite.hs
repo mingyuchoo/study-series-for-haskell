@@ -2,8 +2,9 @@
 module Taskboard.Infrastructure.Sqlite (Store (..), withStore, openStore) where
 
 import Control.Concurrent.MVar (newMVar, withMVar)
-import Control.Exception (Exception, bracket, onException, throwIO)
-import Control.Monad (void)
+import Control.Concurrent.STM (atomically, flushTQueue, newTQueueIO, readTQueue, writeTQueue)
+import Control.Exception (Exception, bracket, finally, onException, throwIO)
+import Control.Monad (replicateM_)
 import Data.Int (Int64)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
@@ -48,33 +49,58 @@ withStore path = bracket (openStore path) (.close)
 
 openStore :: FilePath -> IO Store
 openStore path = do
-    connection <- Sql.open path
+    connection <- open
     flip onException (Sql.close connection) $ do
-        Sql.execute_ connection "PRAGMA busy_timeout = 5000"
-        void (Sql.query_ connection "PRAGMA journal_mode = WAL" :: IO [Only Text])
+        mode <- Sql.query_ connection "PRAGMA journal_mode = WAL"
         mapM_ (Sql.execute_ connection) schema
-    -- changes()가 다른 스레드의 쓰기와 섞이지 않도록 연결 하나를 차례로 씁니다.
-    lock <- newMVar connection
-    let use = withMVar lock
-    pure
-        Store
-            { tasks = taskRepository use
-            , sessions = sessionRepository use
-            , close = use Sql.close
-            }
+        -- changes()가 다른 스레드의 쓰기와 섞이지 않도록 쓰기는 연결 하나를 차례로 씁니다.
+        lock <- newMVar connection
+        let write = Use (withMVar lock)
+        -- WAL에서는 읽기가 쓰기의 fsync를 기다리지 않습니다. WAL을 쓸 수 없으면(메모리 DB 등)
+        -- 연결을 나눠도 이점이 없거나 다른 DB가 되므로 쓰기 연결을 함께 씁니다.
+        (reading, closeReaders) <- if mode == [Only ("wal" :: Text)] then openReaders open else pure (write, pure ())
+        pure
+            Store
+                { tasks = taskRepository reading write
+                , sessions = sessionRepository reading write
+                , -- WAL을 정리하는 마지막 연결이 쓰기 연결이 되도록 읽기 연결부터 닫습니다.
+                  close = closeReaders `finally` withMVar lock Sql.close
+                }
+  where
+    open = do
+        connection <- Sql.open path
+        Sql.execute_ connection "PRAGMA busy_timeout = 5000" `onException` Sql.close connection
+        pure connection
 
-type Use = forall a. (Sql.Connection -> IO a) -> IO a
+-- | 동시에 읽을 수 있는 연결의 수. 서버의 RTS 스레드 수(@-N4@)와 같습니다.
+readerCount :: Int
+readerCount = 4
+
+-- | 읽기 전용 연결들과, 쓰던 읽기가 끝나기를 기다려 모두 닫는 동작.
+openReaders :: IO Sql.Connection -> IO (Use, IO ())
+openReaders open = do
+    idle <- newTQueueIO
+    let acquire = atomically (readTQueue idle)
+        release = atomically . writeTQueue idle
+    flip onException (atomically (flushTQueue idle) >>= mapM_ Sql.close) . replicateM_ readerCount $ do
+        connection <- open
+        Sql.execute_ connection "PRAGMA query_only = ON" `onException` Sql.close connection
+        release connection
+    pure (Use (bracket acquire release), replicateM_ readerCount (acquire >>= Sql.close))
+
+-- | 연결을 빌려 쓰는 방법.
+newtype Use = Use (forall a. (Sql.Connection -> IO a) -> IO a)
 
 type TaskRow = (Text, Text, Text, Text, Int64, Int64, Int64)
 
-taskRepository :: Use -> TaskRepository
-taskRepository use =
+taskRepository :: Use -> Use -> TaskRepository
+taskRepository (Use reading) (Use writing) =
     TaskRepository
-        { list = use (\c -> Sql.query_ c (columns <> " ORDER BY created_at, id")) >>= traverse toTask
+        { list = reading (\c -> Sql.query_ c (columns <> " ORDER BY created_at, id")) >>= traverse toTask
         , find = \key -> do
-            rows <- use $ \c -> Sql.query c (columns <> " WHERE id = ?") (Only (taskIdText key))
+            rows <- reading $ \c -> Sql.query c (columns <> " WHERE id = ?") (Only (taskIdText key))
             traverse toTask (listToMaybe rows)
-        , insert = \task -> use $ \c ->
+        , insert = \task -> writing $ \c ->
             Sql.execute
                 c
                 "INSERT INTO tasks (id, title, status, created_by, created_at, updated_at, version)\
@@ -88,7 +114,7 @@ taskRepository use =
                 , fromIntegral task.version :: Int64
                 )
         , update = \task expected ->
-            changed use $ \c ->
+            changed $ \c ->
                 Sql.execute
                     c
                     "UPDATE tasks SET title = ?, status = ?, updated_at = ?, version = ? WHERE id = ? AND version = ?"
@@ -100,13 +126,11 @@ taskRepository use =
                     , fromIntegral expected :: Int64
                     )
         , delete = \key ->
-            changed use $ \c -> Sql.execute c "DELETE FROM tasks WHERE id = ?" (Only (taskIdText key))
+            changed $ \c -> Sql.execute c "DELETE FROM tasks WHERE id = ?" (Only (taskIdText key))
         }
   where
     columns = "SELECT id, title, status, created_by, created_at, updated_at, version FROM tasks"
-
-changed :: Use -> (Sql.Connection -> IO ()) -> IO Bool
-changed use statement = use $ \c -> statement c >> (== 1) <$> Sql.changes c
+    changed statement = writing $ \c -> statement c >> (== 1) <$> Sql.changes c
 
 millis :: Timestamp -> Int64
 millis (Timestamp value) = value
@@ -129,20 +153,20 @@ toTask (rawId, rawTitle, rawStatus, createdBy, created, updated, version) =
                 , version = fromIntegral version
                 }
 
-sessionRepository :: Use -> SessionRepository
-sessionRepository use =
+sessionRepository :: Use -> Use -> SessionRepository
+sessionRepository (Use reading) (Use writing) =
     SessionRepository
-        { insert = \key session -> use $ \c ->
+        { insert = \key session -> writing $ \c ->
             Sql.execute
                 c
                 "INSERT INTO sessions (id, common_name, expires_at) VALUES (?, ?, ?)"
                 (sessionIdText key, session.commonName, millis session.expiresAt)
         , find = \key -> do
-            rows <- use $ \c ->
+            rows <- reading $ \c ->
                 Sql.query c "SELECT common_name, expires_at FROM sessions WHERE id = ?" (Only (sessionIdText key))
             pure (toSession <$> listToMaybe rows)
-        , deleteAllOf = \name -> use $ \c -> Sql.execute c "DELETE FROM sessions WHERE common_name = ?" (Only name)
-        , deleteExpired = \now -> use $ \c -> Sql.execute c "DELETE FROM sessions WHERE expires_at <= ?" (Only (millis now))
+        , deleteAllOf = \name -> writing $ \c -> Sql.execute c "DELETE FROM sessions WHERE common_name = ?" (Only name)
+        , deleteExpired = \now -> writing $ \c -> Sql.execute c "DELETE FROM sessions WHERE expires_at <= ?" (Only (millis now))
         }
   where
     toSession (commonName, expires) = Session{commonName, expiresAt = Timestamp expires}

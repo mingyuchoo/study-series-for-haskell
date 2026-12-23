@@ -251,6 +251,12 @@ spec = around withWorld $ do
         native.status `shouldBe` 415
         huge <- http channel "POST" "/taskboard.v1.TaskService/CreateTask" webHeaders (B.replicate (100 * 1024) 0)
         huge.status `shouldBe` 413
+        -- 바뀌지 않은 화면은 다시 보내지 않습니다.
+        let etag = fromMaybe "" (lookup "etag" page.headers)
+        fresh <- http channel "GET" "/" [("if-none-match", etag)] ""
+        (fresh.status, fresh.body, lookup "etag" fresh.headers) `shouldBe` (304, "", Just etag)
+        stale <- http channel "GET" "/" [("if-none-match", "\"old\"")] ""
+        (stale.status, stale.body) `shouldBe` (200, page.body)
         headOnly <- http channel "HEAD" "/" [] ""
         (headOnly.status, headOnly.body) `shouldBe` (200, "")
 

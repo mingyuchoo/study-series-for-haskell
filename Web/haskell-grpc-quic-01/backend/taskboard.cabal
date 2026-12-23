@@ -132,6 +132,7 @@ library client
         http-types,
         http2,
         http3,
+        network,
         network-run,
         proto-lens,
         quic,
@@ -175,6 +176,7 @@ test-suite taskboard-test
 
     build-depends:
         QuickCheck,
+        async,
         bytestring,
         directory,
         filepath,
@@ -184,6 +186,7 @@ test-suite taskboard-test
         http-types,
         lens-family,
         proto-lens,
+        sqlite-simple,
         stm,
         taskboard,
         taskboard:client,

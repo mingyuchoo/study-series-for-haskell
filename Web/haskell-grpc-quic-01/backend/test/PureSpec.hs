@@ -116,6 +116,9 @@ spec = do
         it "경로를 자산으로 바꾼다" $
             map assetKey ["/", "/tasks/42", "/assets/app.js", "/app.js?v=1.2"]
                 `shouldBe` ["index.html", "index.html", "assets/app.js", "app.js"]
+        it "ETag는 목록과 약한 표시, *까지 비교한다" $
+            map (matchesEtag "\"a\"") ["\"a\"", "\"b\", W/\"a\"", "*", "\"b\"", "a", ""]
+                `shouldBe` [True, True, True, False, False, False]
         it "HTTP/3 포트를 알린다" $ altSvc 8443 `shouldBe` "h3=\":8443\"; ma=3600"
 
     describe "gRPC 표현" $ do
@@ -125,6 +128,8 @@ spec = do
                 (frames, rest) = Grpc.unframe (B.take cut stream)
                 (more, left) = Grpc.unframe (rest <> B.drop cut stream)
              in (map (.body) (frames <> more), left) === (messages, "")
+        it "프레임을 풀기 전에 필요한 크기를 안다" $
+            map Grpc.frameSize ["", "\0\0\0\1", "\0\0\0\1\2", Grpc.frame "abc" <> "\0"] `shouldBe` [5, 5, 263, 8]
         it "상태 메시지는 한글도 그대로 되돌아온다" $ do
             let status = Grpc.Status Grpc.Aborted "50% 먼저 수정되었습니다\n"
             Grpc.statusFromHeaders (Grpc.statusHeaders status) `shouldBe` Just status

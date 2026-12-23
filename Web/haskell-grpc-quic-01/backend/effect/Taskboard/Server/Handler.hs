@@ -20,7 +20,7 @@ import Taskboard.Interface.Identity (Transport (..))
 import Taskboard.Interface.Routing (RequestKind (..))
 import Taskboard.Interface.Routing qualified as Routing
 import Taskboard.Interface.SessionCookie qualified as SessionCookie
-import Taskboard.Server.Assets (lookupAsset)
+import Taskboard.Server.Assets (StoredAsset (..), lookupAsset)
 import Taskboard.Server.Log (Level (..), shown)
 import Taskboard.Server.Reply
 import Taskboard.Server.Service (Outcome (..), call)
@@ -70,7 +70,7 @@ route site endpoint certificate request = case (kind, endpoint) of
     (Asset, GrpcOnly) -> pure (empty H.unsupportedMediaType415)
     (Asset, _)
         | path == Routing.loginPath -> login site endpoint certificate method
-        | method `elem` ["GET", "HEAD"] -> pure (asset site method path)
+        | method `elem` ["GET", "HEAD"] -> pure (asset site method (header "if-none-match") path)
         | otherwise -> pure (empty H.methodNotAllowed405)
     -- 원본과 같은 계약입니다. TCP의 네이티브 gRPC는 전용 포트가 맡습니다.
     (Grpc, Quic) -> rpc GrpcOverHttp3
@@ -173,12 +173,17 @@ redirect :: ByteString -> [H.Header] -> Reply
 redirect url extra =
     Reply{status = H.seeOther303, headers = [("location", url), ("cache-control", "no-store")] <> extra, body = NoBody}
 
-asset :: Site -> H.Method -> ByteString -> Reply
-asset site method path = case lookupAsset site.assets path of
+asset :: Site -> H.Method -> Maybe ByteString -> ByteString -> Reply
+asset site method known path = case lookupAsset site.assets path of
     Nothing -> empty H.notFound404
-    Just (contentType, bytes) ->
-        Reply
-            { status = H.ok200
-            , headers = ("content-type", contentType) : assetHeaders site
-            , body = if method == "HEAD" then NoBody else Full bytes
-            }
+    Just found
+        | maybe False (Routing.matchesEtag found.etag) known ->
+            Reply{status = H.notModified304, headers = validated found, body = NoBody}
+        | otherwise ->
+            Reply
+                { status = H.ok200
+                , headers = ("content-type", found.contentType) : validated found
+                , body = if method == "HEAD" then NoBody else Full found.content
+                }
+  where
+    validated found = ("etag", found.etag) : assetHeaders site

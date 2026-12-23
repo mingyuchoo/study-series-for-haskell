@@ -11,6 +11,7 @@ module Taskboard.Interface.Grpc (
     trailerFrame,
     Frame (..),
     unframe,
+    frameSize,
     singleMessage,
     encodeBase64,
     decodeBase64Chunks,
@@ -108,11 +109,17 @@ data Frame = Frame {flag :: !Word8, body :: !ByteString}
 -- | 온전한 프레임들과, 아직 덜 도착한 나머지 바이트.
 unframe :: ByteString -> ([Frame], ByteString)
 unframe input
-    | B.length input < 5 || B.length rest < size = ([], input)
-    | otherwise = let (more, left) = unframe (B.drop size rest) in (Frame (B.head input) (B.take size rest) : more, left)
+    | B.length input < total = ([], input)
+    | otherwise = let (more, left) = unframe rest in (Frame (B.head whole) (B.drop 5 whole) : more, left)
   where
-    (header, rest) = B.splitAt 5 input
-    size = B.foldl' (\n byte -> n `shiftL` 8 .|. fromIntegral byte) (0 :: Int) (B.drop 1 header)
+    total = frameSize input
+    (whole, rest) = B.splitAt total input
+
+-- | 첫 프레임을 풀려면 필요한 전체 바이트 수. 머리말이 덜 왔으면 우선 머리말의 크기입니다.
+frameSize :: ByteString -> Int
+frameSize input
+    | B.length input < 5 = 5
+    | otherwise = 5 + B.foldl' (\n byte -> n `shiftL` 8 .|. fromIntegral byte) 0 (B.take 4 (B.drop 1 input))
 
 -- | 이 서비스의 요청은 모두 메시지 하나입니다.
 singleMessage :: ByteString -> Either Status ByteString

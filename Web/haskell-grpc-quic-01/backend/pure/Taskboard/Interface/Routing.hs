@@ -6,6 +6,7 @@ module Taskboard.Interface.Routing (
     classify,
     assetKey,
     contentTypeFor,
+    matchesEtag,
     altSvc,
 ) where
 
@@ -61,6 +62,12 @@ contentTypeFor key = case BC.takeWhileEnd (/= '.') key of
     "ico" -> "image/x-icon"
     "woff2" -> "font/woff2"
     _ -> "application/octet-stream"
+
+-- | @If-None-Match@ 값에 이 ETag가 있는지. 명세대로 약한 비교를 하므로 @W/@는 무시합니다.
+matchesEtag :: ByteString -> ByteString -> Bool
+matchesEtag etag header = any (matches . BC.strip) (BC.split ',' header)
+  where
+    matches candidate = candidate == "*" || fromMaybe candidate (BC.stripPrefix "W/" candidate) == etag
 
 -- | 같은 포트의 UDP에서 HTTP/3를 제공한다고 알리는 Alt-Svc 값.
 altSvc :: Int -> ByteString
