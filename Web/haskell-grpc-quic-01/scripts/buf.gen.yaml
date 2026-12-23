@@ -1,0 +1,10 @@
+# backend/gen을 만듭니다. PATH에 proto-lens-protoc가 있어야 하며, run.sh generate가 준비합니다.
+version: v2
+clean: true
+inputs:
+  - directory: proto
+plugins:
+  - local: proto-lens-protoc
+    out: backend/gen
+    include_imports: true
+    include_wkt: true

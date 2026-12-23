@@ -1,0 +1,7 @@
+indentation: 4
+column-limit: none
+haddock-style: multi-line-compact
+import-export-style: diff-friendly
+let-style: auto
+in-style: right-align
+respectful: true

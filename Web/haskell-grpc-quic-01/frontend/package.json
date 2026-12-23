@@ -1,0 +1,11 @@
+{
+  "name": "taskboard-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "elm은 PATH의 0.19.3을 씁니다. npm 패키지는 개발 도구뿐이며 화면에는 들어가지 않습니다.",
+  "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "elm-format": "0.8.8",
+    "elm-test": "0.19.3-0"
+  }
+}

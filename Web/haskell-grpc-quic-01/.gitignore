@@ -1,0 +1,7 @@
+/certs/
+/data/
+/frontend/dist/
+/frontend/node_modules/
+elm-stuff/
+dist-newstyle/
+/.tools/

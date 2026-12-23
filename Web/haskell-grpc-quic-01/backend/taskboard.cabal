@@ -1,0 +1,193 @@
+cabal-version:   3.0
+name:            taskboard
+version:         0.1.0.0
+license:         MIT
+build-type:      Simple
+tested-with:     ghc ==9.10.3
+
+common shared
+    default-language:   GHC2021
+    default-extensions:
+        DerivingStrategies
+        DuplicateRecordFields
+        LambdaCase
+        MultiWayIf
+        NoFieldSelectors
+        OverloadedRecordDot
+        OverloadedStrings
+        RecordWildCards
+
+    ghc-options:
+        -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+        -Wunused-packages
+
+    build-depends:
+        base >=4.20 && <5,
+        text,
+
+-- proto/taskboard/v1/task.proto에서 생성한 코드. scripts/run.sh generate로 다시 만듭니다.
+library proto
+    default-language: Haskell2010
+    hs-source-dirs:   gen
+    exposed-modules:
+        Proto.Google.Protobuf.Timestamp
+        Proto.Google.Protobuf.Timestamp_Fields
+        Proto.Taskboard.V1.Task
+        Proto.Taskboard.V1.Task_Fields
+
+    build-depends:
+        base,
+        proto-lens-runtime,
+
+-- 순수 코드. 네트워크, 파일, DB, 동시성 패키지에 의존하지 않습니다.
+library pure
+    import:          shared
+    hs-source-dirs:  pure
+    exposed-modules:
+        Taskboard.Domain
+        Taskboard.Domain.Decision
+        Taskboard.Domain.Session
+        Taskboard.Domain.Task
+        Taskboard.Interface.Convert
+        Taskboard.Interface.Grpc
+        Taskboard.Interface.Identity
+        Taskboard.Interface.Routing
+        Taskboard.Interface.SessionCookie
+        Taskboard.Kernel
+
+    build-depends:
+        base16-bytestring,
+        base64-bytestring,
+        bytestring,
+        case-insensitive,
+        crypton,
+        crypton-asn1-types,
+        crypton-x509,
+        http-types,
+        lens-family,
+        proto-lens,
+        taskboard:proto,
+
+-- 부작용: 유스케이스 조율, SQLite, TLS, HTTP/2, HTTP/3.
+library
+    import:          shared
+    hs-source-dirs:  effect
+    exposed-modules:
+        Taskboard.Application.Ports
+        Taskboard.Application.Sessions
+        Taskboard.Application.Tasks
+        Taskboard.Infrastructure.EventBus
+        Taskboard.Infrastructure.Sqlite
+        Taskboard.Infrastructure.System
+        Taskboard.Server
+        Taskboard.Server.Assets
+        Taskboard.Server.Config
+        Taskboard.Server.Handler
+        Taskboard.Server.Http2
+        Taskboard.Server.Http3
+        Taskboard.Server.Log
+        Taskboard.Server.Reply
+        Taskboard.Server.Service
+        Taskboard.Server.Site
+        Taskboard.Server.Tls
+        Taskboard.Transport.Http2Tls
+
+    build-depends:
+        async,
+        bytestring,
+        containers,
+        crypton,
+        crypton-x509,
+        crypton-x509-store,
+        crypton-x509-validation,
+        directory,
+        filepath,
+        http-semantics,
+        http-types,
+        http2,
+        http3,
+        iproute,
+        lens-family,
+        network,
+        network-run,
+        proto-lens,
+        quic,
+        recv,
+        sqlite-simple,
+        stm,
+        taskboard:proto,
+        taskboard:pure,
+        time,
+        tls,
+
+library client
+    import:          shared
+    hs-source-dirs:  client
+    exposed-modules: Taskboard.Client
+    build-depends:
+        bytestring,
+        crypton-x509-store,
+        filepath,
+        http-semantics,
+        http-types,
+        http2,
+        http3,
+        network-run,
+        proto-lens,
+        quic,
+        taskboard,
+        taskboard:pure,
+        tls,
+
+executable taskboard-server
+    import:         shared
+    hs-source-dirs: app
+    main-is:        Server.hs
+    ghc-options:    -threaded -rtsopts "-with-rtsopts=-N4 -A8m"
+    build-depends:
+        taskboard,
+        unix,
+
+executable taskboard-client
+    import:         shared
+    hs-source-dirs: app
+    main-is:        Client.hs
+    ghc-options:    -threaded
+    build-depends:
+        lens-family,
+        optparse-applicative,
+        proto-lens,
+        taskboard:client,
+        taskboard:proto,
+
+test-suite taskboard-test
+    import:         shared
+    type:           exitcode-stdio-1.0
+    hs-source-dirs: test
+    main-is:        Main.hs
+    ghc-options:    -threaded -rtsopts "-with-rtsopts=-N4"
+    other-modules:
+        ApplicationSpec
+        ContractSpec
+        InfrastructureSpec
+        PureSpec
+        TransportSpec
+
+    build-depends:
+        QuickCheck,
+        bytestring,
+        directory,
+        filepath,
+        hspec,
+        iproute,
+        network,
+        http-types,
+        lens-family,
+        proto-lens,
+        stm,
+        taskboard,
+        taskboard:client,
+        taskboard:proto,
+        taskboard:pure,
+        temporary,
+        typed-process,

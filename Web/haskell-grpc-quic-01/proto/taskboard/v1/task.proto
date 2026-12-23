@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package taskboard.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// 프론트엔드와 백엔드가 공유하는 유일한 계약입니다.
+// 같은 서비스가 gRPC-Web, gRPC(HTTP/2), gRPC(HTTP/3)로 동시에 노출됩니다.
+service TaskService {
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc ChangeTaskStatus(ChangeTaskStatusRequest) returns (ChangeTaskStatusResponse);
+  rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse);
+  // 첫 메시지는 항상 snapshot이고, 이후에는 변경 사항만 전달됩니다.
+  rpc WatchTasks(WatchTasksRequest) returns (stream WatchTasksResponse);
+  // 호출자의 모든 브라우저 세션을 끝냅니다.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
+  // 서버가 본 호출자(클라이언트 인증서 CN)와 전송 방식을 돌려줍니다.
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+}
+
+enum TaskStatus {
+  TASK_STATUS_UNSPECIFIED = 0;
+  TASK_STATUS_TODO = 1;
+  TASK_STATUS_DOING = 2;
+  TASK_STATUS_DONE = 3;
+}
+
+message Task {
+  string id = 1;
+  string title = 2;
+  TaskStatus status = 3;
+  string created_by = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  // 변경될 때마다 1씩 증가하며, 동시 수정 감지에 사용됩니다.
+  uint32 version = 7;
+}
+
+message CreateTaskRequest {
+  string title = 1;
+}
+message CreateTaskResponse {
+  Task task = 1;
+}
+
+message ListTasksRequest {}
+message ListTasksResponse {
+  repeated Task tasks = 1;
+}
+
+message ChangeTaskStatusRequest {
+  string id = 1;
+  TaskStatus status = 2;
+  // 클라이언트가 마지막으로 본 버전. 서버의 버전과 다르면 ABORTED.
+  uint32 expected_version = 3;
+}
+message ChangeTaskStatusResponse {
+  Task task = 1;
+}
+
+message DeleteTaskRequest {
+  string id = 1;
+}
+message DeleteTaskResponse {}
+
+message WatchTasksRequest {}
+message WatchTasksResponse {
+  oneof event {
+    TaskSnapshot snapshot = 1;
+    Task created = 2;
+    Task updated = 3;
+    string deleted_id = 4;
+  }
+}
+message TaskSnapshot {
+  repeated Task tasks = 1;
+}
+
+message WhoAmIRequest {}
+message WhoAmIResponse {
+  string common_name = 1;
+  string transport = 2;
+  // 인증서가 아니라 세션 쿠키로 인증했으면 true.
+  bool has_session = 3;
+}
+
+message SignOutRequest {}
+message SignOutResponse {}

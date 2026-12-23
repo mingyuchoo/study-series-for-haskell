@@ -1,0 +1,2 @@
+# 파서가 cabal 파일의 기본 확장을 모르므로 알려 줍니다.
+- arguments: [-XOverloadedRecordDot, -XMultiWayIf, -XLambdaCase]

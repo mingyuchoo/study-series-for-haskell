@@ -1,0 +1,7 @@
+packages: .
+with-compiler: ghc-9.10.3
+tests: True
+-- 의존성 버전은 cabal.project.freeze가 고정합니다. 올릴 때는 그 파일을 지우고 cabal freeze를 실행하세요.
+
+package taskboard
+    ghc-options: -Werror
