@@ -5,7 +5,7 @@ import Domain.Task as Task exposing (Status(..), Task, TaskEvent(..))
 import Expect
 import Html.Attributes as Attributes
 import Presentation.Board
-import Presentation.ViewModel exposing (toViewModel)
+import Presentation.ViewModel exposing (toColumns, toViewModel)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -170,10 +170,13 @@ suite =
                     let
                         model =
                             toViewModel { base | protocol = Just "h3" }
+
+                        columns =
+                            toColumns model.tasks model.busyIds
                     in
                     ( model.protocol
-                    , List.map (.cards >> List.length) model.columns
-                    , List.concatMap .cards model.columns |> List.concatMap .moves |> List.map .status
+                    , List.map (.cards >> List.length) columns
+                    , List.concatMap .cards columns |> List.concatMap .moves |> List.map .status
                     )
                         |> Expect.equal ( "gRPC-Web, HTTP/3 (QUIC)", [ 1, 0, 0 ], [ Doing, Done ] )
             , test "버튼을 누르면 이동을 요청한다" <|

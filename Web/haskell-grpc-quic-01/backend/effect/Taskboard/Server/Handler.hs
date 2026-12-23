@@ -145,7 +145,7 @@ encodeOutcome site kind outcome = case outcome of
         | native -> reply [] (Streamed (\send _ -> Grpc.statusHeaders Grpc.ok <$ send (Grpc.frame message)))
         | otherwise -> reply [] (Full (encoded (Grpc.frame message <> Grpc.trailerFrame Grpc.ok)))
     Stream run -> reply [] $ Streamed $ \send gone -> do
-        result <- syncOnly (run (send . encoded . Grpc.frame) gone)
+        result <- syncOnly (run (send . encoded . B.concat . map Grpc.frame) gone)
         final <- either (internalStatus site) pure result
         if native
             then pure (Grpc.statusHeaders final)

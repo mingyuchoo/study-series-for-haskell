@@ -4,11 +4,13 @@ module Presentation.Board exposing (view)
 -}
 
 import Application.Board exposing (Message(..))
+import Domain.Task exposing (Task)
 import Html exposing (Html, a, button, dd, div, dl, dt, form, h1, h2, header, input, label, li, main_, p, section, small, span, strong, text)
 import Html.Attributes exposing (attribute, autocomplete, class, disabled, for, href, id, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Html.Keyed
-import Presentation.ViewModel exposing (Card, Column, ViewModel)
+import Html.Lazy
+import Presentation.ViewModel exposing (Card, Column, ViewModel, toColumns)
 
 
 view : ViewModel -> Html Message
@@ -66,8 +68,13 @@ workspace model =
 
         Nothing ->
             text ""
-    , div [ class "columns" ] (List.map columnView model.columns)
+    , Html.Lazy.lazy2 columnsView model.tasks model.busyIds
     ]
+
+
+columnsView : List Task -> List String -> Html Message
+columnsView tasks busyIds =
+    div [ class "columns" ] (List.map columnView (toColumns tasks busyIds))
 
 
 columnView : Column -> Html Message

@@ -10,7 +10,7 @@ import Network.Socket qualified as Socket
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 import Taskboard.Application.Sessions (Sessions (..))
-import Taskboard.Application.Tasks (newTasks)
+import Taskboard.Application.Tasks (Tasks (..))
 import Taskboard.Infrastructure.EventBus (newBroadcastBus)
 import Taskboard.Infrastructure.Sqlite (Store (..), withStore)
 import Taskboard.Infrastructure.System
@@ -41,9 +41,10 @@ withServer logger config body = do
     assets <- loadAssets logger config.assetsDir
     createDirectoryIfMissing True (takeDirectory config.database)
     withStore config.database $ \store -> do
-        bus <- newBroadcastBus 256
-        tasks <- newTasks store.tasks bus systemClock uuidGenerator
-        let sessions = Sessions{repository = store.sessions, nextToken = randomTokens, clock = systemClock}
+        -- 묶음 커밋은 초당 수천 건을 발행하므로, 구독자가 잠깐 늦어도 끊기지 않을 만큼 둡니다.
+        bus <- newBroadcastBus 4096
+        let tasks = Tasks{repository = store.tasks, events = bus, clock = systemClock, nextId = uuidGenerator}
+            sessions = Sessions{repository = store.sessions, nextToken = randomTokens, clock = systemClock}
             service = Service{tasks, sessions, sessionCheckMicros = 2_000_000}
         listening config.httpsAddress $ \(public, httpsPort) ->
             listening config.mtlsAddress $ \(mtls, mtlsPort) ->

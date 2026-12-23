@@ -1,15 +1,17 @@
 -- | 작업과 세션의 SQLite 저장소.
 module Taskboard.Infrastructure.Sqlite (Store (..), withStore, openStore) where
 
-import Control.Concurrent.MVar (newMVar, withMVar)
-import Control.Concurrent.STM (atomically, flushTQueue, newTQueueIO, readTQueue, writeTQueue)
-import Control.Exception (Exception, bracket, finally, onException, throwIO)
-import Control.Monad (replicateM_)
+import Control.Concurrent.Async (async, wait)
+import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, takeMVar)
+import Control.Concurrent.STM
+import Control.Exception (Exception, SomeException, bracket, finally, onException, throwIO, try)
+import Control.Monad (replicateM_, when)
 import Data.Int (Int64)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Database.SQLite.Simple (Only (..), Query)
 import Database.SQLite.Simple qualified as Sql
+import Database.SQLite3 qualified as Direct
 import Taskboard.Application.Ports
 import Taskboard.Domain
 import Taskboard.Kernel (statusName)
@@ -42,6 +44,9 @@ schema =
       \ common_name TEXT NOT NULL,\
       \ expires_at INTEGER NOT NULL\
       \) STRICT"
+    , -- 로그인할 때마다 만료된 세션을, 로그아웃할 때 사용자의 세션을 찾습니다.
+      "CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions (expires_at)"
+    , "CREATE INDEX IF NOT EXISTS sessions_common_name ON sessions (common_name)"
     ]
 
 withStore :: FilePath -> (Store -> IO a) -> IO a
@@ -53,18 +58,17 @@ openStore path = do
     flip onException (Sql.close connection) $ do
         mode <- Sql.query_ connection "PRAGMA journal_mode = WAL"
         mapM_ (Sql.execute_ connection) schema
-        -- changes()가 다른 스레드의 쓰기와 섞이지 않도록 쓰기는 연결 하나를 차례로 씁니다.
-        lock <- newMVar connection
-        let write = Use (withMVar lock)
         -- WAL에서는 읽기가 쓰기의 fsync를 기다리지 않습니다. WAL을 쓸 수 없으면(메모리 DB 등)
         -- 연결을 나눠도 이점이 없거나 다른 DB가 되므로 쓰기 연결을 함께 씁니다.
-        (reading, closeReaders) <- if mode == [Only ("wal" :: Text)] then openReaders open else pure (write, pure ())
+        readers <- if mode == [Only ("wal" :: Text)] then Just <$> openReaders open else pure Nothing
+        (writing@(Writing write), closeWriter) <- startWriter connection
+        let reading = maybe (Reading (\statement -> write statement (const (pure ())))) fst readers
         pure
             Store
-                { tasks = taskRepository reading write
-                , sessions = sessionRepository reading write
+                { tasks = taskRepository reading writing
+                , sessions = sessionRepository reading writing
                 , -- WAL을 정리하는 마지막 연결이 쓰기 연결이 되도록 읽기 연결부터 닫습니다.
-                  close = closeReaders `finally` withMVar lock Sql.close
+                  close = mapM_ snd readers `finally` closeWriter
                 }
   where
     open = do
@@ -72,12 +76,61 @@ openStore path = do
         Sql.execute_ connection "PRAGMA busy_timeout = 5000" `onException` Sql.close connection
         pure connection
 
+-- | SQL을 맡기고 결과를 받는 방법. 두 번째 인자는 저장이 확정된 뒤에 할 일입니다.
+newtype Writing = Writing (forall a. (Sql.Connection -> IO a) -> (a -> IO ()) -> IO a)
+
+data Job = forall a. Job (Sql.Connection -> IO a) (a -> IO ()) (MVar (Either SomeException a))
+
+{-| 쓰기 연결을 혼자 쓰는 스레드와, 맡은 쓰기를 마치고 연결을 닫는 동작.
+
+커밋마다 디스크 기록(fsync)을 기다려야 하므로, 앞선 커밋을 기다리는 동안 쌓인 쓰기를 트랜잭션
+하나로 묶어 fsync를 나눠 씁니다. 호출자는 자기 쓰기가 확정된 뒤에 결과를 받습니다.
+-}
+startWriter :: Sql.Connection -> IO (Writing, IO ())
+startWriter connection = do
+    jobs <- newTQueueIO
+    closed <- newTVarIO False
+    let submit :: (Sql.Connection -> IO a) -> (a -> IO ()) -> IO a
+        submit statement stored = do
+            result <- newEmptyMVar
+            atomically $ do
+                late <- readTVar closed
+                when late (throwSTM (userError "저장소가 닫혔습니다"))
+                writeTQueue jobs (Job statement stored result)
+            takeMVar result >>= either throwIO pure
+        waiting = (:) <$> readTQueue jobs <*> flushTQueue jobs
+        loop =
+            atomically (waiting `orElse` ([] <$ (readTVar closed >>= check))) >>= \case
+                [] -> pure ()
+                batch -> commit connection batch >> loop
+    writer <- async loop
+    pure (Writing submit, atomically (writeTVar closed True) >> wait writer >> Sql.close connection)
+
+-- | 묶음이 실패하면 되돌린 뒤 하나씩 다시 실행해, 잘못된 쓰기만 실패하게 합니다.
+commit :: Sql.Connection -> [Job] -> IO ()
+commit connection = \case
+    [job] -> alone job
+    batch ->
+        try (transaction (traverse attempt batch)) >>= \case
+            Right finished -> sequence_ finished
+            Left (_ :: SomeException) -> mapM_ alone batch
+  where
+    transaction statements = do
+        Sql.execute_ connection "BEGIN IMMEDIATE"
+        (statements <* Sql.execute_ connection "COMMIT") `onException` rollback
+    -- 심각한 오류에서는 SQLite가 이미 되돌렸을 수 있으므로 실패해도 괜찮습니다.
+    rollback = try (Sql.execute_ connection "ROLLBACK") :: IO (Either SomeException ())
+    attempt (Job statement stored result) = finish stored result <$> statement connection
+    alone (Job statement stored result) = try (statement connection) >>= either (putMVar result . Left) (finish stored result)
+    finish :: (a -> IO ()) -> MVar (Either SomeException a) -> a -> IO ()
+    finish stored result value = try (stored value) >>= putMVar result . fmap (const value)
+
 -- | 동시에 읽을 수 있는 연결의 수. 서버의 RTS 스레드 수(@-N4@)와 같습니다.
 readerCount :: Int
 readerCount = 4
 
 -- | 읽기 전용 연결들과, 쓰던 읽기가 끝나기를 기다려 모두 닫는 동작.
-openReaders :: IO Sql.Connection -> IO (Use, IO ())
+openReaders :: IO Sql.Connection -> IO (Reading, IO ())
 openReaders open = do
     idle <- newTQueueIO
     let acquire = atomically (readTQueue idle)
@@ -86,21 +139,17 @@ openReaders open = do
         connection <- open
         Sql.execute_ connection "PRAGMA query_only = ON" `onException` Sql.close connection
         release connection
-    pure (Use (bracket acquire release), replicateM_ readerCount (acquire >>= Sql.close))
+    pure (Reading (bracket acquire release), replicateM_ readerCount (acquire >>= Sql.close))
 
--- | 연결을 빌려 쓰는 방법.
-newtype Use = Use (forall a. (Sql.Connection -> IO a) -> IO a)
+-- | 읽을 연결을 빌려 쓰는 방법.
+newtype Reading = Reading (forall a. (Sql.Connection -> IO a) -> IO a)
 
-type TaskRow = (Text, Text, Text, Text, Int64, Int64, Int64)
-
-taskRepository :: Use -> Use -> TaskRepository
-taskRepository (Use reading) (Use writing) =
+taskRepository :: Reading -> Writing -> TaskRepository
+taskRepository (Reading reading) (Writing writing) =
     TaskRepository
-        { list = reading (\c -> Sql.query_ c (columns <> " ORDER BY created_at, id")) >>= traverse toTask
-        , find = \key -> do
-            rows <- reading $ \c -> Sql.query c (columns <> " WHERE id = ?") (Only (taskIdText key))
-            traverse toTask (listToMaybe rows)
-        , insert = \task -> writing $ \c ->
+        { list = reading (\c -> selectTasks c "ORDER BY created_at, id" [])
+        , find = \key -> listToMaybe <$> reading (\c -> selectTasks c "WHERE id = ?" [Direct.SQLText (taskIdText key)])
+        , insert = \task stored -> flip writing (const stored) $ \c ->
             Sql.execute
                 c
                 "INSERT INTO tasks (id, title, status, created_by, created_at, updated_at, version)\
@@ -113,8 +162,8 @@ taskRepository (Use reading) (Use writing) =
                 , millis task.updatedAt
                 , fromIntegral task.version :: Int64
                 )
-        , update = \task expected ->
-            changed $ \c ->
+        , update = \task expected stored ->
+            changed stored $ \c ->
                 Sql.execute
                     c
                     "UPDATE tasks SET title = ?, status = ?, updated_at = ?, version = ? WHERE id = ? AND version = ?"
@@ -125,19 +174,40 @@ taskRepository (Use reading) (Use writing) =
                     , taskIdText task.id
                     , fromIntegral expected :: Int64
                     )
-        , delete = \key ->
-            changed $ \c -> Sql.execute c "DELETE FROM tasks WHERE id = ?" (Only (taskIdText key))
+        , delete = \key stored ->
+            changed stored $ \c -> Sql.execute c "DELETE FROM tasks WHERE id = ?" (Only (taskIdText key))
         }
   where
-    columns = "SELECT id, title, status, created_by, created_at, updated_at, version FROM tasks"
-    changed statement = writing $ \c -> statement c >> (== 1) <$> Sql.changes c
+    changed stored statement = writing (\c -> statement c >> (== 1) <$> Sql.changes c) (`when` stored)
 
 millis :: Timestamp -> Int64
 millis (Timestamp value) = value
 
+{-| 목록은 행이 많을 수 있어, 행마다 튜플과 파서를 거치는 sqlite-simple 대신 열을 바로 읽습니다.
+열의 형식은 @STRICT@ 테이블이 보장합니다.
+-}
+selectTasks :: Sql.Connection -> Text -> [Direct.SQLData] -> IO [Task]
+selectTasks connection rest parameters =
+    bracket (Direct.prepare (Sql.connectionHandle connection) (columns <> rest)) Direct.finalize $ \statement -> do
+        Direct.bind statement parameters
+        let loop tasks =
+                Direct.step statement >>= \case
+                    Direct.Done -> pure (reverse tasks)
+                    Direct.Row -> readTask statement >>= loop . (: tasks)
+        loop []
+  where
+    columns = "SELECT id, title, status, created_by, created_at, updated_at, version FROM tasks "
+
 -- | DB에서 읽은 값도 도메인 검증을 다시 거칩니다.
-toTask :: TaskRow -> IO Task
-toTask (rawId, rawTitle, rawStatus, createdBy, created, updated, version) =
+readTask :: Direct.Statement -> IO Task
+readTask statement = do
+    rawId <- Direct.columnText statement 0
+    rawTitle <- Direct.columnText statement 1
+    rawStatus <- Direct.columnText statement 2
+    createdBy <- Direct.columnText statement 3
+    created <- Direct.columnInt64 statement 4
+    updated <- Direct.columnInt64 statement 5
+    version <- Direct.columnInt64 statement 6
     either (throwIO . CorruptRow) pure $ do
         taskId <- parseTaskId rawId
         title <- parseTitle rawTitle
@@ -153,8 +223,8 @@ toTask (rawId, rawTitle, rawStatus, createdBy, created, updated, version) =
                 , version = fromIntegral version
                 }
 
-sessionRepository :: Use -> Use -> SessionRepository
-sessionRepository (Use reading) (Use writing) =
+sessionRepository :: Reading -> Writing -> SessionRepository
+sessionRepository (Reading reading) (Writing write) =
     SessionRepository
         { insert = \key session -> writing $ \c ->
             Sql.execute
@@ -169,4 +239,5 @@ sessionRepository (Use reading) (Use writing) =
         , deleteExpired = \now -> writing $ \c -> Sql.execute c "DELETE FROM sessions WHERE expires_at <= ?" (Only (millis now))
         }
   where
+    writing statement = write statement (const (pure ()))
     toSession (commonName, expires) = Session{commonName, expiresAt = Timestamp expires}

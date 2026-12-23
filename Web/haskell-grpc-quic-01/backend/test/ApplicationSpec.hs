@@ -1,10 +1,11 @@
 module ApplicationSpec (spec) where
 
 import Control.Concurrent.STM
+import Control.Monad (when)
 import Data.IORef
 import Data.List (find)
 import Taskboard.Application.Ports
-import Taskboard.Application.Tasks (AppError (..), Tasks, newTasks)
+import Taskboard.Application.Tasks (AppError (..), Tasks (..))
 import Taskboard.Application.Tasks qualified as Tasks
 import Taskboard.Domain
 import Test.Hspec hiding (before)
@@ -18,20 +19,22 @@ setup = do
             TaskRepository
                 { list = readIORef stored
                 , find = \key -> find ((== key) . (.id)) <$> readIORef stored
-                , insert = \task -> modifyIORef stored (<> [task])
-                , update = \task expected -> do
+                , insert = \task afterwards -> modifyIORef stored (<> [task]) >> afterwards
+                , update = \task expected afterwards -> do
                     let matches old = old.id == task.id && old.version == expected
                     before <- readIORef stored
                     writeIORef stored [if matches old then task else old | old <- before]
-                    pure (any matches before)
-                , delete = \key -> do
+                    afterwards `onlyIf` any matches before
+                , delete = \key afterwards -> do
                     before <- readIORef stored
                     writeIORef stored (filter ((/= key) . (.id)) before)
-                    pure (any ((== key) . (.id)) before)
+                    afterwards `onlyIf` any ((== key) . (.id)) before
                 }
         bus = EventBus{publish = \event -> modifyIORef published (<> [event]), withSubscription = \body -> body retry}
-    tasks <- newTasks repository bus (pure (Timestamp 42)) (either (fail . show) pure (parseTaskId "fixed"))
-    pure (tasks, stored, readIORef published)
+        nextId = either (fail . show) pure (parseTaskId "fixed")
+    pure (Tasks{repository, events = bus, clock = pure (Timestamp 42), nextId}, stored, readIORef published)
+  where
+    onlyIf afterwards changed = changed <$ when changed afterwards
 
 spec :: Spec
 spec = do

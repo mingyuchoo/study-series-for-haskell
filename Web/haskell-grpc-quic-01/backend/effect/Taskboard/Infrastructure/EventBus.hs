@@ -31,7 +31,9 @@ newBroadcastBus capacity = do
             if full then writeTVar subscriber.missed True else writeTBQueue subscriber.queue event
         next subscriber = do
             late <- readTVar subscriber.missed
-            if late then pure (Left MissedEvents) else Right <$> readTBQueue subscriber.queue
+            if late
+                then pure (Left MissedEvents)
+                else Right <$> ((:) <$> readTBQueue subscriber.queue <*> flushTBQueue subscriber.queue)
     pure
         EventBus
             { publish = \event -> atomically $ do

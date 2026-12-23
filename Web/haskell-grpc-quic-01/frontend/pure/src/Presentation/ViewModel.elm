@@ -1,10 +1,10 @@
-module Presentation.ViewModel exposing (Card, Column, ViewModel, toViewModel)
+module Presentation.ViewModel exposing (Card, Column, ViewModel, toColumns, toViewModel)
 
 {-| 상태를 화면에 그대로 찍을 수 있는 글자와 목록으로 바꿉니다.
 -}
 
 import Application.Board exposing (Connection(..), State)
-import Domain.Task as Task exposing (Status(..))
+import Domain.Task as Task exposing (Status(..), Task)
 
 
 type alias Card =
@@ -20,8 +20,12 @@ type alias Column =
     { key : String, label : String, cards : List Card }
 
 
+{-| 목록은 toColumns로 바꾸기 전의 값 그대로 둡니다. 그래야 목록과 무관한 변화(입력란의 글자 등)에서
+화면이 같은 값임을 알아보고 보드를 다시 만들지 않습니다.
+-}
 type alias ViewModel =
-    { columns : List Column
+    { tasks : List Task
+    , busyIds : List String
     , connection : { class : String, label : String }
     , signedOut : Bool
     , canSignOut : Bool
@@ -80,7 +84,8 @@ protocolLabel protocol =
 
 toViewModel : State -> ViewModel
 toViewModel state =
-    { columns = List.map (toColumn state) Task.statuses
+    { tasks = state.tasks
+    , busyIds = state.busyIds
     , connection = connectionText state.connection
     , signedOut = state.connection == SignedOut
     , canSignOut = state.identity |> Maybe.map .hasSession |> Maybe.withDefault False
@@ -104,8 +109,13 @@ toViewModel state =
     }
 
 
-toColumn : State -> Status -> Column
-toColumn state status =
+toColumns : List Task -> List String -> List Column
+toColumns tasks busyIds =
+    List.map (toColumn tasks busyIds) Task.statuses
+
+
+toColumn : List Task -> List String -> Status -> Column
+toColumn tasks busyIds status =
     let
         { key, label } =
             statusText status
@@ -113,7 +123,7 @@ toColumn state status =
     { key = key
     , label = label
     , cards =
-        state.tasks
+        tasks
             |> List.filter (\task -> task.status == status)
             |> List.sortBy (\task -> ( task.createdAt, task.id ))
             |> List.map
@@ -121,7 +131,7 @@ toColumn state status =
                     { id = id
                     , title = title
                     , createdBy = createdBy
-                    , busy = List.member id state.busyIds
+                    , busy = List.member id busyIds
                     , moves =
                         Task.statuses
                             |> List.filter ((/=) status)
